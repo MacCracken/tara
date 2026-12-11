@@ -1,7 +1,8 @@
 //! Physical and astronomical constants for stellar astrophysics.
 //!
 //! Values follow IAU 2015 Resolution B3 (nominal solar values) and
-//! CODATA 2018 (physical constants) unless otherwise noted.
+//! CODATA 2022 (physical constants) unless otherwise noted. CODATA 2022 left
+//! every constant here unchanged from CODATA 2018 except the atomic mass unit.
 
 // ── IAU 2015 nominal solar values ─────────────────────────────────────────
 
@@ -28,31 +29,31 @@ pub const GM_SUN: f64 = 1.327_124_4e20;
 /// Prefer [`GM_SUN`] directly for gravitational calculations.
 pub const M_SUN: f64 = 1.988_409_87e30;
 
-// ── CODATA 2018 physical constants ────────────────────────────────────────
+// ── CODATA 2022 physical constants ────────────────────────────────────────
 
-/// Newtonian gravitational constant (m³ kg⁻¹ s⁻²). CODATA 2018.
+/// Newtonian gravitational constant (m³ kg⁻¹ s⁻²). CODATA 2022.
 pub const G: f64 = 6.674_30e-11;
 
-/// Stefan-Boltzmann constant (W m⁻² K⁻⁴). CODATA 2018.
+/// Stefan-Boltzmann constant (W m⁻² K⁻⁴). CODATA 2022 (exact, derived).
 pub const SIGMA_SB: f64 = 5.670_374_419e-8;
 
-/// Wien displacement constant (m·K). CODATA 2018.
+/// Wien displacement constant (m·K). CODATA 2022 (exact, derived).
 pub const WIEN_B: f64 = 2.897_771_955e-3;
 
 /// Wien displacement constant in nanometer·Kelvin.
 pub const WIEN_B_NM: f64 = 2_897_771.955;
 
-/// Boltzmann constant (J/K). CODATA 2018 (exact by definition).
+/// Boltzmann constant (J/K). Exact by definition (SI 2019).
 pub const K_B: f64 = 1.380_649e-23;
 
 /// Speed of light in vacuum (m/s). Exact by definition.
 pub const C: f64 = 2.997_924_58e8;
 
-/// Planck constant (J·s). CODATA 2018 (exact by definition).
+/// Planck constant (J·s). Exact by definition (SI 2019).
 pub const H: f64 = 6.626_070_15e-34;
 
-/// Atomic mass unit (kg). CODATA 2018.
-pub const AMU: f64 = 1.660_539_066_6e-27;
+/// Atomic mass unit (kg). CODATA 2022.
+pub const AMU: f64 = 1.660_539_068_92e-27;
 
 // ── Spectral class temperature boundaries (K) ────────────────────────────
 // Approximate boundaries for Morgan-Keenan classes (main sequence).
@@ -126,6 +127,10 @@ mod tests {
             assert!(T_A_MIN > T_F_MIN);
             assert!(T_F_MIN > T_G_MIN);
             assert!(T_G_MIN > T_K_MIN);
+            assert!(T_K_MIN > T_M_MIN);
+            assert!(T_M_MIN > T_L_MIN);
+            assert!(T_L_MIN > T_T_MIN);
+            assert!(T_W_MIN > T_O_MIN);
         }
     }
 }

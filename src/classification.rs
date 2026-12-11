@@ -328,6 +328,8 @@ mod tests {
             HrRegion::MainSequenceMid,
             HrRegion::MainSequenceCool,
             HrRegion::RedGiantBranch,
+            HrRegion::HorizontalBranch,
+            HrRegion::AsymptoticGiantBranch,
             HrRegion::WhiteDwarfRegion,
             HrRegion::Supergiant,
         ] {

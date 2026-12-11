@@ -48,30 +48,58 @@ pub const PPIII_NEUTRINO_LOSS_MEV: f64 = 7.46;
 /// Average effective energy per He-4 for ppI (MeV).
 pub const PPI_EFFECTIVE_ENERGY_MEV: f64 = PP_CHAIN_ENERGY_MEV - 2.0 * PPI_NEUTRINO_LOSS_MEV;
 
+/// Reference density for the pp/CNO power-law calibration (g/cm³), solar core.
+const RATE_REF_DENSITY_GCC: f64 = 150.0;
+/// Reference hydrogen mass fraction for the calibration (solar core today).
+const RATE_REF_X: f64 = 0.34;
+/// Reference CNO mass fraction for the calibration.
+const RATE_REF_X_CNO: f64 = 0.01;
+/// Reference temperature for the calibration (K), solar core.
+const RATE_REF_T_K: f64 = 15.7e6;
+/// pp-chain rate at the reference point (erg/g/s).
+const PP_REF_RATE: f64 = 17.0;
+/// CNO-cycle rate at the reference point (erg/g/s), ≈ 6.6% of the pp rate.
+///
+/// Fixed by the CNO/pp ratio of the original 1.0.0 parameterisation, so the
+/// pp/CNO crossover temperature is unchanged by the 1.0.1 normalisation fix.
+const CNO_REF_RATE: f64 = 1.122_372_519;
+/// Temperature exponent of the CNO power law near the reference point.
+const CNO_T_EXPONENT: f64 = 16.7;
+
 /// pp-chain energy generation rate (erg/g/s).
 ///
-/// Power-law approximation: ε_pp ≈ ε₀,pp ρ X² (T / T₀)⁴,
-/// calibrated to solar core conditions (ρ₀ = 150 g/cm³, T₀ = 15.7 MK, X₀ = 0.34).
-/// Solar core ε_pp ≈ 17 erg/g/s.
+/// Power-law approximation: ε_pp ≈ ε₀,pp (ρ/ρ₀) (X/X₀)² (T / T₀)⁴,
+/// calibrated to solar core conditions (ρ₀ = 150 g/cm³, T₀ = 15.7 MK, X₀ = 0.34)
+/// where ε₀,pp = 17 erg/g/s. The T⁴ law is a local fit: accuracy degrades away
+/// from ~10–20 MK.
+///
+/// Returns 0 for non-positive or NaN inputs.
 ///
 /// Reference: Hansen, Kawaler & Trimble (2004), Kippenhahn et al. (2012).
 #[must_use]
 pub fn pp_chain_rate(density_gcc: f64, hydrogen_fraction: f64, temperature_k: f64) -> f64 {
-    if density_gcc <= 0.0 || hydrogen_fraction <= 0.0 || temperature_k <= 0.0 {
+    if !(density_gcc > 0.0 && hydrogen_fraction > 0.0 && temperature_k > 0.0) {
         return 0.0;
     }
-    let t9 = temperature_k / 1e9;
-    // Calibrated: at solar core (ρ=150, X=0.34, T=15.7 MK) → ε ≈ 17 erg/g/s
-    let eps_0 = 2.4e4;
-    eps_0 * density_gcc * hydrogen_fraction * hydrogen_fraction * t9.powi(4)
+    let x = hydrogen_fraction / RATE_REF_X;
+    PP_REF_RATE
+        * (density_gcc / RATE_REF_DENSITY_GCC)
+        * x
+        * x
+        * (temperature_k / RATE_REF_T_K).powi(4)
 }
 
 /// CNO cycle energy generation rate (erg/g/s).
 ///
-/// Power-law approximation: ε_CNO ≈ ε₀,CNO ρ X X_CNO (T / T₀)¹⁶·⁷,
-/// where X_CNO is the CNO mass fraction (solar ≈ 0.01).
+/// Power-law approximation: ε_CNO ≈ ε₀,CNO (ρ/ρ₀) (X/X₀) (X_CNO/X_CNO,0) (T / T₀)¹⁶·⁷,
+/// where X_CNO is the CNO mass fraction (solar ≈ 0.01), with the same reference
+/// point as [`pp_chain_rate`] and ε₀,CNO ≈ 1.12 erg/g/s (≈ 6.6% of pp at the
+/// solar core).
 ///
-/// The steep ~T¹⁶·⁷ dependence makes CNO dominant above ~17 MK.
+/// The steep ~T¹⁶·⁷ dependence makes CNO overtake pp at ≈ 16 MK for solar-core
+/// composition (X = 0.34) and ≈ 20.6 MK for unprocessed composition (X = 0.70).
+/// Returns 0 for non-positive or NaN inputs.
+///
 /// Reference: Hansen, Kawaler & Trimble (2004), Kippenhahn et al. (2012).
 #[must_use]
 pub fn cno_cycle_rate(
@@ -80,14 +108,15 @@ pub fn cno_cycle_rate(
     cno_fraction: f64,
     temperature_k: f64,
 ) -> f64 {
-    if density_gcc <= 0.0 || hydrogen_fraction <= 0.0 || cno_fraction <= 0.0 || temperature_k <= 0.0
+    if !(density_gcc > 0.0 && hydrogen_fraction > 0.0 && cno_fraction > 0.0 && temperature_k > 0.0)
     {
         return 0.0;
     }
-    let t9 = temperature_k / 1e9;
-    // Calibrated so crossover with pp occurs near 17 MK at solar composition
-    let eps_0 = 4.4e27;
-    eps_0 * density_gcc * hydrogen_fraction * cno_fraction * t9.powf(16.7)
+    CNO_REF_RATE
+        * (density_gcc / RATE_REF_DENSITY_GCC)
+        * (hydrogen_fraction / RATE_REF_X)
+        * (cno_fraction / RATE_REF_X_CNO)
+        * (temperature_k / RATE_REF_T_K).powf(CNO_T_EXPONENT)
 }
 
 /// Triple-alpha process energy generation rate (erg/g/s).
@@ -98,13 +127,10 @@ pub fn cno_cycle_rate(
 /// Dominates during helium-burning (core T > ~100 MK).
 #[must_use]
 pub fn triple_alpha_rate(density_gcc: f64, helium_fraction: f64, temperature_k: f64) -> f64 {
-    if density_gcc <= 0.0 || helium_fraction <= 0.0 || temperature_k <= 0.0 {
+    if !(density_gcc > 0.0 && helium_fraction > 0.0 && temperature_k > 0.0) {
         return 0.0;
     }
     let t8 = temperature_k / 1e8;
-    if t8 <= 0.0 {
-        return 0.0;
-    }
     3.86e11
         * density_gcc
         * density_gcc
@@ -164,10 +190,31 @@ mod tests {
 
     #[test]
     fn pp_rate_solar_core() {
-        // Solar core: ρ ≈ 150 g/cm³, T ≈ 15.7 MK, X ≈ 0.34
+        // Solar core: ρ ≈ 150 g/cm³, T ≈ 15.7 MK, X ≈ 0.34 → ε_pp ≈ 17 erg/g/s
         let eps = pp_chain_rate(150.0, 0.34, 15.7e6);
-        // Should be positive and in a reasonable range (erg/g/s)
-        assert!(eps > 0.0, "Solar core pp rate: {eps}");
+        assert!((eps - 17.0).abs() < 1e-9, "Solar core pp rate: {eps}");
+    }
+
+    #[test]
+    fn cno_rate_solar_core_is_minor() {
+        // CNO supplies a few percent of the solar-core energy generation.
+        let pp = pp_chain_rate(150.0, 0.34, 15.7e6);
+        let cno = cno_cycle_rate(150.0, 0.34, 0.01, 15.7e6);
+        let frac = cno / pp;
+        assert!((frac - 0.066).abs() < 0.001, "CNO/pp at solar core: {frac}");
+    }
+
+    #[test]
+    fn pp_cno_crossover_temperature() {
+        // Bisect for ε_CNO = ε_pp at unprocessed composition (X = 0.70).
+        let ratio = |t: f64| cno_cycle_rate(100.0, 0.70, 0.01, t) / pp_chain_rate(100.0, 0.70, t);
+        let (mut lo, mut hi) = (10e6, 40e6);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            if ratio(mid) < 1.0 { lo = mid } else { hi = mid }
+        }
+        let t_mk = lo / 1e6;
+        assert!((t_mk - 20.6).abs() < 0.2, "pp/CNO crossover at {t_mk} MK");
     }
 
     #[test]
@@ -234,6 +281,9 @@ mod tests {
 
     #[test]
     fn zero_inputs_return_zero() {
+        assert!(pp_chain_rate(f64::NAN, 0.70, 15e6).abs() < f64::EPSILON);
+        assert!(cno_cycle_rate(100.0, 0.70, 0.01, f64::NAN).abs() < f64::EPSILON);
+        assert!(triple_alpha_rate(100.0, f64::NAN, 2e8).abs() < f64::EPSILON);
         assert!(pp_chain_rate(0.0, 0.70, 15e6).abs() < f64::EPSILON);
         assert!(cno_cycle_rate(100.0, 0.0, 0.01, 20e6).abs() < f64::EPSILON);
         assert!(triple_alpha_rate(100.0, 0.98, 0.0).abs() < f64::EPSILON);

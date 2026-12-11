@@ -11,7 +11,7 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 | Module | Purpose |
 |--------|---------|
 | `star` | Core `Star` type and Morgan-Keenan spectral classes (OBAFGKM + WLTY) |
-| `constants` | Physical and astronomical constants (IAU 2015, CODATA 2018) |
+| `constants` | Physical and astronomical constants (IAU 2015, CODATA 2022) |
 | `classification` | Hertzsprung-Russell diagram positioning and taxonomy |
 | `evolution` | Main sequence, red giant, white dwarf, supernova tracks |
 | `sse` | Analytic stellar evolution fitting formulae (Tout et al. 1996, Hurley et al. 2000) |
@@ -28,13 +28,13 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 |---------|----------------|
 | `soorat-compat` | Soorat visualization integration |
 | `logging` | Tracing-based logging via `tracing-subscriber` |
-| `optics` | Prakash optics bridge |
-| `thermal` | Ushma thermal bridge |
-| `nuclear` | Kimiya nuclear physics bridge |
+| `optics` | Reserved for a future prakash bridge (no-op today) |
+| `thermal` | Reserved for a future ushma bridge (no-op today) |
+| `nuclear` | Reserved for a future kimiya bridge (no-op today) |
 
 ```toml
 [dependencies]
-tara = { version = "1.0.0", features = ["soorat-compat"] }
+tara = { version = "1.0.1", features = ["soorat-compat"] }
 ```
 
 ## Consumers

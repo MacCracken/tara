@@ -291,7 +291,8 @@ fn sse_evolve_lifecycle() {
     // Luminosity should increase monotonically through MS → HG → RGB
     let l_ms = sse::evolve(1.0, z, t_ms * 0.99).luminosity_solar;
     let l_hg = sse::evolve(1.0, z, t_ms + (t_bgb - t_ms) * 0.99).luminosity_solar;
-    let l_rgb = sse::evolve(1.0, z, t_bgb * 1.5).luminosity_solar;
+    // Sample inside the RGB: a 1 M_sun star at 1.5 t_BGB (~17 Gyr) is a white dwarf.
+    let l_rgb = sse::evolve(1.0, z, t_bgb * 1.1).luminosity_solar;
     assert!(l_hg > l_ms, "L_HG > L_MS: {l_hg} vs {l_ms}");
     assert!(l_rgb > l_hg, "L_RGB > L_HG: {l_rgb} vs {l_hg}");
 }

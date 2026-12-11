@@ -306,31 +306,37 @@ pub fn t_bgb(mass: f64, z: f64) -> f64 {
     if den <= 0.0 { 0.0 } else { num / den }
 }
 
+/// Hook-time fraction μ = t_hook / t_BGB (SSE `thookf`, HPT00 Eq. 7).
+#[must_use]
+fn thook_fraction(mass: f64, ze: f64) -> f64 {
+    let a22 = coeff(&A22, ze);
+    let a24 = coeff(&A24, ze);
+    let a25 = coeff(&A25, ze);
+    let x1 = a22 / mass.powf(A23_CONST);
+    let x2 = a24 + a25 / mass.powf(A26_CONST);
+    (1.0 - 0.01 * x1.max(x2)).max(0.5)
+}
+
+/// Minimum MS fraction x of t_BGB (SSE `zpars(8)`), so t_MS = max(x, μ)·t_BGB.
+#[must_use]
+fn tms_floor_fraction(z: f64) -> f64 {
+    let low_z = (0.98 - (100.0 / 7.0) * (z - 0.001)).min(0.99);
+    (0.95 - (10.0 / 3.0) * (z - 0.01)).max(low_z).max(0.95)
+}
+
 /// Main-sequence lifetime (Myr).
 ///
-/// HPT00 Eqs. 5–6. Applies the "hook" correction to [`t_bgb`].
-/// The hook fraction μ ensures t_MS < t_BGB, with the MS ending
-/// before the star reaches the base of the giant branch.
+/// HPT00 Eqs. 5–7 as implemented in SSE: t_MS = max(x, μ) · t_BGB, where
+/// μ = t_hook / t_BGB is the hook fraction and x ∈ \[0.95, 0.99\] is a
+/// metallicity-dependent floor, so t_MS ≤ t_BGB.
 #[must_use]
 pub fn ms_lifetime_myr(mass: f64, z: f64) -> f64 {
     let t = t_bgb(mass, z);
     if t <= 0.0 {
         return 0.0;
     }
-    let ze = zeta(z.clamp(0.0001, 0.03));
-    let a22 = coeff(&A22, ze);
-    let a24 = coeff(&A24, ze);
-    let a25 = coeff(&A25, ze);
-
-    let x1 = if mass > 0.0 {
-        a22 / mass.powf(A23_CONST)
-    } else {
-        0.0
-    };
-    let x2 = a24 + a25 / mass.powf(A26_CONST);
-
-    let mu = (1.0 - 0.01 * x1.max(x2)).max(0.5);
-    mu * t
+    let z = z.clamp(0.0001, 0.03);
+    thook_fraction(mass, zeta(z)).max(tms_floor_fraction(z)) * t
 }
 
 /// Main-sequence lifetime (years).
@@ -645,8 +651,8 @@ const XR_A79: [f64; 5] = [
 ];
 /// xr(77..80) → a80
 const XR_A80: [f64; 5] = [3.969_331e-3, 4.539_076e-3, 1.720_906e-3, 1.897_857e-4, 0.0];
-/// xr(81..83) → a81 (3-term, special: lzs*lzs*xr(83))
-const XR_A81: [f64; 5] = [9.132_108e-1, -1.653_695e-1, 3.636_784e-2, 0.0, 0.0];
+/// xr(81..83) → a81. SSE: xr(81) + ζ(xr(82) + ζ·ζ·xr(83)), so xr(83) is the ζ³ term.
+const XR_A81: [f64; 5] = [9.132_108e-1, -1.653_695e-1, 0.0, 3.636_784e-2, 0.0];
 
 // Rgamma coefficients — from xr(84..103), computed via complex zcnsts.f logic.
 // These are computed inline in rgamma() rather than as const arrays because
@@ -697,7 +703,7 @@ const XR_A93: [f64; 5] = [
 
 /// Luminosity alpha coefficient (HPT00).
 #[must_use]
-fn lalpha(mass: f64, ze: f64) -> f64 {
+fn lalpha(mass: f64, ze: f64, z: f64) -> f64 {
     let a33 = coeff(&XL_A33, ze);
     let a34 = coeff(&XL_A34, ze);
     let a35 = coeff(&XL_A35, ze);
@@ -705,8 +711,12 @@ fn lalpha(mass: f64, ze: f64) -> f64 {
     let a39 = (0.0977 - ze * (0.231 + 0.0753 * ze)).max(0.145);
     let a40 = (0.24 + ze * (0.18 + 0.595 * ze)).min(0.306 + 0.053 * ze);
     let a41 = (0.33 + ze * (0.132 + 0.218 * ze)).min(0.3625 + 0.062 * ze);
-    let a37 = (1.1064 + ze * (0.415 + 0.18 * ze)).max(0.9);
-    let a38 = (1.19 + ze * (0.377 + 0.176 * ze)).max(1.0);
+    let mut a37 = (1.1064 + ze * (0.415 + 0.18 * ze)).max(0.9);
+    let mut a38 = (1.19 + ze * (0.377 + 0.176 * ze)).max(1.0);
+    if z > 0.01 {
+        a37 = a37.min(1.0);
+        a38 = a38.min(1.1);
+    }
     let a42 = (a33 + a34 * 2.0_f64.powf(a36)) / (2.0_f64.powf(0.4) + a35 * 2.0_f64.powf(1.9));
 
     if mass >= 2.0 {
@@ -764,7 +774,7 @@ fn leta(mass: f64, ze: f64) -> f64 {
 
 /// Luminosity hook perturbation δ_L (HPT00).
 #[must_use]
-fn lhook(mass: f64, ze: f64, z: f64) -> f64 {
+fn lhook(mass: f64, ze: f64) -> f64 {
     let a47 = coeff(&XL_A47, ze);
     let a48 = coeff(&XL_A48, ze);
     let a49 = coeff(&XL_A49, ze);
@@ -774,8 +784,7 @@ fn lhook(mass: f64, ze: f64, z: f64) -> f64 {
         (0.6355 - 0.4192 * ze).max(1.25_f64.max(v))
     };
     // zpars(1) = Mhook
-    let mhook = 1.0185 + ze * (0.16015 + ze * 0.0892);
-    let _ = z; // used indirectly via ze
+    let mhook = mhook(ze);
 
     if mass <= mhook {
         0.0
@@ -787,7 +796,7 @@ fn lhook(mass: f64, ze: f64, z: f64) -> f64 {
     }
 }
 
-/// Radius alpha coefficient (HPT00) — simplified for M >= 0.5.
+/// Radius alpha coefficient (HPT00).
 #[must_use]
 fn ralpha(mass: f64, ze: f64) -> f64 {
     let a65 = coeff(&XR_A65, ze);
@@ -811,7 +820,15 @@ fn ralpha(mass: f64, ze: f64) -> f64 {
         let v = (1.477 + 0.296 * ze).max((-0.308 - 1.046 * ze).min(1.6));
         (0.8 - 2.0 * ze).min(v).max(0.8)
     };
-    let a75 = (0.136 + 0.0352 * ze).clamp(0.091, 0.121);
+    let mut a75 = (0.136 + 0.0352 * ze).clamp(0.091, 0.121);
+    let a76 = (a65 * a71.powf(a67)) / (a66 + a71.powf(a68));
+    // SSE zcnsts.f: if a70 > a71 (Z ≳ 0.016) collapse the a70–a71 segment.
+    let a70 = if a70 > a71 {
+        a75 = a76;
+        a71
+    } else {
+        a70
+    };
 
     if mass <= 0.5 {
         a73
@@ -820,7 +837,6 @@ fn ralpha(mass: f64, ze: f64) -> f64 {
     } else if mass <= a70 {
         a74 + ((a75 - a74) / (a70 - 0.65)) * (mass - 0.65)
     } else if mass <= a71 {
-        let a76 = (a65 * a71.powf(a67)) / (a66 + a71.powf(a68));
         a75 + ((a76 - a75) / (a71 - a70)) * (mass - a70)
     } else if mass <= a72 {
         (a65 * mass.powf(a67)) / (a66 + mass.powf(a68))
@@ -837,12 +853,11 @@ fn rbeta(mass: f64, ze: f64, z: f64) -> f64 {
     let a78 = coeff(&XR_A78, ze);
     let a79 = coeff(&XR_A79, ze);
     let a80 = coeff(&XR_A80, ze);
-    let a81 = coeff(&XR_A81, ze);
-    let a82 = {
-        let v = (1.6 + ze * (0.764 + 0.3322 * ze)).clamp(1.4, 1.6);
+    let a81 = {
+        let v = coeff(&XR_A81, ze);
         if z > 0.01 { v.max(0.95) } else { v }
     };
-    let _ = z;
+    let a82 = (1.6 + ze * (0.764 + 0.3322 * ze)).clamp(1.4, 1.6);
 
     let b = if mass <= 1.0 {
         1.06
@@ -920,7 +935,7 @@ fn rgamma(mass: f64, ze: f64) -> f64 {
 
 /// Radius hook perturbation δ_R (HPT00).
 #[must_use]
-fn rhook(mass: f64, ze: f64, z: f64) -> f64 {
+fn rhook(mass: f64, ze: f64) -> f64 {
     let a90 = coeff(&XR_A90, ze);
     let a91 = coeff(&XR_A91, ze);
     let a92 = coeff(&XR_A92, ze);
@@ -929,8 +944,7 @@ fn rhook(mass: f64, ze: f64, z: f64) -> f64 {
     let a95 = 0.063 + ze * (0.0481 + 0.00984 * ze);
     let a96 = (1.2 + 2.45 * ze).clamp(0.45, 1.3);
 
-    let mhook = 1.0185 + ze * (0.16015 + ze * 0.0892);
-    let _ = z;
+    let mhook = mhook(ze);
 
     if mass <= mhook {
         0.0
@@ -957,39 +971,99 @@ fn rhook(mass: f64, ze: f64, z: f64) -> f64 {
 
 // ── MS evolution interpolation ────────────────────────────────────────────
 
+/// SSE `taumin`: below this τ the β/γ terms are dropped to avoid underflow.
+const MS_TAU_MIN: f64 = 5e-8;
+
+/// Hook mass M_hook (SSE `zpars(1)`): stars above it have a MS hook.
+#[must_use]
+#[inline]
+fn mhook(ze: f64) -> f64 {
+    1.0185 + ze * (0.16015 + ze * 0.0892)
+}
+
+/// Hook interpolation factors (τ₁, τ₂) at fractional MS age τ (SSE `hrdiag`).
+///
+/// With t_hook = μ·t_BGB and t = τ·t_MS:
+/// τ₁ = min(1, t/t_hook), τ₂ = clamp((t − 0.99·t_hook) / (0.01·t_hook), 0, 1).
+///
+/// `mu` is the hook fraction μ and `f_ms` = max(x, μ), so t/t_hook = τ·f_ms/μ.
+#[must_use]
+#[inline]
+fn hook_taus(tau: f64, mu: f64, f_ms: f64) -> (f64, f64) {
+    let t_over_thook = tau * f_ms / mu;
+    let tau1 = t_over_thook.min(1.0);
+    let tau2 = ((t_over_thook - 0.99) / 0.01).clamp(0.0, 1.0);
+    (tau1, tau2)
+}
+
+/// Inputs shared by the MS luminosity and radius fits at one (M, Z, τ).
+struct MsPoint {
+    /// Metallicity clamped to the fit range.
+    z: f64,
+    /// ζ = log₁₀(Z / 0.02).
+    ze: f64,
+    /// Fractional MS age, clamped to \[0, 1\].
+    tau: f64,
+    /// Hook interpolation factor τ₁.
+    tau1: f64,
+    /// Hook interpolation factor τ₂.
+    tau2: f64,
+}
+
+impl MsPoint {
+    /// Build the shared inputs from mass, metallicity and fractional MS age.
+    fn new(mass: f64, z: f64, tau: f64) -> Self {
+        let z = z.clamp(0.0001, 0.03);
+        let ze = zeta(z);
+        let mu = thook_fraction(mass, ze);
+        Self::with_fractions(z, ze, tau, mu, mu.max(tms_floor_fraction(z)))
+    }
+
+    /// Build from already-computed ζ, μ and max(x, μ) (avoids recomputing them).
+    fn with_fractions(z: f64, ze: f64, tau: f64, mu: f64, f_ms: f64) -> Self {
+        let tau = tau.clamp(0.0, 1.0);
+        let (tau1, tau2) = hook_taus(tau, mu, f_ms);
+        Self {
+            z,
+            ze,
+            tau,
+            tau1,
+            tau2,
+        }
+    }
+}
+
 /// Main-sequence luminosity at fractional age τ = t/t_MS.
 ///
-/// HPT00 Eq. 11 with hook correction:
+/// HPT00 Eq. 12 as implemented in SSE `hrdiag`:
 /// L(τ) = L_ZAMS × 10^(α·τ + β·τ^η + (ℓ − α − β)·τ² − δ·(τ₁² − τ₂²))
 ///
-/// where ℓ = log₁₀(L_TMS / L_ZAMS), and τ₁, τ₂ define the hook region.
+/// where ℓ = log₁₀(L_TMS / L_ZAMS) and τ₁, τ₂ place the hook at the end of
+/// the MS (only stars above M_hook ≈ 1.02 M☉ at Z = 0.02 have δ > 0).
 ///
-/// `tau` must be in \[0, 1\]. Returns luminosity in L☉.
+/// `tau` is clamped to \[0, 1\]. Returns luminosity in L☉.
 #[must_use]
 pub fn ms_luminosity(mass: f64, z: f64, tau: f64) -> f64 {
-    let tau = tau.clamp(0.0, 1.0);
-    let l_zams = zams_luminosity(mass, z);
-    let l_tms = tms_luminosity(mass, z);
+    ms_luminosity_at(mass, &MsPoint::new(mass, z, tau))
+}
+
+/// [`ms_luminosity`] on precomputed shared inputs.
+#[must_use]
+fn ms_luminosity_at(mass: f64, p: &MsPoint) -> f64 {
+    let l_zams = zams_luminosity(mass, p.z);
+    let l_tms = tms_luminosity(mass, p.z);
     if l_zams <= 0.0 || l_tms <= 0.0 {
         return 0.0;
     }
-    let z_clamped = z.clamp(0.0001, 0.03);
-    let ze = zeta(z_clamped);
+    let (ze, tau) = (p.ze, p.tau);
     let ell = (l_tms / l_zams).log10();
-    let alpha = lalpha(mass, ze);
+    let alpha = lalpha(mass, ze, p.z);
     let beta = lbeta(mass, ze);
     let eta = leta(mass, ze);
-    let dell = lhook(mass, ze, z_clamped);
+    let dell = lhook(mass, ze);
+    let dtau = p.tau1 * p.tau1 - p.tau2 * p.tau2;
 
-    // Hook region: τ₁ = min(1, max(0.5, ..hook fraction..))
-    // τ₂ = 1 (end of hook). dtau = τ₁² − τ₂² = τ₁² − 1
-    // For simplicity, hook occupies τ ∈ [0.95, 1.0]
-    let tau_min = 0.99 - 0.01 * dell.abs().min(1.0); // narrower hook window when dell is large
-    let tau1 = tau.min(1.0).max(tau_min);
-    let tau2 = 1.0_f64.min(tau.max(tau_min));
-    let dtau = tau1 * tau1 - tau2 * tau2;
-
-    let xx = if beta > 0.0 && tau > tau_min {
+    let xx = if tau > MS_TAU_MIN {
         alpha * tau + beta * tau.powf(eta) + (ell - alpha - beta) * tau * tau - dell * dtau
     } else {
         alpha * tau + (ell - alpha) * tau * tau - dell * dtau
@@ -1000,34 +1074,35 @@ pub fn ms_luminosity(mass: f64, z: f64, tau: f64) -> f64 {
 
 /// Main-sequence radius at fractional age τ = t/t_MS.
 ///
-/// HPT00 Eq. 14 with hook correction:
+/// HPT00 Eq. 13 as implemented in SSE `hrdiag`:
 /// R(τ) = R_ZAMS × 10^(α·τ + β·τ^10 + γ·τ^40 + (ρ − α − β − γ)·τ³ − δ·(τ₁³ − τ₂³))
 ///
-/// `tau` must be in \[0, 1\]. Returns radius in R☉.
+/// For M < M_hook − 0.3 the radius is floored at the degenerate-star value
+/// 0.0258 (1 + X)^(5/3) M^(−1/3) with X = 0.76 − 3Z (SSE `hrdiag`).
+///
+/// `tau` is clamped to \[0, 1\]. Returns radius in R☉.
 #[must_use]
 pub fn ms_radius(mass: f64, z: f64, tau: f64) -> f64 {
-    let tau = tau.clamp(0.0, 1.0);
-    let z_clamped = z.clamp(0.0001, 0.03);
-    let r_zams = zams_radius(mass, z_clamped);
-    let r_tms = tms_radius(mass, z_clamped);
+    ms_radius_at(mass, &MsPoint::new(mass, z, tau))
+}
+
+/// [`ms_radius`] on precomputed shared inputs.
+#[must_use]
+fn ms_radius_at(mass: f64, p: &MsPoint) -> f64 {
+    let r_zams = zams_radius(mass, p.z);
+    let r_tms = tms_radius(mass, p.z);
     if r_zams <= 0.0 || r_tms <= 0.0 {
         return 0.0;
     }
-    let ze = zeta(z_clamped);
+    let (ze, tau) = (p.ze, p.tau);
     let rho = (r_tms / r_zams).log10();
     let alpha = ralpha(mass, ze);
-    let beta = rbeta(mass, ze, z_clamped);
+    let beta = rbeta(mass, ze, p.z);
     let gamma = rgamma(mass, ze);
-    let delr = rhook(mass, ze, z_clamped);
+    let delr = rhook(mass, ze);
+    let dtau = p.tau1.powi(3) - p.tau2.powi(3);
 
-    // Hook region for radius uses τ³ differences
-    let mhook = 1.0185 + ze * (0.16015 + ze * 0.0892);
-    let tau_min = if mass > mhook { 0.95 } else { 1.0 };
-    let tau1 = tau.min(1.0).max(tau_min);
-    let tau2 = 1.0_f64.min(tau.max(tau_min));
-    let dtau = tau1.powi(3) - tau2.powi(3);
-
-    let xx = if beta.abs() > 1e-15 && tau > tau_min {
+    let xx = if tau > MS_TAU_MIN {
         alpha * tau
             + beta * tau.powi(10)
             + gamma * tau.powi(40)
@@ -1036,8 +1111,15 @@ pub fn ms_radius(mass: f64, z: f64, tau: f64) -> f64 {
     } else {
         alpha * tau + (rho - alpha) * tau.powi(3) - delr * dtau
     };
+    let r = r_zams * 10.0_f64.powf(xx);
 
-    r_zams * 10.0_f64.powf(xx)
+    if mass < mhook(ze) - 0.3 {
+        let hydrogen = 0.76 - 3.0 * p.z;
+        let r_degenerate = 0.0258 * (1.0 + hydrogen).powf(5.0 / 3.0) * mass.powf(-1.0 / 3.0);
+        r.max(r_degenerate)
+    } else {
+        r
+    }
 }
 
 /// Main-sequence effective temperature at fractional age τ.
@@ -1073,21 +1155,32 @@ pub struct MsProperties {
 /// Compute MS properties at a given age (years) for mass and metallicity.
 #[must_use]
 pub fn ms_properties(mass: f64, z: f64, age_years: f64) -> MsProperties {
-    let t_ms = ms_lifetime(mass, z);
-    let tau = if t_ms > 0.0 {
-        (age_years / t_ms).clamp(0.0, 1.0)
+    let z = z.clamp(0.0001, 0.03);
+    let ze = zeta(z);
+    let mu = thook_fraction(mass, ze);
+    let f_ms = mu.max(tms_floor_fraction(z));
+    let t_bgb_myr = t_bgb(mass, z);
+    let t_ms = if t_bgb_myr > 0.0 {
+        f_ms * t_bgb_myr * 1e6
     } else {
         0.0
     };
-    let luminosity_solar = ms_luminosity(mass, z, tau);
-    let radius_solar = ms_radius(mass, z, tau);
+    let tau = if t_ms > 0.0 { age_years / t_ms } else { 0.0 };
+    ms_properties_at(mass, &MsPoint::with_fractions(z, ze, tau, mu, f_ms))
+}
+
+/// [`ms_properties`] on precomputed shared inputs.
+#[must_use]
+fn ms_properties_at(mass: f64, p: &MsPoint) -> MsProperties {
+    let luminosity_solar = ms_luminosity_at(mass, p);
+    let radius_solar = ms_radius_at(mass, p);
     let temperature_k = if luminosity_solar > 0.0 && radius_solar > 0.0 {
         crate::constants::T_SUN * luminosity_solar.powf(0.25) / radius_solar.sqrt()
     } else {
         0.0
     };
     MsProperties {
-        tau,
+        tau: p.tau,
         luminosity_solar,
         radius_solar,
         temperature_k,
@@ -1122,15 +1215,17 @@ const XG51: [f64; 5] = [
     -5.798_167e-2,
     -1.349_129e-2,
 ];
-const XG56: [f64; 5] = [
+/// xg(56..61) → gbp(22), a degree-5 polynomial in ζ.
+const XG56: [f64; 6] = [
     1.157_338e0,
     1.467_883e0,
     4.299_661e0,
     3.130_500e0,
     6.992_080e-1,
-];
-const XG61: [f64; 6] = [
     1.640_687e-2,
+];
+/// xg(62..66) → gbp(23), a degree-4 polynomial in ζ.
+const XG62: [f64; 5] = [
     4.022_765e-1,
     3.050_010e-1,
     9.962_137e-1,
@@ -1172,8 +1267,10 @@ pub fn lbgb(mass: f64, z: f64) -> f64 {
     // gbp(3) = g9^g20, gbp(7) = g23, gbp(8) = g24
     let g3 = g9.powf(g20);
 
+    // SSE lbgbf: (a1·M^a5 + a2·M^a8) / (a3 + a4·M^a7 + M^a6), where
+    // a1 = g1, a2 = g5, a3 = g9^g20, a4 = g13, a5 = g17, a6 = g20, a7 = XG23, a8 = XG24.
     let num = g1 * mass.powf(g17) + g5 * mass.powf(XG24);
-    let den = g13 + g3 * mass.powf(XG23) + mass.powf(g20);
+    let den = g3 + g13 * mass.powf(XG23) + mass.powf(g20);
 
     if den <= 0.0 { 0.0 } else { num / den }
 }
@@ -1187,7 +1284,8 @@ pub fn rgb_radius(mass: f64, luminosity_solar: f64, z: f64) -> f64 {
     if mass <= 0.0 || luminosity_solar <= 0.0 {
         return 0.0;
     }
-    let ze = zeta(z.clamp(0.0001, 0.03));
+    let z = z.clamp(0.0001, 0.03);
+    let ze = zeta(z);
 
     // gbp(17): computed via log10 relation in zcnsts.f, not a simple polynomial.
     // Use the xg-based coefficients for gbp(20)–gbp(23).
@@ -1212,9 +1310,9 @@ pub fn rgb_radius(mass: f64, luminosity_solar: f64, z: f64) -> f64 {
     let g20 =
         XG45[0] + ze * (XG45[1] + ze * (XG45[2] + ze * (XG45[3] + ze * (XG45[4] + ze * XG45[5]))));
     let g21 = coeff(&XG51, ze);
-    let g22 = XG56[0] + ze * (XG56[1] + ze * (XG56[2] + ze * (XG56[3] + ze * XG56[4])));
-    let g23 =
-        XG61[0] + ze * (XG61[1] + ze * (XG61[2] + ze * (XG61[3] + ze * (XG61[4] + ze * XG61[5]))));
+    let g22 =
+        XG56[0] + ze * (XG56[1] + ze * (XG56[2] + ze * (XG56[3] + ze * (XG56[4] + ze * XG56[5]))));
+    let g23 = coeff(&XG62, ze);
 
     let a1_rgb = (g20 / mass.powf(g21)).min(g22 / mass.powf(g23));
 
@@ -1223,10 +1321,12 @@ pub fn rgb_radius(mass: f64, luminosity_solar: f64, z: f64) -> f64 {
 
 // ── Post-MS: Hertzsprung Gap and RGB evolution ───────────────────────────
 
-/// Fractional core mass at the terminal main sequence.
+/// Core mass at the terminal main sequence as a fraction of the core mass at
+/// the base of the giant branch: Mc_TMS / Mc_BGB (SSE `mctmsf`).
 ///
-/// HPT00: Mc_TMS/M = (1.586 + M^5.25) / (2.434 + 1.02 M^5.25).
-/// Used to initialize core mass at the start of the HG.
+/// HPT00: η = (1.586 + M^5.25) / (2.434 + 1.02 M^5.25). Multiply by Mc_BGB to
+/// get the core mass at the start of the Hertzsprung gap. This is **not** a
+/// fraction of the total stellar mass.
 #[must_use]
 pub fn mc_fraction_tms(mass: f64) -> f64 {
     if mass <= 0.0 {
@@ -1246,9 +1346,7 @@ fn gb_params(mass: f64, z: f64) -> (f64, f64, f64, f64, f64) {
     let ze = zeta(z.clamp(0.0001, 0.03));
 
     // GB(1): timescale parameter (log10 scale)
-    let gb1_log = (-5.7 + 0.8 * mass)
-        .min(-4.1 + 0.14 * mass)
-        .clamp(-5.7, -4.1);
+    let gb1_log = (-5.7 + 0.8 * mass).min(-4.1 + 0.14 * mass).max(-4.8);
     let a = 10.0_f64.powf(gb1_log);
 
     // zpars(6) ≈ 5.37 + 0.135*ζ
@@ -1272,6 +1370,21 @@ fn gb_params(mass: f64, z: f64) -> (f64, f64, f64, f64, f64) {
     let gb3 = (500.0 + 1.75e4 * mass.powf(0.6)).max(3.0e4);
 
     (a, gb4, gb5, gb6, gb3)
+}
+
+/// Core mass (M☉) of a giant of luminosity `l` (L☉) from the SSE giant-branch
+/// core mass–luminosity relation (SSE `mcgbf`): L = D·Mc^p below the slope
+/// change at L_x, L = B·Mc^q above it.
+#[must_use]
+fn core_mass_from_luminosity(mass: f64, z: f64, l: f64) -> f64 {
+    let (_a, d, p, q, b) = gb_params(mass, z);
+    let m_x = (b / d).powf(1.0 / (p - q));
+    let l_x = d * m_x.powf(p);
+    if l <= l_x {
+        (l / d).powf(1.0 / p)
+    } else {
+        (l / b).powf(1.0 / q)
+    }
 }
 
 /// Hertzsprung Gap (subgiant) luminosity at fractional HG age.
@@ -1306,10 +1419,10 @@ pub fn hg_radius(mass: f64, z: f64, tau_hg: f64) -> f64 {
 
 /// RGB luminosity as a function of age on the giant branch.
 ///
-/// Uses the core mass-luminosity relation from HPT00 (the `lgbtf` function).
+/// Simplified model: luminosity grows as a power law in `tau_rgb` from L_BGB
+/// to an approximate tip luminosity (~2000 L☉ for M ≤ 2 M☉). This is not
+/// yet the SSE `lgbtf` age–luminosity relation (planned for 1.1.0).
 /// `tau_rgb` is the fractional RGB age (0 = base of GB, 1 = tip of RGB).
-///
-/// For a simplified model, luminosity grows as a power law from L_BGB.
 #[must_use]
 pub fn rgb_luminosity(mass: f64, z: f64, tau_rgb: f64) -> f64 {
     let tau = tau_rgb.clamp(0.0, 1.0);
@@ -1321,8 +1434,6 @@ pub fn rgb_luminosity(mass: f64, z: f64, tau_rgb: f64) -> f64 {
     // reaches ~2000 L_sun for a 1 M_sun star (He flash luminosity).
     // Approximate: L_tip ≈ L_BGB × 10^(2.5 * tau_rgb^2)
     // This gives L_tip/L_BGB ~ 300 for tau=1, roughly matching He flash.
-    let (_a, _gb4, _gb5, _gb6, _gb3) = gb_params(mass, z);
-
     // Simple power-law growth that reaches ~L_HeI at tau=1
     // L_HeI ~ 2000 L_sun for low mass, lower for high mass
     let l_tip = if mass <= 2.0 {
@@ -1379,20 +1490,41 @@ pub struct StellarState {
 ///
 /// Currently covers: main sequence, Hertzsprung gap, and red giant branch.
 /// Stars beyond the RGB tip are assigned remnant phases based on initial mass.
+///
+/// Core mass follows SSE: zero on the MS; on the HG it grows from
+/// η·Mc_BGB to Mc_BGB ([`mc_fraction_tms`]); on the RGB it follows the
+/// core mass–luminosity relation. For M > M_HeF (≈ 2 M☉) SSE derives
+/// Mc_BGB from `mcheif` instead; the same relation is used here as an
+/// approximation. The fraction is capped at 1.
+///
+/// `mass` must be finite and positive, `age_years` non-negative, and `z`
+/// not NaN (it is clamped to \[0.0001, 0.03\]). Other inputs are logged at
+/// `warn` level and return an all-zero main-sequence state.
 #[must_use]
 pub fn evolve(mass: f64, z: f64, age_years: f64) -> StellarState {
+    if !(mass.is_finite() && mass > 0.0) || age_years.is_nan() || age_years < 0.0 || z.is_nan() {
+        tracing::warn!(mass, z, age_years, "non-physical input to sse::evolve");
+        return StellarState {
+            phase: SsePhase::MainSequence,
+            luminosity_solar: 0.0,
+            radius_solar: 0.0,
+            temperature_k: 0.0,
+            core_mass_fraction: 0.0,
+        };
+    }
     let z_c = z.clamp(0.0001, 0.03);
+    let ze = zeta(z_c);
+    let mu = thook_fraction(mass, ze);
+    let f_ms = mu.max(tms_floor_fraction(z_c));
 
-    let t_ms_yr = ms_lifetime(mass, z_c);
     let t_bgb_yr = t_bgb(mass, z_c) * 1e6;
+    let t_ms_yr = if t_bgb_yr > 0.0 { f_ms * t_bgb_yr } else { 0.0 };
     let t_hg = t_bgb_yr - t_ms_yr;
 
-    // Approximate RGB duration as ~15% of t_BGB for low mass, shorter for high mass
-    let t_rgb = if mass <= 2.0 {
-        t_hg * 5.0 // RGB is long for low-mass stars
-    } else {
-        t_hg * 1.0
-    };
+    // Placeholder RGB duration until the SSE GB timescales (lgbtf) land:
+    // 5 × t_HG for M ≤ 2 M☉ and 1 × t_HG above. This makes the RGB end
+    // jump at 2 M☉; see the 1.1.0 roadmap.
+    let t_rgb = if mass <= 2.0 { t_hg * 5.0 } else { t_hg };
     let t_rgb_end = t_bgb_yr + t_rgb;
 
     let temp_from_lr = |l: f64, r: f64| -> f64 {
@@ -1405,33 +1537,33 @@ pub fn evolve(mass: f64, z: f64, age_years: f64) -> StellarState {
 
     if age_years < t_ms_yr {
         // Main sequence
-        let p = ms_properties(mass, z_c, age_years);
+        let p = ms_properties_at(
+            mass,
+            &MsPoint::with_fractions(z_c, ze, age_years / t_ms_yr, mu, f_ms),
+        );
         StellarState {
             phase: SsePhase::MainSequence,
             luminosity_solar: p.luminosity_solar,
             radius_solar: p.radius_solar,
             temperature_k: p.temperature_k,
-            core_mass_fraction: mc_fraction_tms(mass) * (age_years / t_ms_yr).clamp(0.0, 1.0),
+            // SSE has no distinct core on the MS (hrdiag sets mc = 0).
+            core_mass_fraction: 0.0,
         }
     } else if age_years < t_bgb_yr && t_hg > 0.0 {
         // Hertzsprung Gap
         let tau_hg = (age_years - t_ms_yr) / t_hg;
         let l = hg_luminosity(mass, z_c, tau_hg);
         let r = hg_radius(mass, z_c, tau_hg);
-        let mc_tms = mc_fraction_tms(mass);
-        // Core mass grows linearly from mc_tms fraction toward ~0.45 for low mass
-        let mc_bgb = if mass <= 2.0 {
-            0.45 / mass
-        } else {
-            mc_tms * 1.1
-        };
-        let mc_frac = mc_tms + (mc_bgb - mc_tms) * tau_hg;
+        // SSE hrdiag: Mc = ((1 − τ)·η + τ)·Mc_BGB, η = Mc_TMS / Mc_BGB.
+        let mc_bgb = core_mass_from_luminosity(mass, z_c, lbgb(mass, z_c));
+        let eta = mc_fraction_tms(mass);
+        let mc = ((1.0 - tau_hg) * eta + tau_hg) * mc_bgb;
         StellarState {
             phase: SsePhase::HertzsprungGap,
             luminosity_solar: l,
             radius_solar: r,
             temperature_k: temp_from_lr(l, r),
-            core_mass_fraction: mc_frac.clamp(0.0, 1.0),
+            core_mass_fraction: (mc / mass).clamp(0.0, 1.0),
         }
     } else if age_years < t_rgb_end {
         // Red Giant Branch
@@ -1447,11 +1579,7 @@ pub fn evolve(mass: f64, z: f64, age_years: f64) -> StellarState {
             luminosity_solar: l,
             radius_solar: r,
             temperature_k: temp_from_lr(l, r),
-            core_mass_fraction: if mass <= 2.0 {
-                (0.45 / mass).clamp(0.1, 0.9)
-            } else {
-                mc_fraction_tms(mass) * 1.2
-            },
+            core_mass_fraction: (core_mass_from_luminosity(mass, z_c, l) / mass).clamp(0.0, 1.0),
         }
     } else {
         // Beyond RGB — assign remnant
@@ -1790,6 +1918,7 @@ mod tests {
 
     #[test]
     fn mc_fraction_tms_solar() {
+        // η = Mc_TMS / Mc_BGB (not Mc/M); ≈ 0.749 at 1 M_sun.
         let mc = mc_fraction_tms(1.0);
         // mctmsf returns the ratio for core mass initialization at HG start
         // For 1 M_sun: ~0.65-0.80 (most of the core processed by TMS)
@@ -1900,6 +2029,208 @@ mod tests {
         let back: StellarState = serde_json::from_str(&json).unwrap();
         assert_eq!(back.phase, s.phase);
         assert!((back.luminosity_solar - s.luminosity_solar).abs() < 1e-10);
+    }
+
+    // ── Regression tests against the SSE Fortran (COSMIC SSE_zcnsts.f /
+    // SSE_zfuncs.f / SSE_hrdiag.f), reference values from a line-by-line
+    // transcription. Each pins one 1.0.1 fix.
+
+    fn close(actual: f64, expected: f64, rel: f64) -> bool {
+        ((actual - expected) / expected).abs() < rel
+    }
+
+    #[test]
+    fn ms_lifetime_has_x_floor() {
+        // t_MS = max(x, μ)·t_BGB; x = 0.95 at Z = 0.02, 0.98 at Z = 0.001.
+        assert!(close(
+            ms_lifetime_myr(1.0, Z_SUN),
+            11_003.130_245_837_505,
+            1e-9
+        ));
+        let r = ms_lifetime_myr(1.0, 0.001) / t_bgb(1.0, 0.001);
+        assert!((r - 0.98).abs() < 1e-12, "x(Z=0.001) = {r}");
+    }
+
+    #[test]
+    fn lbgb_matches_sse_off_solar_mass() {
+        // The 1.0.0 denominator swap was invisible at exactly 1 M_sun.
+        assert!(close(lbgb(0.5, Z_SUN), 0.341_145_160_972_023_8, 1e-9));
+        assert!(close(lbgb(2.0, Z_SUN), 20.214_564_713_101_986, 1e-9));
+        assert!(close(lbgb(5.0, Z_SUN), 860.660_781_425_838, 1e-9));
+    }
+
+    #[test]
+    fn rgb_radius_matches_sse_off_solar_mass() {
+        // gbp(22)/gbp(23) coefficient split; exact only near 0.7–2 M_sun.
+        assert!(close(
+            rgb_radius(10.0, 100.0, Z_SUN),
+            8.529_514_738_911_045,
+            1e-9
+        ));
+        assert!(close(
+            rgb_radius(0.3, 100.0, Z_SUN),
+            25.230_437_288_406_91,
+            1e-9
+        ));
+    }
+
+    #[test]
+    fn rgb_radius_stays_positive_for_supersolar_z() {
+        // z above the fit range is clamped everywhere (was negative at z = 0.04).
+        for z in [0.04, 0.05, 0.1] {
+            let r = rgb_radius(1.0, 100.0, z);
+            assert!(
+                (r - rgb_radius(1.0, 100.0, 0.03)).abs() < 1e-12,
+                "z={z}: {r}"
+            );
+        }
+    }
+
+    #[test]
+    fn ms_track_matches_sse_hrdiag() {
+        // (Z, M, τ, L, R) from the SSE hrdiag MS block.
+        let cases = [
+            // hook applied (M > M_hook)
+            (
+                Z_SUN,
+                2.0,
+                0.98,
+                26.554_954_841_341_605,
+                4.008_245_401_980_898,
+            ),
+            (
+                Z_SUN,
+                10.0,
+                0.98,
+                14_203.530_027_319_155,
+                10.922_871_278_974_537,
+            ),
+            // β/γ terms used across the whole MS; ralpha a70/a71 swap
+            (
+                Z_SUN,
+                1.0,
+                0.5,
+                1.040_971_408_050_558,
+                1.015_737_314_719_435_7,
+            ),
+            (
+                Z_SUN,
+                0.5,
+                0.9,
+                0.118_398_641_658_719_84,
+                0.639_600_342_609_299,
+            ),
+            // lalpha caps for Z > 0.01
+            (
+                Z_SUN,
+                1.1,
+                0.5,
+                1.615_892_229_062_852_6,
+                1.149_568_151_546_898,
+            ),
+            // a81 ζ³ term at low Z
+            (
+                0.0001,
+                1.4,
+                0.9,
+                17.022_841_899_637_12,
+                1.357_522_553_235_832_8,
+            ),
+            // degenerate radius floor for very low mass
+            (
+                0.0001,
+                0.1,
+                0.1,
+                0.001_555_864_461_892_731_2,
+                0.142_566_480_805_494_58,
+            ),
+        ];
+        for (z, m, tau, l_ref, r_ref) in cases {
+            let l = ms_luminosity(m, z, tau);
+            let r = ms_radius(m, z, tau);
+            assert!(
+                close(l, l_ref, 1e-9),
+                "L(Z={z}, M={m}, τ={tau}) = {l}, SSE {l_ref}"
+            );
+            assert!(
+                close(r, r_ref, 1e-9),
+                "R(Z={z}, M={m}, τ={tau}) = {r}, SSE {r_ref}"
+            );
+        }
+    }
+
+    #[test]
+    fn ms_track_has_no_jumps_before_hook() {
+        // 1.0.0 switched the β/γ terms on at τ = 0.95 / 0.99, causing jumps.
+        // The genuine hook starts at t = 0.99·t_hook, i.e. τ = 0.99·μ / max(x, μ),
+        // which is before τ = 0.99 when x > μ (low Z); stop just short of it.
+        for (z, m) in [(0.0001, 0.1), (0.0001, 1.6), (0.001, 1.3), (Z_SUN, 20.0)] {
+            let mu = thook_fraction(m, zeta(z));
+            let tau_hook = 0.99 * mu / mu.max(tms_floor_fraction(z));
+            let mut prev_l = ms_luminosity(m, z, 0.0);
+            let mut prev_r = ms_radius(m, z, 0.0);
+            for i in 1..=1000 {
+                let tau = f64::from(i) / 1000.0;
+                if tau >= tau_hook {
+                    break;
+                }
+                let (l, r) = (ms_luminosity(m, z, tau), ms_radius(m, z, tau));
+                assert!(
+                    (l / prev_l - 1.0).abs() < 0.02,
+                    "L jump Z={z} M={m} τ={tau}"
+                );
+                assert!(
+                    (r / prev_r - 1.0).abs() < 0.02,
+                    "R jump Z={z} M={m} τ={tau}"
+                );
+                (prev_l, prev_r) = (l, r);
+            }
+        }
+    }
+
+    #[test]
+    fn evolve_core_mass_follows_sse() {
+        let t_ms = ms_lifetime(1.0, Z_SUN);
+        let t_bg = t_bgb(1.0, Z_SUN) * 1e6;
+        // No core on the MS.
+        assert!(evolve(1.0, Z_SUN, 0.5 * t_ms).core_mass_fraction.abs() < f64::EPSILON);
+        // HG start: η·Mc_BGB ≈ 0.112 M_sun; HG end: Mc_BGB ≈ 0.15 M_sun.
+        let hg0 = evolve(1.0, Z_SUN, t_ms * 1.000_001).core_mass_fraction;
+        let hg1 = evolve(1.0, Z_SUN, t_bg * 0.999_999).core_mass_fraction;
+        assert!((hg0 - 0.112).abs() < 0.005, "Mc/M at HG start: {hg0}");
+        assert!((hg1 - 0.155).abs() < 0.01, "Mc/M at BGB: {hg1}");
+        // RGB core grows and stays below the He-flash value (~0.47 M_sun).
+        let rgb = evolve(1.0, Z_SUN, t_bg * 1.1).core_mass_fraction;
+        assert!(rgb > hg1 && rgb < 0.5, "Mc/M on RGB: {rgb}");
+    }
+
+    #[test]
+    fn evolve_core_mass_fraction_bounded() {
+        for m in [0.8, 1.5, 2.01, 3.0, 5.0, 10.0, 20.0, 40.0] {
+            let t_bg = t_bgb(m, Z_SUN) * 1e6;
+            for f in [0.5, 0.97, 0.999, 1.001, 1.05, 1.2] {
+                let c = evolve(m, Z_SUN, f * t_bg).core_mass_fraction;
+                assert!((0.0..=1.0).contains(&c), "M={m}, t={f}·t_BGB: Mc/M = {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn evolve_rejects_non_physical_input() {
+        for (m, z, age) in [
+            (0.0, Z_SUN, 1e9),
+            (-1.0, Z_SUN, 1e9),
+            (f64::NAN, Z_SUN, 1e9),
+            (f64::INFINITY, Z_SUN, 1e9),
+            (1.0, f64::NAN, 1e9),
+            (1.0, Z_SUN, f64::NAN),
+            (1.0, Z_SUN, -1.0),
+        ] {
+            let s = evolve(m, z, age);
+            assert_eq!(s.phase, SsePhase::MainSequence, "({m}, {z}, {age})");
+            assert!(s.luminosity_solar.abs() < f64::EPSILON);
+            assert!(s.radius_solar.abs() < f64::EPSILON);
+        }
     }
 
     #[test]

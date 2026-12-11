@@ -1,11 +1,10 @@
 [package]
 name = "tara"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.100"
 license = "GPL-3.0-only"
 description = "Tara — stellar astrophysics engine for star classification, evolution, nucleosynthesis, and spectral analysis"
-homepage = "https://github.com/MacCracken/tara"
 repository = "https://github.com/MacCracken/tara"
 readme = "README.md"
 documentation = "https://docs.rs/tara"
@@ -18,23 +17,22 @@ exclude = [".claude/", ".github/", "docs/", "scripts/"]
 default = []
 soorat-compat = []
 logging = ["dep:tracing-subscriber"]
-optics = ["dep:prakash"]
-thermal = ["dep:ushma"]
-nuclear = ["dep:kimiya"]
+# Reserved for future cross-crate bridges. These enable no extra code or
+# dependencies today; they are kept so existing `features = [...]` lists
+# keep compiling. The primitive-value bridges in `tara::bridge` are always on.
+optics = []
+thermal = []
+nuclear = []
 
 [dependencies]
-hisab = "1"
-kimiya = { version = "1", optional = true }
-prakash = { version = "1", optional = true }
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"], optional = true }
-ushma = { version = "1", optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"], optional = true }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
-serde_json = "1"
+criterion = { version = "0.8.2", features = ["html_reports"] }
+serde_json = "1.0.157"
 
 [[bench]]
 name = "benchmarks"

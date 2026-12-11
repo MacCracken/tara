@@ -1,5 +1,20 @@
 # Tara Roadmap
 
+## Completed
+
+- **1.0.0** (2026-03-31) — core types, classification, evolution, spectral,
+  nucleosynthesis, atmosphere, luminosity, SSE MS/HG/RGB fits, soorat integration
+- **1.0.1** — toolchain/dependency refresh (MSRV 1.100, criterion 0.8) and a
+  P(-1) audit: bolometric correction, pp/CNO normalisation, SSE MS lifetime,
+  B−V inversion and input-validation fixes (see CHANGELOG)
+
+## Backlog (from the 1.0.1 audit)
+
+- Decide whether the reserved `optics` / `thermal` / `nuclear` features get real
+  prakash / ushma / kimiya bridges, or are retired at the next major version
+- Consider switching `pp_chain_rate` / `cno_cycle_rate` from local power laws to
+  the full non-resonant (Gamow) rate forms with screening, valid across 5–50 MK
+
 ## 1.1.0 — Complete Single-Star Evolution
 
 ### SSE Post-MS Refinement
@@ -9,6 +24,10 @@
 - Early-AGB and TP-AGB luminosity/radius (thermal pulses, third dredge-up)
 - SSE naked helium star evolution (kw=7,8,9)
 - Detailed core mass growth on RGB/AGB via core mass-luminosity relation
+- Mc_BGB from `mcheif` / `mcagbf` for M > M_HeF (1.0.1 uses the GB core mass–luminosity relation there as an approximation)
+- RGB duration from the SSE GB timescales instead of the 5 × t_HG / 1 × t_HG placeholder (removes the 2 M☉ discontinuity in `evolve`)
+- HG for M > M_FGB using L_HeI and R_min / blue-loop radius instead of L_BGB / R_GB
+- Linear extrapolation of R_TMS above ~200 M☉ at low Z, as COSMIC does
 
 ### Stellar Winds & Mass Loss
 

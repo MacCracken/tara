@@ -8,10 +8,11 @@ use crate::constants;
 ///
 /// B(λ, T) = 2hc² / λ⁵ × 1 / (exp(hc / λk_BT) − 1).
 ///
-/// `wavelength_m` in meters, `temperature_k` in Kelvin.
+/// `wavelength_m` in meters, `temperature_k` in Kelvin. Returns 0 for
+/// non-positive or NaN inputs and where the Wien tail underflows.
 #[must_use]
 pub fn planck_radiance(wavelength_m: f64, temperature_k: f64) -> f64 {
-    if wavelength_m <= 0.0 || temperature_k <= 0.0 {
+    if !(wavelength_m > 0.0 && temperature_k > 0.0) {
         return 0.0;
     }
     let c = constants::C;
@@ -32,7 +33,15 @@ pub fn planck_radiance(wavelength_m: f64, temperature_k: f64) -> f64 {
         return 0.0;
     }
 
-    numerator / (exponent.exp() - 1.0)
+    // In the Rayleigh-Jeans regime (exponent ≪ 1) exp(x) − 1 cancels
+    // catastrophically, so use exp_m1 there; above x = 1 the plain form loses
+    // under one bit and is cheaper.
+    let denominator = if exponent < 1.0 {
+        exponent.exp_m1()
+    } else {
+        exponent.exp() - 1.0
+    };
+    numerator / denominator
 }
 
 /// Planck radiance with wavelength in nanometers (convenience).
@@ -59,6 +68,7 @@ pub fn doppler_shift(rest_wavelength: f64, radial_velocity_ms: f64) -> f64 {
 ///
 /// λ_obs = λ₀ × √((1 + β) / (1 − β)), where β = v/c.
 /// Returns observed wavelength. Positive velocity = receding.
+/// Returns 0 (and logs a warning) if |v| ≥ c.
 #[must_use]
 pub fn doppler_shift_relativistic(rest_wavelength: f64, radial_velocity_ms: f64) -> f64 {
     let beta = radial_velocity_ms / constants::C;
@@ -189,6 +199,23 @@ mod tests {
     fn planck_zero_inputs() {
         assert!(planck_radiance(0.0, 5772.0).abs() < f64::EPSILON);
         assert!(planck_radiance(500e-9, 0.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn planck_rayleigh_jeans_limit_is_precise() {
+        // λ = 100 m, T = 10⁴ K: hc/λkT ≈ 1.4e-10. B → (2ckT/λ⁴)(1 − x/2).
+        let (lam, t) = (100.0, 1e4);
+        let x = constants::H * constants::C / (lam * constants::K_B * t);
+        let rj = 2.0 * constants::C * constants::K_B * t / lam.powi(4) * (1.0 - 0.5 * x);
+        let b = planck_radiance(lam, t);
+        let rel = (b - rj).abs() / rj;
+        assert!(rel < 1e-12, "Rayleigh-Jeans relative error {rel:e}");
+    }
+
+    #[test]
+    fn planck_nan_inputs_return_zero() {
+        assert!(planck_radiance(f64::NAN, 5772.0).abs() < f64::EPSILON);
+        assert!(planck_radiance(500e-9, f64::NAN).abs() < f64::EPSILON);
     }
 
     #[test]

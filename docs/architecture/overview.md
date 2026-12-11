@@ -5,7 +5,7 @@
 ```
 tara (lib)
 ├── star            Core Star type, SpectralClass enum (OBAFGKM + WLTY), StarBuilder
-├── constants       Physical and astronomical constants (IAU 2015, CODATA 2018)
+├── constants       Physical and astronomical constants (IAU 2015, CODATA 2022)
 ├── classification  HR diagram positioning, spectral classification, luminosity classes
 ├── evolution       Mass-luminosity relation, MS lifetime, evolutionary phases, remnants
 ├── sse             Analytic stellar evolution (Tout et al. 1996, Hurley et al. 2000)

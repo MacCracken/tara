@@ -36,7 +36,8 @@ impl Star {
     ///
     /// # Errors
     ///
-    /// Returns [`TaraError::InvalidParameter`] if any physical value is non-positive.
+    /// Returns [`TaraError::InvalidParameter`] if mass, radius, temperature or
+    /// luminosity is not finite and positive, or age is negative or not finite.
     #[must_use = "returns a Result containing the new Star"]
     pub fn new(
         mass_solar: f64,
@@ -95,6 +96,7 @@ impl Star {
 }
 
 /// Builder for constructing [`Star`] instances with optional parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StarBuilder {
     mass_solar: f64,
     radius_solar: f64,
@@ -140,47 +142,24 @@ impl StarBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`TaraError::InvalidParameter`] if any physical value is non-positive.
+    /// Returns [`TaraError::InvalidParameter`] if mass, radius, temperature or
+    /// luminosity is not finite and positive, if age is negative or not finite,
+    /// or if metallicity is not finite.
     pub fn build(self) -> Result<Star> {
-        if self.mass_solar <= 0.0 {
-            let err = TaraError::InvalidParameter(format!(
-                "mass_solar must be positive, got {}",
-                self.mass_solar
+        positive_finite("mass_solar", self.mass_solar)?;
+        positive_finite("radius_solar", self.radius_solar)?;
+        positive_finite("temperature_k", self.temperature_k)?;
+        positive_finite("luminosity_solar", self.luminosity_solar)?;
+        // Negated so that NaN is rejected as well.
+        if !(self.age_years.is_finite() && self.age_years >= 0.0) {
+            return Err(invalid(
+                "age_years",
+                "finite and non-negative",
+                self.age_years,
             ));
-            tracing::warn!(mass_solar = self.mass_solar, "{err}");
-            return Err(err);
         }
-        if self.radius_solar <= 0.0 {
-            let err = TaraError::InvalidParameter(format!(
-                "radius_solar must be positive, got {}",
-                self.radius_solar
-            ));
-            tracing::warn!(radius_solar = self.radius_solar, "{err}");
-            return Err(err);
-        }
-        if self.temperature_k <= 0.0 {
-            let err = TaraError::InvalidParameter(format!(
-                "temperature_k must be positive, got {}",
-                self.temperature_k
-            ));
-            tracing::warn!(temperature_k = self.temperature_k, "{err}");
-            return Err(err);
-        }
-        if self.luminosity_solar <= 0.0 {
-            let err = TaraError::InvalidParameter(format!(
-                "luminosity_solar must be positive, got {}",
-                self.luminosity_solar
-            ));
-            tracing::warn!(luminosity_solar = self.luminosity_solar, "{err}");
-            return Err(err);
-        }
-        if self.age_years < 0.0 {
-            let err = TaraError::InvalidParameter(format!(
-                "age_years must be non-negative, got {}",
-                self.age_years
-            ));
-            tracing::warn!(age_years = self.age_years, "{err}");
-            return Err(err);
+        if !self.metallicity.is_finite() {
+            return Err(invalid("metallicity", "finite", self.metallicity));
         }
 
         let spectral_class = self.spectral_class.unwrap_or_else(|| {
@@ -211,6 +190,28 @@ impl StarBuilder {
             metallicity: self.metallicity,
         })
     }
+}
+
+/// Validate that `value` is finite and strictly positive.
+#[inline]
+fn positive_finite(name: &'static str, value: f64) -> Result<()> {
+    if value.is_finite() && value > 0.0 {
+        Ok(())
+    } else {
+        Err(invalid(name, "finite and positive", value))
+    }
+}
+
+/// Build (and log) an [`TaraError::InvalidParameter`] for a rejected value.
+///
+/// Kept out of line so the validation fast path in [`StarBuilder::build`]
+/// stays small.
+#[cold]
+#[inline(never)]
+fn invalid(name: &'static str, requirement: &str, value: f64) -> TaraError {
+    let err = TaraError::InvalidParameter(format!("{name} must be {requirement}, got {value}"));
+    tracing::warn!(parameter = name, value, "{err}");
+    err
 }
 
 /// Morgan-Keenan spectral classification of stars and brown dwarfs.
@@ -302,6 +303,42 @@ mod tests {
     #[test]
     fn star_rejects_negative_age() {
         assert!(Star::new(1.0, 1.0, 5772.0, 1.0, -1.0, SpectralClass::G).is_err());
+    }
+
+    #[test]
+    fn star_rejects_nan_and_infinite_inputs() {
+        let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+        for v in bad {
+            assert!(Star::builder(v, 1.0, 5772.0, 1.0, 0.0).build().is_err());
+            assert!(Star::builder(1.0, v, 5772.0, 1.0, 0.0).build().is_err());
+            assert!(Star::builder(1.0, 1.0, v, 1.0, 0.0).build().is_err());
+            assert!(Star::builder(1.0, 1.0, 5772.0, v, 0.0).build().is_err());
+            assert!(Star::builder(1.0, 1.0, 5772.0, 1.0, v).build().is_err());
+            assert!(
+                Star::builder(1.0, 1.0, 5772.0, 1.0, 0.0)
+                    .metallicity(v)
+                    .build()
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn star_accepts_zero_age() {
+        assert!(Star::builder(1.0, 1.0, 5772.0, 1.0, 0.0).build().is_ok());
+    }
+
+    #[test]
+    fn star_builder_serde_roundtrip() {
+        let b = Star::builder(1.0, 1.0, 5772.0, 1.0, 4.6e9)
+            .spectral_class(SpectralClass::G)
+            .spectral_subclass(2)
+            .luminosity_class(LuminosityClass::V)
+            .metallicity(0.1);
+        let json = serde_json::to_string(&b).unwrap();
+        let back: StarBuilder = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, b);
+        assert_eq!(back.build().unwrap(), b.build().unwrap());
     }
 
     #[test]

@@ -255,11 +255,13 @@ impl StarViz {
 
 /// Approximate RGB color from stellar effective temperature.
 ///
-/// Based on Ballesteros (2012) CIE chromaticity approximation for blackbody
-/// radiators, simplified for rendering use. Returns sRGB in `[0.0, 1.0]`.
+/// Tanner Helland's (2012) curve fit to blackbody colors, intended for
+/// rendering rather than colorimetry. Input is clamped to 2,000–40,000 K
+/// (the fit itself spans 1,000–40,000 K).
+/// Returns sRGB components in `[0.0, 1.0]`.
 #[must_use]
 pub fn temperature_to_rgb(temperature_k: f64) -> [f32; 3] {
-    // Normalize to thousands of Kelvin, clamp to useful range
+    // Work in hundreds of Kelvin, clamped to 2,000–40,000 K.
     let t = (temperature_k / 100.0).clamp(20.0, 400.0);
 
     let r = if t <= 66.0 {
@@ -293,42 +295,23 @@ pub fn temperature_to_rgb(temperature_k: f64) -> [f32; 3] {
 
 /// Approximate B-V color index from effective temperature.
 ///
-/// Inverts the Ballesteros (2012) relation:
-/// T = 4600 × (1/(0.92(B−V)+1.7) + 1/(0.92(B−V)+0.62))
+/// Exact inverse of the Ballesteros (2012, EPL 97, 34008) relation
+/// T = 4600 × (1/(0.92(B−V)+1.7) + 1/(0.92(B−V)+0.62)).
 ///
-/// Uses Newton's method to solve for B-V given T. Valid ~3000–40000 K.
+/// With x = 0.92(B−V) and k = T/4600 this is the quadratic
+/// k x² + (2.32k − 2) x + (1.054k − 2.32) = 0, whose physical root is
+/// x = (2 − 2.32k + √(1.1664k² + 4)) / (2k). The discriminant is always
+/// positive, so the result is defined for every T > 0. Result is clamped to
+/// [−0.4, 2.0]; calibrated for roughly 3,000–40,000 K. Returns 2.0 for
+/// non-positive or NaN temperatures.
 #[must_use]
 pub fn temperature_to_bv(temperature_k: f64) -> f64 {
-    if temperature_k <= 0.0 {
+    if temperature_k.is_nan() || temperature_k <= 0.0 {
         return 2.0;
     }
-
-    // Ballesteros T(B-V) function
-    let t_from_bv =
-        |bv: f64| -> f64 { 4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62)) };
-
-    // Derivative dT/d(B-V)
-    let dt_dbv = |bv: f64| -> f64 {
-        let a = 0.92 * bv + 1.7;
-        let b = 0.92 * bv + 0.62;
-        -4600.0 * 0.92 * (1.0 / (a * a) + 1.0 / (b * b))
-    };
-
-    // Newton iteration: solve T(bv) - target = 0
-    let mut bv = 0.65; // start near solar
-    for _ in 0..20 {
-        let f = t_from_bv(bv) - temperature_k;
-        if f.abs() < 0.1 {
-            break; // converged to <0.1 K
-        }
-        let df = dt_dbv(bv);
-        if df.abs() < 1e-30 {
-            break;
-        }
-        bv -= f / df;
-    }
-
-    bv.clamp(-0.4, 2.0)
+    let k = temperature_k / 4600.0;
+    let x = (2.0 - 2.32 * k + (1.1664 * k * k + 4.0).sqrt()) / (2.0 * k);
+    (x / 0.92).clamp(-0.4, 2.0)
 }
 
 #[cfg(test)]
@@ -503,6 +486,51 @@ mod tests {
     fn temperature_to_bv_cool() {
         let bv = temperature_to_bv(3500.0);
         assert!(bv > 1.0, "Cool star B-V should be > 1.0: {bv}");
+    }
+
+    #[test]
+    fn temperature_to_bv_inverts_ballesteros_exactly() {
+        let forward = |bv: f64| 4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62));
+        // Outside ~3,200–21,700 K the result hits the [-0.4, 2.0] clamp.
+        for t in [3_300.0, 4_500.0, 5_772.0, 8_000.0, 12_000.0, 20_000.0] {
+            let bv = temperature_to_bv(t);
+            let back = forward(bv);
+            assert!(
+                (back - t).abs() / t < 1e-12,
+                "T={t}: B-V={bv}, T(B-V)={back}"
+            );
+        }
+    }
+
+    #[test]
+    fn temperature_to_bv_finite_and_monotonic() {
+        // The 1.0.0 Newton solver diverged past the pole near B-V = -0.67
+        // for hot stars (e.g. 20,000 K). The closed form is defined for all T.
+        let mut prev = f64::INFINITY;
+        let mut t = 1_000.0;
+        while t < 200_000.0 {
+            let bv = temperature_to_bv(t);
+            assert!(bv.is_finite(), "B-V not finite at {t} K");
+            assert!(bv <= prev, "B-V should fall as T rises: {t} K");
+            prev = bv;
+            t *= 1.05;
+        }
+        assert!((temperature_to_bv(f64::NAN) - 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn star_viz_magnitude_uses_bolometric_correction() {
+        // A 30,000 K star has BC_V ≈ -2.9, so M_V is ~2.9 mag fainter than M_bol.
+        let hot = Star::builder(15.0, 5.0, 30_000.0, 1.8e4, 1e6)
+            .build()
+            .unwrap();
+        let viz = StarViz::from_star(&hot, [0.0; 3], 10.0);
+        let m_bol = luminosity::absolute_bolometric_magnitude(1.8e4);
+        assert!(
+            (f64::from(viz.magnitude) - (m_bol + 2.89)).abs() < 0.02,
+            "M_V = {}, M_bol = {m_bol}",
+            viz.magnitude
+        );
     }
 
     #[test]

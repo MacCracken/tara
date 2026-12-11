@@ -1,4 +1,6 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use std::hint::black_box;
+
+use criterion::{Criterion, criterion_group, criterion_main};
 use tara::bridge;
 use tara::classification::LuminosityClass;
 use tara::star::{SpectralClass, Star};
@@ -75,6 +77,14 @@ fn bench_luminosity(c: &mut Criterion) {
 
     c.bench_function("bolometric_correction", |b| {
         b.iter(|| luminosity::bolometric_correction(black_box(5772.0)))
+    });
+
+    c.bench_function("bolometric_correction_cool", |b| {
+        b.iter(|| luminosity::bolometric_correction(black_box(3500.0)))
+    });
+
+    c.bench_function("bolometric_correction_hot", |b| {
+        b.iter(|| luminosity::bolometric_correction(black_box(30_000.0)))
     });
 }
 
@@ -225,6 +235,31 @@ fn bench_sse(c: &mut Criterion) {
     });
 }
 
+#[cfg(feature = "soorat-compat")]
+fn bench_soorat(c: &mut Criterion) {
+    use tara::integration::soorat;
+
+    c.bench_function("soorat_temperature_to_bv", |b| {
+        b.iter(|| soorat::temperature_to_bv(black_box(5772.0)))
+    });
+
+    c.bench_function("soorat_temperature_to_bv_hot", |b| {
+        b.iter(|| soorat::temperature_to_bv(black_box(20_000.0)))
+    });
+
+    c.bench_function("soorat_temperature_to_rgb", |b| {
+        b.iter(|| soorat::temperature_to_rgb(black_box(5772.0)))
+    });
+
+    let sun = Star::sun().unwrap();
+    c.bench_function("soorat_star_viz_from_star", |b| {
+        b.iter(|| soorat::StarViz::from_star(black_box(&sun), black_box([0.0; 3]), black_box(10.0)))
+    });
+}
+
+#[cfg(not(feature = "soorat-compat"))]
+fn bench_soorat(_c: &mut Criterion) {}
+
 criterion_group!(
     benches,
     bench_star_construction,
@@ -235,5 +270,6 @@ criterion_group!(
     bench_spectral,
     bench_nucleosynthesis,
     bench_sse,
+    bench_soorat,
 );
 criterion_main!(benches);

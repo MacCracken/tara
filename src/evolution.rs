@@ -146,6 +146,7 @@ pub fn evolutionary_phase(mass_solar: f64, age_years: f64) -> EvolutionaryPhase 
     // Post-MS phase boundaries are approximate fractions of t_MS.
     // These will be replaced by SSE-based phase determination once
     // post-MS fitting formulae are implemented.
+    const F_PMS: f64 = 0.0005; // PMS → ZAMS (only binds for massive stars)
     const F_ZAMS: f64 = 0.001; // ZAMS → MS transition
     const F_SUBGIANT: f64 = 1.1; // MS → subgiant
     const F_RGB: f64 = 1.3; // subgiant → RGB
@@ -153,7 +154,12 @@ pub fn evolutionary_phase(mass_solar: f64, age_years: f64) -> EvolutionaryPhase 
     const F_AGB: f64 = 1.5; // HB → AGB
     const F_POST_AGB: f64 = 1.6; // AGB → post-AGB (low-mass only)
 
-    if age_years < 1e6 {
+    // Pre-MS contraction lasts at most ~1 Myr here, but massive stars contract
+    // far faster (Kelvin-Helmholtz time ∝ M²/RL). Capping at a fraction of
+    // t_MS keeps every phase reachable when t_MS itself is under 1 Myr.
+    let t_pms = (1e6_f64).min(t_ms * F_PMS);
+
+    if age_years < t_pms {
         // Very young — still contracting
         EvolutionaryPhase::PreMainSequence
     } else if age_years < t_ms * F_ZAMS {
@@ -246,8 +252,13 @@ mod tests {
     fn evolutionary_phase_serde_roundtrip() {
         let phases = [
             EvolutionaryPhase::PreMainSequence,
+            EvolutionaryPhase::ZeroAgeMainSequence,
             EvolutionaryPhase::MainSequence,
+            EvolutionaryPhase::Subgiant,
             EvolutionaryPhase::RedGiant,
+            EvolutionaryPhase::HorizontalBranch,
+            EvolutionaryPhase::AsymptoticGiantBranch,
+            EvolutionaryPhase::PostAgb,
             EvolutionaryPhase::WhiteDwarf,
             EvolutionaryPhase::NeutronStar,
             EvolutionaryPhase::BlackHole,
@@ -290,6 +301,58 @@ mod tests {
             (m - CHANDRASEKHAR_LIMIT).abs() < f64::EPSILON,
             "WD mass should clamp to Chandrasekhar limit: {m}, expected {CHANDRASEKHAR_LIMIT}"
         );
+    }
+
+    #[test]
+    fn massive_stars_reach_main_sequence() {
+        // t_MS < 1 Myr for M ≳ 35 M_sun in this model; MS must still occur.
+        for m in [40.0, 60.0, 100.0] {
+            let t_ms = main_sequence_lifetime(m);
+            assert!(t_ms < 1e6, "precondition: t_MS({m}) = {t_ms:.3e}");
+            assert_eq!(
+                evolutionary_phase(m, 0.5 * t_ms),
+                EvolutionaryPhase::MainSequence,
+                "M = {m} at 0.5 t_MS"
+            );
+            assert_eq!(
+                evolutionary_phase(m, 0.0),
+                EvolutionaryPhase::PreMainSequence
+            );
+            assert_eq!(
+                evolutionary_phase(m, 2.0 * t_ms),
+                EvolutionaryPhase::BlackHole
+            );
+        }
+    }
+
+    #[test]
+    fn solar_pre_main_sequence_unchanged() {
+        assert_eq!(
+            evolutionary_phase(1.0, 5e5),
+            EvolutionaryPhase::PreMainSequence
+        );
+        assert_eq!(
+            evolutionary_phase(1.0, 5e6),
+            EvolutionaryPhase::ZeroAgeMainSequence
+        );
+    }
+
+    #[test]
+    fn phases_monotonic_in_age() {
+        // Phase order must never go backwards as age increases.
+        for m in [0.5, 1.0, 3.0, 10.0, 30.0, 80.0] {
+            let t_ms = main_sequence_lifetime(m);
+            let mut prev = 0usize;
+            for i in 0..400 {
+                let age = t_ms * 2.0 * f64::from(i) / 400.0;
+                let rank = evolutionary_phase(m, age) as usize;
+                assert!(
+                    rank >= prev,
+                    "M = {m}: phase went backwards at age {age:.3e}"
+                );
+                prev = rank;
+            }
+        }
     }
 
     #[test]

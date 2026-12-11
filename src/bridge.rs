@@ -39,7 +39,7 @@ pub fn luminosity_class_to_abs_magnitude(
 
 /// Convert effective temperature (K) to peak blackbody wavelength (nm).
 ///
-/// Wien's displacement law: λ_max = b / T, using CODATA 2018 Wien constant.
+/// Wien's displacement law: λ_max = b / T, using the CODATA Wien constant (exact since SI 2019).
 #[must_use]
 #[inline]
 pub fn temperature_to_peak_wavelength_nm(temperature_k: f64) -> f64 {
