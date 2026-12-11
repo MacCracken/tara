@@ -1,13 +1,37 @@
-//! Analytic stellar evolution fitting formulae.
+//! Analytic stellar evolution fitting formulae (SSE).
 //!
-//! Implements the ZAMS (zero-age main sequence) luminosity and radius fits
-//! from Tout et al. (1996, MNRAS 281, 257) and the main-sequence lifetime
-//! from Hurley, Pols & Tout (2000, MNRAS 315, 543).
+//! A port of the single-star evolution (SSE) package of Hurley, Pols & Tout
+//! (2000, MNRAS 315, 543): the ZAMS luminosity and radius fits of Tout et al.
+//! (1996, MNRAS 281, 257), main-sequence lifetimes and tracks with the hook,
+//! and the post-MS phases — Hertzsprung gap, giant branch, core helium
+//! burning, early and thermally pulsing AGB, naked helium stars — through to
+//! white dwarfs, neutron stars, black holes and massless remnants.
 //!
 //! All formulae are parameterised by metallicity Z through ζ = log₁₀(Z/0.02).
-//! Valid for M ∈ \[0.1, 100\] M☉ and Z ∈ \[0.0001, 0.03\].
+//! Valid for M ∈ \[0.1, 100\] M☉ (extrapolated above, as in COSMIC) and
+//! Z ∈ \[0.0001, 0.03\].
+//!
+//! [`evolve`](crate::sse::evolve) is SSE **without mass loss**: see
+//! [`evolve_with`](crate::sse::evolve_with) for what that implies for late
+//! phases and remnants. Use [`SseModel`](crate::sse::SseModel) to evolve many
+//! stars of one metallicity without recomputing the coefficients.
+//!
+//! ```
+//! use tara::sse;
+//!
+//! let t = sse::timescales(1.0, sse::Z_SUN).unwrap();
+//! let red_clump = 0.5 * (t.helium_ignition_myr + t.base_agb_myr) * 1e6;
+//! let s = sse::evolve(1.0, sse::Z_SUN, red_clump);
+//! assert_eq!(s.phase, sse::SsePhase::CoreHeliumBurning);
+//! assert_eq!(s.stellar_type.kw(), 4);
+//! ```
 
 use serde::{Deserialize, Serialize};
+
+mod giant;
+mod hrdiag;
+mod tables;
+mod track;
 
 /// Solar metallicity (mass fraction of metals).
 pub const Z_SUN: f64 = 0.02;
@@ -489,40 +513,44 @@ fn rtms_high_mass(mass: f64, ze: f64) -> f64 {
 
 /// Terminal main-sequence radius R_TMS (R☉).
 ///
-/// HPT00 Eq. 9. Piecewise formula with three branches:
+/// HPT00 Eq. 9 (SSE `rtmsf`). Piecewise formula with three branches:
 /// - M ≤ a62: low-mass rational function, floored at 1.5 × R_ZAMS
 /// - M ≥ a62 + 0.1: high-mass rational function
 /// - a62 < M < a62 + 0.1: linear interpolation between branches
+///
+/// Above 200 M☉ at Z < 0.0008 the fit turns over (and goes negative near
+/// 240 M☉), so, as in COSMIC, R_TMS is extrapolated linearly from 199–200 M☉.
+/// Because that line also dives (it crosses zero near 245 M☉ at
+/// Z = 10⁻⁴), the extrapolated value is floored at R_ZAMS.
 #[must_use]
 pub fn tms_radius(mass: f64, z: f64) -> f64 {
     if mass <= 0.0 {
         return 0.0;
     }
     let z_clamped = z.clamp(0.0001, 0.03);
-    let ze = zeta(z_clamped);
-    let a62 = rtms_mass_threshold(z_clamped);
-    let m2 = a62 + 0.1;
+    if mass <= 200.0 || z_clamped >= 0.0008 {
+        return tms_radius_sse(mass, z_clamped);
+    }
+    let r200 = tms_radius_sse(200.0, z_clamped);
+    let r199 = tms_radius_sse(199.0, z_clamped);
+    (r200 + (r200 - r199) * (mass - 200.0)).max(zams_radius(mass, z_clamped))
+}
 
-    let r = if mass <= a62 {
-        let r_low = rtms_low_mass(mass, ze);
-        let r_floor = 1.5 * zams_radius(mass, z_clamped);
-        r_low.max(r_floor)
+/// SSE `rtmsf` without extrapolation; `z` must already be clamped.
+fn tms_radius_sse(mass: f64, z: f64) -> f64 {
+    let ze = zeta(z);
+    let a62 = rtms_mass_threshold(z);
+    let m2 = a62 + 0.1;
+    if mass <= a62 {
+        rtms_low_mass(mass, ze).max(1.5 * zams_radius(mass, z))
     } else if mass >= m2 {
         rtms_high_mass(mass, ze)
     } else {
-        // Linear interpolation across the transition
-        let r_at_a62 = {
-            let r_low = rtms_low_mass(a62, ze);
-            let r_floor = 1.5 * zams_radius(a62, z_clamped);
-            r_low.max(r_floor)
-        };
+        // Linear interpolation across the transition (SSE a63 → a64)
+        let r_at_a62 = rtms_low_mass(a62, ze);
         let r_at_m2 = rtms_high_mass(m2, ze);
-        let frac = (mass - a62) / 0.1;
-        r_at_a62 + (r_at_m2 - r_at_a62) * frac
-    };
-
-    // R_TMS must be at least R_ZAMS
-    r.max(zams_radius(mass, z_clamped))
+        r_at_a62 + ((r_at_m2 - r_at_a62) / 0.1) * (mass - a62)
+    }
 }
 
 /// TMS effective temperature (K) from mass and metallicity.
@@ -1190,48 +1218,33 @@ fn ms_properties_at(mass: f64, p: &MsPoint) -> MsProperties {
 // ── Post-MS: giant branch coefficients (from xg data) ────────────────────
 
 // L_BGB coefficients: gbp(1)–gbp(8) from xg(1..24)
-const XG1: [f64; 4] = [9.511_033e1, 6.819_618e1, -1.045_625e1, -1.474_939e1];
-const XG5: [f64; 4] = [3.113_458e1, 1.012_033e1, -4.650_511e0, -2.463_185e0];
-const XG9: [f64; 4] = [1.413_057e0, 4.578_814e-1, -6.850_581e-2, -5.588_658e-2];
-const XG13: [f64; 4] = [3.910_862e1, 5.196_646e1, 2.264_970e1, 2.873_680e0];
-const XG17: [f64; 3] = [4.597_479e0, -2.855_179e-1, 2.709_724e-1];
-const XG20: [f64; 3] = [6.682_518e0, 2.827_718e-1, -7.294_429e-2];
-const XG23: f64 = 4.637_345e0;
-const XG24: f64 = 9.301_992e0;
+const XG1: [f64; 4] = xg_slice(1);
+const XG5: [f64; 4] = xg_slice(5);
+const XG9: [f64; 4] = xg_slice(9);
+const XG13: [f64; 4] = xg_slice(13);
+const XG17: [f64; 3] = xg_slice(17);
+const XG20: [f64; 3] = xg_slice(20);
+const XG23: f64 = tables::XG[22];
+const XG24: f64 = tables::XG[23];
 
 // R_GB coefficients: gbp(17)–gbp(23) from xg(45..66)
-const XG45: [f64; 6] = [
-    9.960_283e-1,
-    8.164_393e-1,
-    2.383_830e0,
-    2.223_436e0,
-    8.638_115e-1,
-    1.231_572e-1,
-];
-const XG51: [f64; 5] = [
-    2.561_062e-1,
-    7.072_646e-2,
-    -5.444_596e-2,
-    -5.798_167e-2,
-    -1.349_129e-2,
-];
+const XG45: [f64; 6] = xg_slice(45);
+const XG51: [f64; 5] = xg_slice(51);
 /// xg(56..61) → gbp(22), a degree-5 polynomial in ζ.
-const XG56: [f64; 6] = [
-    1.157_338e0,
-    1.467_883e0,
-    4.299_661e0,
-    3.130_500e0,
-    6.992_080e-1,
-    1.640_687e-2,
-];
+const XG56: [f64; 6] = xg_slice(56);
 /// xg(62..66) → gbp(23), a degree-4 polynomial in ζ.
-const XG62: [f64; 5] = [
-    4.022_765e-1,
-    3.050_010e-1,
-    9.962_137e-1,
-    7.914_079e-1,
-    1.728_098e-1,
-];
+const XG62: [f64; 5] = xg_slice(62);
+
+/// `N` consecutive `xg` coefficients starting at Fortran index `first`.
+const fn xg_slice<const N: usize>(first: usize) -> [f64; N] {
+    let mut out = [0.0; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = tables::XG[first - 1 + i];
+        i += 1;
+    }
+    out
+}
 
 /// 4-term polynomial evaluation for gb coefficients.
 #[must_use]
@@ -1332,122 +1345,89 @@ pub fn mc_fraction_tms(mass: f64) -> f64 {
     if mass <= 0.0 {
         return 0.0;
     }
-    let m525 = mass.powf(5.25);
-    (1.586 + m525) / (2.434 + 1.02 * m525)
-}
-
-/// Giant branch parameters needed for RGB luminosity evolution.
-///
-/// Returns `(A, gb4, gb5, gb6, gb3)` where:
-/// - A = GB(1): timescale parameter for luminosity growth
-/// - gb4, gb5, gb3, gb6: power-law parameters for the core mass-luminosity relation
-#[must_use]
-fn gb_params(mass: f64, z: f64) -> (f64, f64, f64, f64, f64) {
-    let ze = zeta(z.clamp(0.0001, 0.03));
-
-    // GB(1): timescale parameter (log10 scale)
-    let gb1_log = (-5.7 + 0.8 * mass).min(-4.1 + 0.14 * mass).max(-4.8);
-    let a = 10.0_f64.powf(gb1_log);
-
-    // zpars(6) ≈ 5.37 + 0.135*ζ
-    let zpars6 = 5.37 + ze * 0.135;
-
-    let (gb4_log, gb5, gb6) = if mass <= 2.0 {
-        (zpars6, 6.0, 3.0)
-    } else if mass < 2.5 {
-        let dx = zpars6 - (0.975 * zpars6 - 0.18 * 2.5);
-        let frac = (mass - 2.0) / 0.5;
-        (zpars6 - dx * frac, 6.0 - frac, 3.0 - frac)
-    } else {
-        let v = (0.5 * zpars6 - 0.06 * mass)
-            .max(0.975 * zpars6 - 0.18 * mass)
-            .max(-1.0);
-        (v, 5.0, 2.0)
-    };
-    let gb4 = 10.0_f64.powf(gb4_log);
-
-    // GB(3): upper luminosity scale
-    let gb3 = (500.0 + 1.75e4 * mass.powf(0.6)).max(3.0e4);
-
-    (a, gb4, gb5, gb6, gb3)
-}
-
-/// Core mass (M☉) of a giant of luminosity `l` (L☉) from the SSE giant-branch
-/// core mass–luminosity relation (SSE `mcgbf`): L = D·Mc^p below the slope
-/// change at L_x, L = B·Mc^q above it.
-#[must_use]
-fn core_mass_from_luminosity(mass: f64, z: f64, l: f64) -> f64 {
-    let (_a, d, p, q, b) = gb_params(mass, z);
-    let m_x = (b / d).powf(1.0 / (p - q));
-    let l_x = d * m_x.powf(p);
-    if l <= l_x {
-        (l / d).powf(1.0 / p)
-    } else {
-        (l / b).powf(1.0 / q)
-    }
+    giant::mctmsf(mass)
 }
 
 /// Hertzsprung Gap (subgiant) luminosity at fractional HG age.
 ///
-/// Geometric interpolation: L = L_TMS × (L_BGB / L_TMS)^τ_HG
-/// where τ_HG = (age - t_MS) / (t_BGB - t_MS).
+/// SSE `hrdiag`: L = L_TMS × (L_EHG / L_TMS)^τ_HG, where τ_HG = (t − t_MS) /
+/// (t_BGB − t_MS) and L_EHG is L_BGB, or the He-ignition luminosity for
+/// M > M_FGB (stars that ignite helium in the gap). `tau_hg` is clamped to
+/// \[0, 1\]. Returns 0 for non-positive mass.
 #[must_use]
 pub fn hg_luminosity(mass: f64, z: f64, tau_hg: f64) -> f64 {
-    let tau = tau_hg.clamp(0.0, 1.0);
-    let l_tms = tms_luminosity(mass, z);
-    let l_bgb = lbgb(mass, z);
-    if l_tms <= 0.0 || l_bgb <= 0.0 {
+    if mass.is_nan() || mass <= 0.0 {
         return 0.0;
     }
-    l_tms * (l_bgb / l_tms).powf(tau)
+    let tau = tau_hg.clamp(0.0, 1.0);
+    let c = giant::GbCoeffs::new(z);
+    let t = track::star(&c, 1, mass, mass);
+    t.lums[2] * (t.lums[3] / t.lums[2]).powf(tau)
 }
 
 /// Hertzsprung Gap (subgiant) radius at fractional HG age.
 ///
-/// Geometric interpolation: R = R_TMS × (R_GB(L_BGB) / R_TMS)^τ_HG.
+/// SSE `hrdiag`: R = R_TMS × (R_EHG / R_TMS)^τ_HG, where R_EHG is the
+/// giant-branch radius at L_BGB for M ≤ M_FGB and, above M_FGB, the minimum
+/// core-helium-burning radius blended towards the GB radius (blue-loop
+/// stars). `tau_hg` is clamped to \[0, 1\]. This is the bare fit, without
+/// the small-envelope perturbation [`evolve`] applies.
 #[must_use]
 pub fn hg_radius(mass: f64, z: f64, tau_hg: f64) -> f64 {
-    let tau = tau_hg.clamp(0.0, 1.0);
-    let r_tms = tms_radius(mass, z);
-    let l_bgb = lbgb(mass, z);
-    let r_bgb = rgb_radius(mass, l_bgb, z);
-    if r_tms <= 0.0 || r_bgb <= 0.0 {
+    if mass.is_nan() || mass <= 0.0 {
         return 0.0;
     }
-    r_tms * (r_bgb / r_tms).powf(tau)
+    let tau = tau_hg.clamp(0.0, 1.0);
+    let c = giant::GbCoeffs::new(z);
+    let t = track::star(&c, 1, mass, mass);
+    let rtms = tms_radius(mass, c.z);
+    let rg = c.rgbf(mass, t.lums[3]);
+    let zp = &c.zp;
+    let rx = if mass <= zp[3] {
+        rg
+    } else {
+        let rmin = c.rminf(mass);
+        let ry = c.ragbf(mass, t.lums[4], zp[2]);
+        let mut rx = rmin.min(ry);
+        if mass <= 12.0 {
+            let texp = (mass / 12.0).ln() / (zp[3] / 12.0).ln();
+            rx = rmin * (rg / rmin).powf(texp);
+        }
+        if c.tblf(mass, zp[2], zp[3]) < 1.0e-14 {
+            rx = ry;
+        }
+        rx
+    };
+    rtms * (rx / rtms).powf(tau)
 }
 
-/// RGB luminosity as a function of age on the giant branch.
+/// Red giant branch luminosity at fractional GB age (L☉).
 ///
-/// Simplified model: luminosity grows as a power law in `tau_rgb` from L_BGB
-/// to an approximate tip luminosity (~2000 L☉ for M ≤ 2 M☉). This is not
-/// yet the SSE `lgbtf` age–luminosity relation (planned for 1.1.0).
-/// `tau_rgb` is the fractional RGB age (0 = base of GB, 1 = tip of RGB).
+/// SSE `lgbtf`: the luminosity of the H-shell-burning giant follows the
+/// core mass–luminosity relation as the core grows,
+/// L(t) = D·((p − 1)·A·D·(t∞ − t))^(p/(1−p)) (and the B, q branch above M_x).
+/// `tau_rgb` is the fractional age from the BGB (0) to helium ignition (1),
+/// clamped to \[0, 1\]. Stars above M_FGB have no giant branch; for them this
+/// returns the He-ignition luminosity.
 #[must_use]
 pub fn rgb_luminosity(mass: f64, z: f64, tau_rgb: f64) -> f64 {
-    let tau = tau_rgb.clamp(0.0, 1.0);
-    let l_bgb = lbgb(mass, z);
-    if l_bgb <= 0.0 {
+    if mass.is_nan() || mass <= 0.0 {
         return 0.0;
     }
-    // On the RGB, luminosity grows steeply. The tip of the RGB
-    // reaches ~2000 L_sun for a 1 M_sun star (He flash luminosity).
-    // Approximate: L_tip ≈ L_BGB × 10^(2.5 * tau_rgb^2)
-    // This gives L_tip/L_BGB ~ 300 for tau=1, roughly matching He flash.
-    // Simple power-law growth that reaches ~L_HeI at tau=1
-    // L_HeI ~ 2000 L_sun for low mass, lower for high mass
-    let l_tip = if mass <= 2.0 {
-        // Low mass: He flash at ~2000 L_sun
-        2000.0_f64.max(l_bgb * 10.0)
-    } else {
-        // Intermediate/high mass: He ignition at lower L
-        l_bgb * (3.0 + 2.0 * (2.0 / mass).min(1.0))
-    };
-
-    l_bgb * (l_tip / l_bgb).powf(tau * tau)
+    let tau = tau_rgb.clamp(0.0, 1.0);
+    let c = giant::GbCoeffs::new(z);
+    let t = track::star(&c, 1, mass, mass);
+    let ts = &t.tscls;
+    if ts[2] <= ts[1] || mass < 0.1 {
+        return t.lums[4];
+    }
+    let age = ts[1] + tau * (ts[2] - ts[1]);
+    giant::lgbtf(age, t.gb[1], &t.gb, ts[4], ts[5], ts[6])
 }
 
-/// Evolutionary phase from SSE fitting formulae.
+/// Coarse evolutionary phase from SSE fitting formulae.
+///
+/// [`StellarType`] gives Hurley's full 16-type classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum SsePhase {
@@ -1457,7 +1437,7 @@ pub enum SsePhase {
     HertzsprungGap,
     /// Red Giant Branch (deep convective envelope, degenerate He core).
     RedGiantBranch,
-    /// Core Helium Burning (horizontal branch or red clump).
+    /// Core Helium Burning (horizontal branch, red clump or blue loop).
     CoreHeliumBurning,
     /// White dwarf remnant.
     WhiteDwarf,
@@ -1465,6 +1445,170 @@ pub enum SsePhase {
     NeutronStar,
     /// Black hole remnant.
     BlackHole,
+    /// Asymptotic giant branch (early AGB or thermally pulsing AGB).
+    AsymptoticGiantBranch,
+    /// Naked helium star (helium main sequence, gap or giant branch).
+    NakedHelium,
+    /// No remnant: the star was disrupted (e.g. carbon deflagration).
+    MasslessRemnant,
+}
+
+/// Hurley, Pols & Tout (2000) stellar type, the SSE/BSE `kw` index 0–15.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum StellarType {
+    /// 0: deeply or fully convective low-mass MS star (M < M_hook − 0.3).
+    LowMassMainSequence,
+    /// 1: main-sequence star.
+    #[default]
+    MainSequence,
+    /// 2: Hertzsprung gap.
+    HertzsprungGap,
+    /// 3: first giant branch.
+    FirstGiantBranch,
+    /// 4: core helium burning.
+    CoreHeliumBurning,
+    /// 5: early asymptotic giant branch.
+    EarlyAgb,
+    /// 6: thermally pulsing asymptotic giant branch.
+    ThermallyPulsingAgb,
+    /// 7: naked helium star main sequence.
+    NakedHeliumMainSequence,
+    /// 8: naked helium star Hertzsprung gap.
+    NakedHeliumHertzsprungGap,
+    /// 9: naked helium star giant branch.
+    NakedHeliumGiantBranch,
+    /// 10: helium white dwarf.
+    HeliumWhiteDwarf,
+    /// 11: carbon/oxygen white dwarf.
+    CarbonOxygenWhiteDwarf,
+    /// 12: oxygen/neon white dwarf.
+    OxygenNeonWhiteDwarf,
+    /// 13: neutron star.
+    NeutronStar,
+    /// 14: black hole.
+    BlackHole,
+    /// 15: massless remnant.
+    MasslessRemnant,
+}
+
+impl StellarType {
+    /// All types in `kw` order.
+    const ALL: [Self; 16] = [
+        Self::LowMassMainSequence,
+        Self::MainSequence,
+        Self::HertzsprungGap,
+        Self::FirstGiantBranch,
+        Self::CoreHeliumBurning,
+        Self::EarlyAgb,
+        Self::ThermallyPulsingAgb,
+        Self::NakedHeliumMainSequence,
+        Self::NakedHeliumHertzsprungGap,
+        Self::NakedHeliumGiantBranch,
+        Self::HeliumWhiteDwarf,
+        Self::CarbonOxygenWhiteDwarf,
+        Self::OxygenNeonWhiteDwarf,
+        Self::NeutronStar,
+        Self::BlackHole,
+        Self::MasslessRemnant,
+    ];
+
+    /// The SSE/BSE `kw` index (0–15).
+    #[must_use]
+    pub fn kw(self) -> u8 {
+        // Discriminants follow declaration order, which is `kw` order.
+        self as u8
+    }
+
+    /// The type for an SSE/BSE `kw` index, or `None` outside 0–15.
+    #[must_use]
+    pub fn from_kw(kw: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(kw)).copied()
+    }
+
+    /// The coarse [`SsePhase`] this type belongs to.
+    #[must_use]
+    pub fn phase(self) -> SsePhase {
+        match self {
+            Self::LowMassMainSequence | Self::MainSequence => SsePhase::MainSequence,
+            Self::HertzsprungGap => SsePhase::HertzsprungGap,
+            Self::FirstGiantBranch => SsePhase::RedGiantBranch,
+            Self::CoreHeliumBurning => SsePhase::CoreHeliumBurning,
+            Self::EarlyAgb | Self::ThermallyPulsingAgb => SsePhase::AsymptoticGiantBranch,
+            Self::NakedHeliumMainSequence
+            | Self::NakedHeliumHertzsprungGap
+            | Self::NakedHeliumGiantBranch => SsePhase::NakedHelium,
+            Self::HeliumWhiteDwarf | Self::CarbonOxygenWhiteDwarf | Self::OxygenNeonWhiteDwarf => {
+                SsePhase::WhiteDwarf
+            }
+            Self::NeutronStar => SsePhase::NeutronStar,
+            Self::BlackHole => SsePhase::BlackHole,
+            Self::MasslessRemnant => SsePhase::MasslessRemnant,
+        }
+    }
+}
+
+/// White-dwarf cooling law (SSE `wdflag`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum WhiteDwarfCooling {
+    /// Mestel (1952) cooling, L ∝ M Z^0.4 / (A (t + 0.1))^1.4 (`wdflag` = 0).
+    Mestel,
+    /// Modified Mestel cooling with a steeper decline after 9 Gyr (`wdflag` = 1;
+    /// the SSE default).
+    #[default]
+    ModifiedMestel,
+}
+
+/// Neutron-star / black-hole mass prescription (SSE `nsflag`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum NsBhMass {
+    /// Hurley et al. (2000): M_rem = 1.17 + 0.09 M_c (`nsflag` = 0).
+    Hurley2000,
+    /// Belczynski et al. (2002, ApJ 572, 407), with fallback for
+    /// 5 < M_c < 7.6 M☉ and direct collapse above (`nsflag` = 1; the SSE default).
+    #[default]
+    Belczynski2002,
+}
+
+/// White-dwarf mass at the end of the AGB (SSE `ifflag`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum WhiteDwarfMass {
+    /// The core mass when the AGB ends (`ifflag` = 0; the SSE default).
+    #[default]
+    CoreMass,
+    /// Initial–final mass relation of Han, Podsiadlowski & Eggleton
+    /// (1995, MNRAS 272, 800) (`ifflag` = 1).
+    Hpe1995,
+}
+
+/// Remnant and cooling options for [`evolve_with`].
+///
+/// Defaults match the flags in Hurley's distributed `evolve.in`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SseOptions {
+    /// White-dwarf cooling law.
+    pub white_dwarf_cooling: WhiteDwarfCooling,
+    /// Neutron-star / black-hole mass prescription.
+    pub ns_bh_mass: NsBhMass,
+    /// White-dwarf mass at the end of the AGB.
+    pub white_dwarf_mass: WhiteDwarfMass,
+    /// Maximum neutron-star mass (M☉); heavier compact remnants are black holes.
+    pub max_neutron_star_mass: f64,
+}
+
+impl Default for SseOptions {
+    fn default() -> Self {
+        Self {
+            white_dwarf_cooling: WhiteDwarfCooling::default(),
+            ns_bh_mass: NsBhMass::default(),
+            white_dwarf_mass: WhiteDwarfMass::default(),
+            max_neutron_star_mass: 3.0,
+        }
+    }
 }
 
 /// Full stellar properties at any evolutionary stage.
@@ -1479,124 +1623,296 @@ pub struct StellarState {
     pub radius_solar: f64,
     /// Effective temperature in Kelvin.
     pub temperature_k: f64,
-    /// Core mass fraction (Mc/M).
+    /// Core mass fraction (Mc/M), with M the current mass.
     pub core_mass_fraction: f64,
+    /// Hurley stellar type (`kw` 0–15).
+    #[serde(default)]
+    pub stellar_type: StellarType,
+    /// Current mass (M☉). Equal to the initial mass until a remnant forms.
+    #[serde(default)]
+    pub mass_solar: f64,
+    /// Core mass (M☉): the helium core, or the CO core on the TP-AGB and for
+    /// naked helium giants; the whole mass for compact remnants.
+    #[serde(default)]
+    pub core_mass_solar: f64,
 }
 
-/// Evolve a star to the given age using SSE fitting formulae.
+/// Timescales, luminosities and core masses that define an SSE track.
 ///
-/// Returns the stellar state (phase, L, R, T, core mass fraction) at `age_years`
-/// for a star of initial `mass` (M☉) and metallicity `z`.
+/// Times are ages in Myr from the ZAMS; luminosities are in L☉, masses in M☉.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SseTimescales {
+    /// End of the main sequence, t_MS.
+    pub main_sequence_myr: f64,
+    /// Base of the giant branch (He ignition for M > M_FGB), t_BGB.
+    pub base_giant_branch_myr: f64,
+    /// Helium ignition, t_HeI.
+    pub helium_ignition_myr: f64,
+    /// Base of the AGB (end of core helium burning), t_BAGB.
+    pub base_agb_myr: f64,
+    /// First thermal pulse on the AGB, t_TP.
+    pub thermal_pulse_myr: f64,
+    /// Remnant formation at constant mass (end of the AGB, or of the
+    /// naked-helium phase when the core first reaches the total mass).
+    pub remnant_formation_myr: f64,
+    /// ZAMS luminosity.
+    pub zams_luminosity: f64,
+    /// Luminosity at the end of the MS.
+    pub tms_luminosity: f64,
+    /// Luminosity at the end of the HG (L_BGB, or L_HeI for M > M_FGB).
+    pub end_hg_luminosity: f64,
+    /// Helium-ignition luminosity, L_HeI.
+    pub helium_ignition_luminosity: f64,
+    /// Luminosity at the base of the AGB.
+    pub base_agb_luminosity: f64,
+    /// Core mass at the base of the giant branch.
+    pub base_giant_branch_core_mass: f64,
+    /// Core mass at the base of the AGB.
+    pub base_agb_core_mass: f64,
+}
+
+/// Mass, metallicity and age validation shared by the `evolve*` functions.
+fn valid_evolve_input(mass: f64, z: f64, age_years: f64) -> bool {
+    mass.is_finite() && mass > 0.0 && !age_years.is_nan() && age_years >= 0.0 && !z.is_nan()
+}
+
+/// Zeroed main-sequence state returned for invalid input.
+fn invalid_state() -> StellarState {
+    StellarState {
+        phase: SsePhase::MainSequence,
+        luminosity_solar: 0.0,
+        radius_solar: 0.0,
+        temperature_k: 0.0,
+        core_mass_fraction: 0.0,
+        stellar_type: StellarType::MainSequence,
+        mass_solar: 0.0,
+        core_mass_solar: 0.0,
+    }
+}
+
+/// Convert an evaluator state into the public type.
+fn to_stellar_state(s: hrdiag::HrState) -> StellarState {
+    let stellar_type = StellarType::from_kw(s.kw).unwrap_or(StellarType::MasslessRemnant);
+    // SSE gives black holes and massless remnants placeholder L and R
+    // (1e-10 L☉), so no temperature is derived for them.
+    let has_photosphere = !matches!(
+        stellar_type,
+        StellarType::BlackHole | StellarType::MasslessRemnant
+    );
+    let temperature_k = if has_photosphere && s.lum > 0.0 && s.r > 0.0 {
+        crate::constants::T_SUN * s.lum.powf(0.25) / s.r.sqrt()
+    } else {
+        0.0
+    };
+    StellarState {
+        phase: stellar_type.phase(),
+        luminosity_solar: s.lum,
+        radius_solar: s.r,
+        temperature_k,
+        core_mass_fraction: if s.mt > 0.0 {
+            (s.mc / s.mt).clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
+        stellar_type,
+        mass_solar: s.mt,
+        core_mass_solar: s.mc,
+    }
+}
+
+/// Evolve a star to the given age using the SSE fitting formulae.
 ///
-/// Currently covers: main sequence, Hertzsprung gap, and red giant branch.
-/// Stars beyond the RGB tip are assigned remnant phases based on initial mass.
+/// Returns the stellar state at `age_years` for a star of initial `mass`
+/// (M☉) and metallicity `z`, with the default [`SseOptions`]. See
+/// [`evolve_with`] for the model and its assumptions.
+#[must_use]
+pub fn evolve(mass: f64, z: f64, age_years: f64) -> StellarState {
+    evolve_with(mass, z, age_years, &SseOptions::default())
+}
+
+/// Evolve a star to the given age with explicit remnant and cooling options.
 ///
-/// Core mass follows SSE: zero on the MS; on the HG it grows from
-/// η·Mc_BGB to Mc_BGB ([`mc_fraction_tms`]); on the RGB it follows the
-/// core mass–luminosity relation. For M > M_HeF (≈ 2 M☉) SSE derives
-/// Mc_BGB from `mcheif` instead; the same relation is used here as an
-/// approximation. The fraction is capped at 1.
+/// A port of Hurley, Pols & Tout (2000) SSE (`star.f` and `hrdiag.f`)
+/// covering every stellar type: MS, HG, giant branch, core helium burning,
+/// early and thermally pulsing AGB, naked helium stars, white dwarfs,
+/// neutron stars, black holes and massless remnants.
+///
+/// **Constant mass.** Stellar winds are not modelled, so the star keeps its
+/// initial mass until it becomes a remnant. This is SSE without mass loss:
+/// AGB cores grow until they reach min(M, M_c,max), so stars above
+/// ~1.44 M☉ end in a supernova (a massless remnant when the BAGB core is
+/// below 1.6 M☉), and white dwarfs from the AGB carry the full core mass.
+/// [`WhiteDwarfMass::Hpe1995`] gives empirical white-dwarf masses instead.
+///
+/// The evaluation is stateless: the age is mapped directly onto the SSE
+/// phases, with the events that change the path (core mass reaching the
+/// total mass, end of the AGB) located analytically. Like COSMIC, masses
+/// above 100 M☉ are not capped. Below 0.1 M☉ SSE has no post-MS model and
+/// the TMS state is held after t_MS.
 ///
 /// `mass` must be finite and positive, `age_years` non-negative, and `z`
 /// not NaN (it is clamped to \[0.0001, 0.03\]). Other inputs are logged at
 /// `warn` level and return an all-zero main-sequence state.
 #[must_use]
-pub fn evolve(mass: f64, z: f64, age_years: f64) -> StellarState {
-    if !(mass.is_finite() && mass > 0.0) || age_years.is_nan() || age_years < 0.0 || z.is_nan() {
+pub fn evolve_with(mass: f64, z: f64, age_years: f64, options: &SseOptions) -> StellarState {
+    if z.is_nan() {
         tracing::warn!(mass, z, age_years, "non-physical input to sse::evolve");
-        return StellarState {
-            phase: SsePhase::MainSequence,
-            luminosity_solar: 0.0,
-            radius_solar: 0.0,
-            temperature_k: 0.0,
-            core_mass_fraction: 0.0,
-        };
+        return invalid_state();
     }
-    let z_c = z.clamp(0.0001, 0.03);
-    let ze = zeta(z_c);
-    let mu = thook_fraction(mass, ze);
-    let f_ms = mu.max(tms_floor_fraction(z_c));
+    SseModel::new(z).evolve_with(mass, age_years, options)
+}
 
-    let t_bgb_yr = t_bgb(mass, z_c) * 1e6;
-    let t_ms_yr = if t_bgb_yr > 0.0 { f_ms * t_bgb_yr } else { 0.0 };
-    let t_hg = t_bgb_yr - t_ms_yr;
+/// Evolve a naked helium star from its helium ZAMS, with default options.
+///
+/// See [`evolve_helium_star_with`].
+#[must_use]
+pub fn evolve_helium_star(mass: f64, z: f64, age_years: f64) -> StellarState {
+    evolve_helium_star_with(mass, z, age_years, &SseOptions::default())
+}
 
-    // Placeholder RGB duration until the SSE GB timescales (lgbtf) land:
-    // 5 × t_HG for M ≤ 2 M☉ and 1 × t_HG above. This makes the RGB end
-    // jump at 2 M☉; see the 1.1.0 roadmap.
-    let t_rgb = if mass <= 2.0 { t_hg * 5.0 } else { t_hg };
-    let t_rgb_end = t_bgb_yr + t_rgb;
-
-    let temp_from_lr = |l: f64, r: f64| -> f64 {
-        if l > 0.0 && r > 0.0 {
-            crate::constants::T_SUN * l.powf(0.25) / r.sqrt()
-        } else {
-            0.0
-        }
-    };
-
-    if age_years < t_ms_yr {
-        // Main sequence
-        let p = ms_properties_at(
+/// Evolve a naked helium star of `mass` (M☉) from its helium ZAMS to `age_years`.
+///
+/// SSE types 7–9 (helium MS, gap, giant branch) and the white dwarf, neutron
+/// star or black hole that follows, at constant mass. Helium stars lighter
+/// than the core mass at helium ignition of an M_HeF star become helium
+/// white dwarfs immediately, as in SSE. Input handling is as for
+/// [`evolve_with`].
+#[must_use]
+pub fn evolve_helium_star_with(
+    mass: f64,
+    z: f64,
+    age_years: f64,
+    options: &SseOptions,
+) -> StellarState {
+    if z.is_nan() {
+        tracing::warn!(
             mass,
-            &MsPoint::with_fractions(z_c, ze, age_years / t_ms_yr, mu, f_ms),
+            z,
+            age_years,
+            "non-physical input to sse::evolve_helium_star"
         );
-        StellarState {
-            phase: SsePhase::MainSequence,
-            luminosity_solar: p.luminosity_solar,
-            radius_solar: p.radius_solar,
-            temperature_k: p.temperature_k,
-            // SSE has no distinct core on the MS (hrdiag sets mc = 0).
-            core_mass_fraction: 0.0,
-        }
-    } else if age_years < t_bgb_yr && t_hg > 0.0 {
-        // Hertzsprung Gap
-        let tau_hg = (age_years - t_ms_yr) / t_hg;
-        let l = hg_luminosity(mass, z_c, tau_hg);
-        let r = hg_radius(mass, z_c, tau_hg);
-        // SSE hrdiag: Mc = ((1 − τ)·η + τ)·Mc_BGB, η = Mc_TMS / Mc_BGB.
-        let mc_bgb = core_mass_from_luminosity(mass, z_c, lbgb(mass, z_c));
-        let eta = mc_fraction_tms(mass);
-        let mc = ((1.0 - tau_hg) * eta + tau_hg) * mc_bgb;
-        StellarState {
-            phase: SsePhase::HertzsprungGap,
-            luminosity_solar: l,
-            radius_solar: r,
-            temperature_k: temp_from_lr(l, r),
-            core_mass_fraction: (mc / mass).clamp(0.0, 1.0),
-        }
-    } else if age_years < t_rgb_end {
-        // Red Giant Branch
-        let tau_rgb = if t_rgb > 0.0 {
-            (age_years - t_bgb_yr) / t_rgb
+        return invalid_state();
+    }
+    SseModel::new(z).evolve_helium_star_with(mass, age_years, options)
+}
+
+/// Characteristic timescales, luminosities and core masses of an SSE track.
+///
+/// Returns `None` for non-finite or non-positive mass, NaN `z`, or
+/// M < 0.1 M☉ (no post-MS model).
+#[must_use]
+pub fn timescales(mass: f64, z: f64) -> Option<SseTimescales> {
+    if z.is_nan() {
+        return None;
+    }
+    SseModel::new(z).timescales(mass)
+}
+
+/// SSE evolution model for one metallicity.
+///
+/// Building a model evaluates the ~80 metallicity-dependent giant-branch
+/// coefficients once (SSE `zcnsts`); reuse it to evolve many stars of the
+/// same Z. The free functions [`evolve`], [`evolve_helium_star`] and
+/// [`timescales`] build a model per call.
+#[derive(Debug, Clone)]
+pub struct SseModel {
+    coeffs: giant::GbCoeffs,
+}
+
+impl SseModel {
+    /// Build the model for metallicity `z`, clamped to \[0.0001, 0.03\].
+    ///
+    /// A NaN `z` is treated as solar (Z = 0.02) and logged at `warn` level.
+    #[must_use]
+    pub fn new(z: f64) -> Self {
+        let z = if z.is_nan() {
+            tracing::warn!("NaN metallicity in SseModel::new — using Z = 0.02");
+            Z_SUN
         } else {
-            1.0
+            z
         };
-        let l = rgb_luminosity(mass, z_c, tau_rgb);
-        let r = rgb_radius(mass, l, z_c);
-        StellarState {
-            phase: SsePhase::RedGiantBranch,
-            luminosity_solar: l,
-            radius_solar: r,
-            temperature_k: temp_from_lr(l, r),
-            core_mass_fraction: (core_mass_from_luminosity(mass, z_c, l) / mass).clamp(0.0, 1.0),
+        Self {
+            coeffs: giant::GbCoeffs::new(z),
         }
-    } else {
-        // Beyond RGB — assign remnant
-        let (phase, l, r) = if mass < 8.0 {
-            (SsePhase::WhiteDwarf, 0.01, 0.01)
-        } else if mass < 25.0 {
-            (SsePhase::NeutronStar, 0.0, 1e-5)
-        } else {
-            (SsePhase::BlackHole, 0.0, 0.0)
-        };
-        StellarState {
-            phase,
-            luminosity_solar: l,
-            radius_solar: r,
-            temperature_k: temp_from_lr(l, r),
-            core_mass_fraction: 1.0,
+    }
+
+    /// The metallicity used by the model (after clamping).
+    #[must_use]
+    pub fn metallicity(&self) -> f64 {
+        self.coeffs.z
+    }
+
+    /// Evolve a star of initial `mass` (M☉) to `age_years` with default options.
+    #[must_use]
+    pub fn evolve(&self, mass: f64, age_years: f64) -> StellarState {
+        self.evolve_with(mass, age_years, &SseOptions::default())
+    }
+
+    /// Evolve a star of initial `mass` (M☉) to `age_years`; see [`evolve_with`].
+    #[must_use]
+    pub fn evolve_with(&self, mass: f64, age_years: f64, options: &SseOptions) -> StellarState {
+        if !valid_evolve_input(mass, self.coeffs.z, age_years) {
+            tracing::warn!(mass, age_years, "non-physical input to sse::evolve");
+            return invalid_state();
         }
+        to_stellar_state(hrdiag::evolve(&self.coeffs, mass, age_years / 1e6, options))
+    }
+
+    /// Evolve a naked helium star from its helium ZAMS with default options.
+    #[must_use]
+    pub fn evolve_helium_star(&self, mass: f64, age_years: f64) -> StellarState {
+        self.evolve_helium_star_with(mass, age_years, &SseOptions::default())
+    }
+
+    /// Evolve a naked helium star; see [`evolve_helium_star_with`].
+    #[must_use]
+    pub fn evolve_helium_star_with(
+        &self,
+        mass: f64,
+        age_years: f64,
+        options: &SseOptions,
+    ) -> StellarState {
+        if !valid_evolve_input(mass, self.coeffs.z, age_years) {
+            tracing::warn!(
+                mass,
+                age_years,
+                "non-physical input to sse::evolve_helium_star"
+            );
+            return invalid_state();
+        }
+        to_stellar_state(hrdiag::evolve_helium_star(
+            &self.coeffs,
+            mass,
+            age_years / 1e6,
+            options,
+        ))
+    }
+
+    /// Characteristic timescales of a star of initial `mass`; see [`timescales`].
+    #[must_use]
+    pub fn timescales(&self, mass: f64) -> Option<SseTimescales> {
+        if !(mass.is_finite() && mass >= 0.1) {
+            return None;
+        }
+        let c = &self.coeffs;
+        let t = track::star(c, 1, mass, mass);
+        let ts = &t.tscls;
+        Some(SseTimescales {
+            main_sequence_myr: t.tm,
+            base_giant_branch_myr: ts[1],
+            helium_ignition_myr: ts[2],
+            base_agb_myr: ts[2] + ts[3],
+            thermal_pulse_myr: ts[13],
+            remnant_formation_myr: hrdiag::remnant_formation_time(c, &t, mass),
+            zams_luminosity: t.lums[1],
+            tms_luminosity: t.lums[2],
+            end_hg_luminosity: t.lums[3],
+            helium_ignition_luminosity: t.lums[4],
+            base_agb_luminosity: t.lums[7],
+            base_giant_branch_core_mass: t.gb[9],
+            base_agb_core_mass: c.mcagbf(mass),
+        })
     }
 }
 
@@ -1966,8 +2282,9 @@ mod tests {
 
     #[test]
     fn evolve_solar_rgb() {
-        let t_bgb = t_bgb(1.0, Z_SUN) * 1e6;
-        let s = evolve(1.0, Z_SUN, t_bgb * 1.1);
+        let t = timescales(1.0, Z_SUN).unwrap();
+        let mid_gb = 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr) * 1e6;
+        let s = evolve(1.0, Z_SUN, mid_gb);
         assert_eq!(s.phase, SsePhase::RedGiantBranch);
         assert!(s.luminosity_solar > lbgb(1.0, Z_SUN));
         assert!(s.radius_solar > 2.0, "RGB radius: {}", s.radius_solar);
@@ -2190,18 +2507,31 @@ mod tests {
 
     #[test]
     fn evolve_core_mass_follows_sse() {
-        let t_ms = ms_lifetime(1.0, Z_SUN);
-        let t_bg = t_bgb(1.0, Z_SUN) * 1e6;
+        let t = timescales(1.0, Z_SUN).unwrap();
+        let t_ms = t.main_sequence_myr * 1e6;
+        let t_bg = t.base_giant_branch_myr * 1e6;
         // No core on the MS.
         assert!(evolve(1.0, Z_SUN, 0.5 * t_ms).core_mass_fraction.abs() < f64::EPSILON);
-        // HG start: η·Mc_BGB ≈ 0.112 M_sun; HG end: Mc_BGB ≈ 0.15 M_sun.
+        // HG start: η·Mc_BGB ≈ 0.111 M_sun; HG end: Mc_BGB ≈ 0.149 M_sun.
         let hg0 = evolve(1.0, Z_SUN, t_ms * 1.000_001).core_mass_fraction;
         let hg1 = evolve(1.0, Z_SUN, t_bg * 0.999_999).core_mass_fraction;
-        assert!((hg0 - 0.112).abs() < 0.005, "Mc/M at HG start: {hg0}");
-        assert!((hg1 - 0.155).abs() < 0.01, "Mc/M at BGB: {hg1}");
-        // RGB core grows and stays below the He-flash value (~0.47 M_sun).
-        let rgb = evolve(1.0, Z_SUN, t_bg * 1.1).core_mass_fraction;
-        assert!(rgb > hg1 && rgb < 0.5, "Mc/M on RGB: {rgb}");
+        assert!((hg0 - 0.111).abs() < 0.005, "Mc/M at HG start: {hg0}");
+        assert!(
+            (hg1 - t.base_giant_branch_core_mass).abs() < 1e-3,
+            "Mc/M at BGB: {hg1}"
+        );
+        // GB core grows to the He-flash value (~0.47 M_sun) at He ignition.
+        let gb_mid = 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr) * 1e6;
+        let gb = evolve(1.0, Z_SUN, gb_mid).core_mass_fraction;
+        let flash = evolve(1.0, Z_SUN, t.helium_ignition_myr * 1e6 * 0.999_999).core_mass_fraction;
+        assert!(gb > hg1 && gb < flash, "Mc/M on GB: {gb}");
+        assert!((flash - 0.47).abs() < 0.03, "Mc at He flash: {flash}");
+        // CHeB core grows to Mc,BAGB.
+        let bagb = evolve(1.0, Z_SUN, t.base_agb_myr * 1e6 * 0.999_999).core_mass_solar;
+        assert!(
+            (bagb - t.base_agb_core_mass).abs() < 1e-3,
+            "Mc at BAGB: {bagb}"
+        );
     }
 
     #[test]
@@ -2230,6 +2560,488 @@ mod tests {
             assert_eq!(s.phase, SsePhase::MainSequence, "({m}, {z}, {age})");
             assert!(s.luminosity_solar.abs() < f64::EPSILON);
             assert!(s.radius_solar.abs() < f64::EPSILON);
+        }
+    }
+
+    // ── 1.1.0: full SSE evolution ──────────────────────────────────────
+
+    const GRID_Z: [f64; 4] = [0.0001, 0.001, 0.02, 0.03];
+    const GRID_M: [f64; 12] = [
+        0.5, 0.8, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0, 40.0, 100.0,
+    ];
+
+    #[test]
+    fn stellar_type_kw_roundtrip() {
+        for kw in 0..=15 {
+            let t = StellarType::from_kw(kw).unwrap();
+            assert_eq!(t.kw(), kw);
+        }
+        assert!(StellarType::from_kw(16).is_none());
+        assert_eq!(
+            StellarType::CoreHeliumBurning.phase(),
+            SsePhase::CoreHeliumBurning
+        );
+        assert_eq!(
+            StellarType::ThermallyPulsingAgb.phase(),
+            SsePhase::AsymptoticGiantBranch
+        );
+        assert_eq!(
+            StellarType::OxygenNeonWhiteDwarf.phase(),
+            SsePhase::WhiteDwarf
+        );
+    }
+
+    #[test]
+    fn new_types_serde_roundtrip() {
+        for kw in 0..=15 {
+            let t = StellarType::from_kw(kw).unwrap();
+            let back: StellarType =
+                serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+            assert_eq!(back, t);
+        }
+        for p in [
+            SsePhase::AsymptoticGiantBranch,
+            SsePhase::NakedHelium,
+            SsePhase::MasslessRemnant,
+        ] {
+            let back: SsePhase = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+            assert_eq!(back, p);
+        }
+        let o = SseOptions {
+            white_dwarf_cooling: WhiteDwarfCooling::Mestel,
+            ns_bh_mass: NsBhMass::Hurley2000,
+            white_dwarf_mass: WhiteDwarfMass::Hpe1995,
+            max_neutron_star_mass: 2.5,
+            ..SseOptions::default()
+        };
+        let back: SseOptions = serde_json::from_str(&serde_json::to_string(&o).unwrap()).unwrap();
+        assert_eq!(back, o);
+        let t = timescales(2.0, Z_SUN).unwrap();
+        let back: SseTimescales =
+            serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+        assert_eq!(back, t);
+        // serde_json's default float parser may differ by 1 ULP, so compare closely.
+        let st = evolve(1.0, Z_SUN, 12.39e9);
+        let back: StellarState =
+            serde_json::from_str(&serde_json::to_string(&st).unwrap()).unwrap();
+        assert_eq!(back.stellar_type, st.stellar_type);
+        assert_eq!(back.phase, st.phase);
+        for (a, b) in [
+            (back.luminosity_solar, st.luminosity_solar),
+            (back.radius_solar, st.radius_solar),
+            (back.temperature_k, st.temperature_k),
+            (back.core_mass_fraction, st.core_mass_fraction),
+            (back.mass_solar, st.mass_solar),
+            (back.core_mass_solar, st.core_mass_solar),
+        ] {
+            assert!((a - b).abs() <= 1e-12 * b.abs().max(1.0));
+        }
+    }
+
+    #[test]
+    fn stellar_state_reads_1_0_json() {
+        // 1.0.x serialised StellarState without the 1.1.0 fields.
+        let json = r#"{"phase":"MainSequence","luminosity_solar":1.0,"radius_solar":1.0,"temperature_k":5772.0,"core_mass_fraction":0.0}"#;
+        let s: StellarState = serde_json::from_str(json).unwrap();
+        assert_eq!(s.phase, SsePhase::MainSequence);
+        assert_eq!(s.stellar_type, StellarType::MainSequence);
+        assert!(s.mass_solar.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn timescales_are_ordered() {
+        for z in GRID_Z {
+            for m in GRID_M {
+                let t = timescales(m, z).unwrap();
+                assert!(t.main_sequence_myr < t.base_giant_branch_myr, "Z={z} M={m}");
+                assert!(
+                    t.base_giant_branch_myr <= t.helium_ignition_myr,
+                    "Z={z} M={m}"
+                );
+                assert!(t.helium_ignition_myr < t.base_agb_myr, "Z={z} M={m}");
+                assert!(t.remnant_formation_myr > t.main_sequence_myr, "Z={z} M={m}");
+                assert!(t.base_agb_core_mass > 0.0, "Z={z} M={m}");
+            }
+        }
+        assert!(timescales(0.05, Z_SUN).is_none());
+        assert!(timescales(f64::NAN, Z_SUN).is_none());
+    }
+
+    #[test]
+    fn evolve_types_never_go_backwards_and_mass_is_kept() {
+        for z in GRID_Z {
+            let model = SseModel::new(z);
+            for m in GRID_M {
+                let t = model.timescales(m).unwrap();
+                let end = t.remnant_formation_myr * 1.5 + 100.0;
+                let mut prev = 0;
+                for i in 0..=600 {
+                    let age = end * f64::from(i) / 600.0;
+                    let s = model.evolve(m, age * 1e6);
+                    let kw = s.stellar_type.kw();
+                    assert!(kw >= prev, "Z={z} M={m}: kw {prev} -> {kw} at {age} Myr");
+                    prev = kw;
+                    if kw < 10 {
+                        assert!(
+                            s.luminosity_solar.is_finite() && s.luminosity_solar > 0.0,
+                            "Z={z} M={m} age={age} kw={kw}"
+                        );
+                        assert!(
+                            s.radius_solar.is_finite() && s.radius_solar > 0.0,
+                            "Z={z} M={m} age={age} kw={kw}"
+                        );
+                        assert!(
+                            (0.0..=1.0).contains(&s.core_mass_fraction),
+                            "Z={z} M={m} age={age}"
+                        );
+                    }
+                    if kw < 7 {
+                        assert!(
+                            (s.mass_solar - m).abs() < 1e-12,
+                            "mass changed before remnant"
+                        );
+                    }
+                }
+                assert!(prev >= 10, "Z={z} M={m} never became a remnant (kw {prev})");
+            }
+        }
+    }
+
+    #[test]
+    fn evolve_is_continuous_across_ms_hg_and_bgb() {
+        for z in GRID_Z {
+            for m in [1.0, 2.0, 5.0] {
+                let t = timescales(m, z).unwrap();
+                // Above M_FGB the BGB edge is He ignition, where the CHeB
+                // luminosity rises as τ^0.4 (continuous but steep): skip it.
+                let mut edges = vec![t.main_sequence_myr];
+                if t.helium_ignition_myr > t.base_giant_branch_myr {
+                    edges.push(t.base_giant_branch_myr);
+                }
+                for edge in edges {
+                    let a = evolve(m, z, edge * 1e6 * (1.0 - 1e-9));
+                    let b = evolve(m, z, edge * 1e6 * (1.0 + 1e-9));
+                    assert!(
+                        (a.luminosity_solar / b.luminosity_solar - 1.0).abs() < 1e-4,
+                        "L jump Z={z} M={m} at {edge}"
+                    );
+                    assert!(
+                        (a.radius_solar / b.radius_solar - 1.0).abs() < 1e-4,
+                        "R jump Z={z} M={m} at {edge}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn model_matches_free_functions() {
+        let model = SseModel::new(0.001);
+        assert!((model.metallicity() - 0.001).abs() < 1e-15);
+        for age in [1e8, 1e9, 5e9, 2e10] {
+            assert_eq!(model.evolve(1.3, age), evolve(1.3, 0.001, age));
+        }
+        assert_eq!(model.timescales(4.0), timescales(4.0, 0.001));
+        assert_eq!(SseModel::new(f64::NAN).metallicity(), Z_SUN);
+    }
+
+    #[test]
+    fn white_dwarf_cools_and_options_apply() {
+        let t = timescales(1.0, Z_SUN).unwrap();
+        let wd = |dt: f64, o: &SseOptions| {
+            evolve_with(1.0, Z_SUN, (t.remnant_formation_myr + dt) * 1e6, o)
+        };
+        let d = SseOptions::default();
+        let (young, old) = (wd(100.0, &d), wd(5000.0, &d));
+        assert_eq!(young.stellar_type, StellarType::CarbonOxygenWhiteDwarf);
+        assert!(old.luminosity_solar < young.luminosity_solar);
+        assert!(young.radius_solar > 0.005 && young.radius_solar < 0.02);
+        // Constant mass: the WD carries the whole star; HPE95 gives 0.582 M_sun.
+        assert!((young.mass_solar - 1.0).abs() < 1e-9);
+        let hpe = SseOptions {
+            white_dwarf_mass: WhiteDwarfMass::Hpe1995,
+            ..SseOptions::default()
+        };
+        assert!((wd(100.0, &hpe).mass_solar - 0.582).abs() < 1e-9);
+        let mestel = SseOptions {
+            white_dwarf_cooling: WhiteDwarfCooling::Mestel,
+            ..SseOptions::default()
+        };
+        assert!((wd(100.0, &mestel).luminosity_solar - young.luminosity_solar).abs() > 1e-6);
+    }
+
+    #[test]
+    fn compact_remnant_options_apply() {
+        let t = timescales(20.0, Z_SUN).unwrap();
+        let age = (t.remnant_formation_myr + 10.0) * 1e6;
+        assert_eq!(
+            evolve(20.0, Z_SUN, age).stellar_type,
+            StellarType::BlackHole
+        );
+        let mut o = SseOptions {
+            ns_bh_mass: NsBhMass::Hurley2000,
+            ..SseOptions::default()
+        };
+        let ns = evolve_with(20.0, Z_SUN, age, &o);
+        assert_eq!(ns.stellar_type, StellarType::NeutronStar);
+        assert!(ns.mass_solar > 1.2 && ns.mass_solar < 2.0);
+        assert!(ns.temperature_k > 0.0);
+        let bh = evolve(20.0, Z_SUN, age);
+        assert!(bh.temperature_k.abs() < f64::EPSILON);
+        o.max_neutron_star_mass = 1.0;
+        assert_eq!(
+            evolve_with(20.0, Z_SUN, age, &o).stellar_type,
+            StellarType::BlackHole
+        );
+    }
+
+    #[test]
+    fn constant_mass_intermediate_stars_leave_no_remnant() {
+        // Documented SSE-without-winds behaviour: the AGB core reaches 1.44 M_sun
+        // while Mc,BAGB < 1.6 M_sun, so the star is disrupted.
+        let t = timescales(3.0, Z_SUN).unwrap();
+        let s = evolve(3.0, Z_SUN, (t.remnant_formation_myr + 1.0) * 1e6);
+        assert_eq!(s.stellar_type, StellarType::MasslessRemnant);
+        assert!(s.mass_solar.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn helium_star_lifecycle() {
+        let he = evolve_helium_star(2.0, Z_SUN, 0.0);
+        assert_eq!(he.stellar_type, StellarType::NakedHeliumMainSequence);
+        let l0 = 1.5262e4 * 2.0_f64.powf(41.0 / 4.0)
+            / (0.0469
+                + 2.0_f64.powi(6) * (31.18 + 2.0_f64.powf(1.5) * (29.54 + 2.0_f64.powf(1.5))));
+        assert!((he.luminosity_solar / l0 - 1.0).abs() < 1e-12);
+        let mut prev = 7;
+        for i in 1..400 {
+            let s = evolve_helium_star(2.0, Z_SUN, f64::from(i) * 1e5);
+            assert!(s.stellar_type.kw() >= prev);
+            prev = s.stellar_type.kw();
+        }
+        assert_eq!(prev, 13, "2 M_sun helium star should end as a neutron star");
+        // Light helium stars become He white dwarfs at once, as in SSE.
+        let light = evolve_helium_star(0.3, Z_SUN, 1e6);
+        assert_eq!(light.stellar_type, StellarType::HeliumWhiteDwarf);
+    }
+
+    #[test]
+    fn low_mass_core_reaches_total_mass() {
+        // Mc,BAGB > M below ~0.55 M_sun: CHeB turns into a naked helium star.
+        let t = timescales(0.5, Z_SUN).unwrap();
+        let s = evolve(
+            0.5,
+            Z_SUN,
+            0.5 * (t.helium_ignition_myr + t.base_agb_myr) * 1e6,
+        );
+        assert_eq!(s.phase, SsePhase::CoreHeliumBurning);
+        let later = evolve(0.5, Z_SUN, (t.base_agb_myr + 1.0) * 1e6);
+        assert_eq!(later.phase, SsePhase::NakedHelium);
+    }
+
+    #[test]
+    fn below_minimum_mass_holds_tms_state() {
+        let t_ms = ms_lifetime(0.08, Z_SUN);
+        let a = evolve(0.08, Z_SUN, t_ms * 2.0);
+        let b = evolve(0.08, Z_SUN, t_ms * 10.0);
+        assert_eq!(a, b);
+        assert_eq!(a.phase, SsePhase::MainSequence);
+    }
+
+    #[test]
+    fn hg_luminosity_ends_at_he_ignition_above_mfgb() {
+        // Above M_FGB helium ignites in the gap: L_EHG = L_HeI.
+        let t = timescales(20.0, Z_SUN).unwrap();
+        assert!((hg_luminosity(20.0, Z_SUN, 1.0) - t.helium_ignition_luminosity).abs() < 1e-6);
+        assert!((rgb_luminosity(20.0, Z_SUN, 0.5) - t.helium_ignition_luminosity).abs() < 1e-6);
+        let t1 = timescales(1.0, Z_SUN).unwrap();
+        assert!((rgb_luminosity(1.0, Z_SUN, 0.0) / t1.end_hg_luminosity - 1.0).abs() < 1e-9);
+        assert!(
+            (rgb_luminosity(1.0, Z_SUN, 1.0) / t1.helium_ignition_luminosity - 1.0).abs() < 1e-9
+        );
+    }
+
+    #[test]
+    fn tms_radius_extrapolates_above_200_at_low_z() {
+        let r200 = tms_radius(200.0, 0.0001);
+        let r199 = tms_radius(199.0, 0.0001);
+        for m in [200.5, 205.0, 210.0, 230.0] {
+            let line = r200 + (r200 - r199) * (m - 200.0);
+            let expected = line.max(zams_radius(m, 0.0001));
+            assert!((tms_radius(m, 0.0001) - expected).abs() < 1e-9, "M={m}");
+        }
+        // The extrapolated line crosses zero near 245 M_sun; it is floored at R_ZAMS.
+        assert!((tms_radius(250.0, 0.0001) - zams_radius(250.0, 0.0001)).abs() < 1e-12);
+        let s = evolve(250.0, 0.0001, 1.0e6);
+        assert!(s.radius_solar.is_finite() && s.radius_solar > 0.0);
+        // Above Z = 0.0008 the fit is used unchanged.
+        assert!(tms_radius(250.0, 0.001) > 0.0);
+    }
+
+    #[test]
+    fn evolve_matches_sse_reference() {
+        // (Z, M, age Myr, kw, Mc, L, R) from a line-by-line transcription of
+        // Hurley's SSE (zcnsts/zfuncs/star/hrdiag/evolv1) at constant mass,
+        // itself checked against an interpreter of the original Fortran.
+        let cases = [
+            (
+                0.0001,
+                3.0,
+                271.041_340_549_352_2,
+                3,
+                0.447_550_932_808_576_8,
+                389.334_190_179_503_37,
+                26.318_588_097_215_05,
+            ),
+            (
+                0.0001,
+                3.0,
+                275.216_261_399_220_8,
+                4,
+                0.506_509_859_749_099_7,
+                488.789_228_775_207_3,
+                30.071_418_923_167_922,
+            ),
+            (
+                0.001,
+                8.0,
+                41.760_027_885_800_866,
+                13,
+                1.343_005_957_278_159_6,
+                2.436_925_289_178_894_6,
+                1.4e-5,
+            ),
+            (
+                0.001,
+                60.0,
+                4.228_017_964_841_125,
+                4,
+                24.924_998_590_612_475,
+                1_355_855.290_719_946_4,
+                2_111.272_785_399_871_3,
+            ),
+            (
+                0.001,
+                60.0,
+                4.749_385_747_959_469,
+                6,
+                27.436_446_701_963_58,
+                2_916_994.172_799_279,
+                3_969.530_239_881_258_2,
+            ),
+            (
+                0.02,
+                1.0,
+                11_656.528_979_458_522,
+                3,
+                0.151_667_250_689_198_65,
+                2.853_322_661_430_947_7,
+                2.351_560_450_760_225,
+            ),
+            (
+                0.02,
+                1.0,
+                12_338.259_960_936_217,
+                4,
+                0.480_272_235_406_881_9,
+                58.642_983_727_500_59,
+                12.009_563_064_995_778,
+            ),
+            (
+                0.02,
+                1.0,
+                12_457.050_196_855_736,
+                5,
+                0.512_228_320_142_355_4,
+                182.910_882_958_193_33,
+                26.144_542_234_212_597,
+            ),
+            (
+                0.02,
+                1.0,
+                12_462.740_144_192_096,
+                6,
+                0.604_853_243_304_703_5,
+                8_040.313_025_600_602_5,
+                357.674_096_060_013_9,
+            ),
+            (
+                0.02,
+                5.0,
+                106.233_747_616_799_62,
+                4,
+                0.896_155_578_259_039_6,
+                1_661.151_530_772_526_5,
+                74.119_352_260_114_71,
+            ),
+            (
+                0.02,
+                20.0,
+                8.784_473_409_582_537,
+                4,
+                5.758_631_402_712_636,
+                135_989.429_329_750_3,
+                900.879_325_698_481,
+            ),
+            (
+                0.02,
+                20.0,
+                9.669_669_457_571_143,
+                14,
+                5.498_331_689_804_349,
+                1e-10,
+                2.331_292_636_477_044e-5,
+            ),
+            (
+                0.02,
+                100.0,
+                3.352_952_133_921_956_3,
+                2,
+                48.739_969_073_302_014,
+                2_995_349.729_106_235,
+                704.875_390_698_236_9,
+            ),
+            (
+                0.02,
+                100.0,
+                3.390_559_729_512_114,
+                4,
+                50.164_245_515_181_78,
+                2_970_237.445_962_178,
+                3_910.369_912_938_239,
+            ),
+            (
+                0.03,
+                12.0,
+                16.787_501_360_938_826,
+                2,
+                2.781_409_417_353_204_5,
+                22_312.729_331_839_5,
+                55.216_225_377_021_836,
+            ),
+            (
+                0.03,
+                12.0,
+                17.001_974_100_519_35,
+                4,
+                2.894_028_989_877_688_8,
+                32_477.866_764_740_353,
+                471.438_813_222_968_63,
+            ),
+        ];
+        for (z, m, age_myr, kw, mc, l, r) in cases {
+            let s = evolve(m, z, age_myr * 1e6);
+            assert_eq!(s.stellar_type.kw(), kw, "Z={z} M={m} t={age_myr}");
+            for (name, got, want) in [
+                ("Mc", s.core_mass_solar, mc),
+                ("L", s.luminosity_solar, l),
+                ("R", s.radius_solar, r),
+            ] {
+                assert!(
+                    close(got, want, 1e-9),
+                    "{name}(Z={z}, M={m}, t={age_myr}) = {got}, SSE {want}"
+                );
+            }
         }
     }
 

@@ -289,10 +289,27 @@ fn sse_evolve_lifecycle() {
     assert_eq!(s.phase, sse::SsePhase::NeutronStar);
 
     // Luminosity should increase monotonically through MS → HG → RGB
+    let t = sse::timescales(1.0, z).unwrap();
     let l_ms = sse::evolve(1.0, z, t_ms * 0.99).luminosity_solar;
     let l_hg = sse::evolve(1.0, z, t_ms + (t_bgb - t_ms) * 0.99).luminosity_solar;
-    // Sample inside the RGB: a 1 M_sun star at 1.5 t_BGB (~17 Gyr) is a white dwarf.
-    let l_rgb = sse::evolve(1.0, z, t_bgb * 1.1).luminosity_solar;
+    let mid_gb = 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr) * 1e6;
+    let l_rgb = sse::evolve(1.0, z, mid_gb).luminosity_solar;
     assert!(l_hg > l_ms, "L_HG > L_MS: {l_hg} vs {l_ms}");
     assert!(l_rgb > l_hg, "L_RGB > L_HG: {l_rgb} vs {l_hg}");
+
+    // Then core helium burning, the AGB and a white dwarf, in age order.
+    let mid_cheb = 0.5 * (t.helium_ignition_myr + t.base_agb_myr) * 1e6;
+    assert_eq!(
+        sse::evolve(1.0, z, mid_cheb).phase,
+        sse::SsePhase::CoreHeliumBurning
+    );
+    let late_agb = 0.5 * (t.base_agb_myr + t.remnant_formation_myr) * 1e6;
+    assert_eq!(
+        sse::evolve(1.0, z, late_agb).phase,
+        sse::SsePhase::AsymptoticGiantBranch
+    );
+    assert_eq!(
+        sse::evolve(1.0, z, t.remnant_formation_myr * 1.001e6).phase,
+        sse::SsePhase::WhiteDwarf
+    );
 }

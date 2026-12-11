@@ -1,5 +1,9 @@
 # Tara Roadmap
 
+> **1.1.0 is the final Rust release.** Tara is being ported to Cyrius; the
+> Rust crate stays available but receives no new features. Everything under
+> "Carried to the Cyrius port" is the port's backlog, not planned Rust work.
+
 ## Completed
 
 - **1.0.0** (2026-03-31) — core types, classification, evolution, spectral,
@@ -7,27 +11,29 @@
 - **1.0.1** — toolchain/dependency refresh (MSRV 1.100, criterion 0.8) and a
   P(-1) audit: bolometric correction, pp/CNO normalisation, SSE MS lifetime,
   B−V inversion and input-validation fixes (see CHANGELOG)
+- **1.1.0** — complete SSE single-star evolution at constant mass: a port of
+  Hurley's `star.f` / `hrdiag.f` covering the giant branch (`lgbtf`), core
+  helium burning (L_HeI, L_ZAHB, R_ZAHB, R_min, blue loops), early and
+  thermally pulsing AGB with third dredge-up, naked helium stars (kw 7–9),
+  core-mass growth on the GB/AGB, Mc_BGB from `mcheif` / `mcagbf`, SSE white
+  dwarf / neutron star / black hole / massless remnants, COSMIC-style R_TMS
+  extrapolation above 200 M☉, and a reusable `SseModel`
 
-## Backlog (from the 1.0.1 audit)
+## Carried to the Cyrius port
+
+### From the 1.0.1 audit
 
 - Decide whether the reserved `optics` / `thermal` / `nuclear` features get real
-  prakash / ushma / kimiya bridges, or are retired at the next major version
+  prakash / ushma / kimiya bridges, or are retired
 - Consider switching `pp_chain_rate` / `cno_cycle_rate` from local power laws to
   the full non-resonant (Gamow) rate forms with screening, valid across 5–50 MK
 
-## 1.1.0 — Complete Single-Star Evolution
+### SSE follow-ups
 
-### SSE Post-MS Refinement
-
-- Full `lgbtf` implementation using GB parameters for precise RGB luminosity (currently simplified)
-- Core Helium Burning (HB) luminosity and radius: L_HeI, L_ZAHB, R_min prescriptions
-- Early-AGB and TP-AGB luminosity/radius (thermal pulses, third dredge-up)
-- SSE naked helium star evolution (kw=7,8,9)
-- Detailed core mass growth on RGB/AGB via core mass-luminosity relation
-- Mc_BGB from `mcheif` / `mcagbf` for M > M_HeF (1.0.1 uses the GB core mass–luminosity relation there as an approximation)
-- RGB duration from the SSE GB timescales instead of the 5 × t_HG / 1 × t_HG placeholder (removes the 2 M☉ discontinuity in `evolve`)
-- HG for M > M_FGB using L_HeI and R_min / blue-loop radius instead of L_BGB / R_GB
-- Linear extrapolation of R_TMS above ~200 M☉ at low Z, as COSMIC does
+- Stellar winds (below). `sse::evolve` is SSE *without* mass loss, so stars
+  above ~1.44 M☉ end as supernovae and AGB white dwarfs carry the full core
+  mass; adding SSE's `mlwind` requires time-stepped evolution (`evolv1`)
+- Convective envelope mass, radius and gyration radius (SSE `mrenv`)
 
 ### Stellar Winds & Mass Loss
 
@@ -44,7 +50,7 @@
 - Cummings et al. (2018) updated WD initial-final mass relation
 - Metallicity-dependent remnant type boundaries
 
-## 1.2.0 — Binary Evolution & Population Tools
+## Port backlog — Binary Evolution & Population Tools
 
 ### Binary Stellar Evolution (BSE)
 
@@ -73,7 +79,7 @@
 - Isochrone generation from evolutionary tracks
 - Interstellar extinction: Cardelli, Clayton & Mathis (1989), Fitzpatrick (1999)
 
-## 1.3.0 — Observational Interface
+## Port backlog — Observational Interface
 
 ### Compact Object Properties
 

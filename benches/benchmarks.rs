@@ -233,6 +233,39 @@ fn bench_sse(c: &mut Criterion) {
     c.bench_function("sse_evolve", |b| {
         b.iter(|| sse::evolve(black_box(1.0), black_box(0.02), black_box(4.6e9)))
     });
+
+    c.bench_function("sse_evolve_core_he_burning", |b| {
+        b.iter(|| sse::evolve(black_box(1.0), black_box(0.02), black_box(12.39e9)))
+    });
+
+    c.bench_function("sse_evolve_tp_agb", |b| {
+        b.iter(|| sse::evolve(black_box(1.0), black_box(0.02), black_box(12.463e9)))
+    });
+
+    c.bench_function("sse_evolve_white_dwarf", |b| {
+        b.iter(|| sse::evolve(black_box(1.0), black_box(0.02), black_box(13.0e9)))
+    });
+
+    c.bench_function("sse_evolve_helium_star", |b| {
+        b.iter(|| sse::evolve_helium_star(black_box(2.0), black_box(0.02), black_box(1.0e6)))
+    });
+
+    c.bench_function("sse_timescales", |b| {
+        b.iter(|| sse::timescales(black_box(1.0), black_box(0.02)))
+    });
+
+    c.bench_function("sse_model_new", |b| {
+        b.iter(|| sse::SseModel::new(black_box(0.02)))
+    });
+
+    let model = sse::SseModel::new(0.02);
+    c.bench_function("sse_model_evolve_ms", |b| {
+        b.iter(|| model.evolve(black_box(1.0), black_box(4.6e9)))
+    });
+
+    c.bench_function("sse_model_evolve_core_he_burning", |b| {
+        b.iter(|| model.evolve(black_box(1.0), black_box(12.39e9)))
+    });
 }
 
 #[cfg(feature = "soorat-compat")]

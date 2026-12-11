@@ -37,7 +37,7 @@ pub mod atmosphere;
 /// Luminosity, magnitude, and distance calculations.
 pub mod luminosity;
 
-/// Analytic stellar evolution fitting formulae (Tout et al. 1996, Hurley et al. 2000).
+/// SSE single-star evolution: Tout et al. (1996) and Hurley, Pols & Tout (2000).
 pub mod sse;
 
 /// Optional logging initialization (requires `logging` feature).
