@@ -11,13 +11,17 @@
 - **1.0.1** — toolchain/dependency refresh (MSRV 1.100, criterion 0.8) and a
   P(-1) audit: bolometric correction, pp/CNO normalisation, SSE MS lifetime,
   B−V inversion and input-validation fixes (see CHANGELOG)
-- **1.1.0** — complete SSE single-star evolution at constant mass: a port of
-  Hurley's `star.f` / `hrdiag.f` covering the giant branch (`lgbtf`), core
+- **1.1.0** — complete SSE single-star evolution with SSE's stellar winds: a
+  port of Hurley's `star.f` / `hrdiag.f` / `mlwind.f` / `deltat.f` /
+  `evolv1.f` covering the giant branch (`lgbtf`), core
   helium burning (L_HeI, L_ZAHB, R_ZAHB, R_min, blue loops), early and
   thermally pulsing AGB with third dredge-up, naked helium stars (kw 7–9),
   core-mass growth on the GB/AGB, Mc_BGB from `mcheif` / `mcagbf`, SSE white
   dwarf / neutron star / black hole / massless remnants, COSMIC-style R_TMS
-  extrapolation above 200 M☉, and a reusable `SseModel`
+  extrapolation above 200 M☉, Reimers / Vassiliadis & Wood /
+  Nieuwenhuijzen & de Jager / WR-like / helium-star / LBV winds with MS
+  rejuvenation, a constant-mass analytic mode, a reusable `SseModel` and
+  `evolve_track` for sampling one integration
 
 ## Carried to the Cyrius port
 
@@ -30,15 +34,21 @@
 
 ### SSE follow-ups
 
-- Stellar winds (below). `sse::evolve` is SSE *without* mass loss, so stars
-  above ~1.44 M☉ end as supernovae and AGB white dwarfs carry the full core
-  mass; adding SSE's `mlwind` requires time-stepped evolution (`evolv1`)
-- Convective envelope mass, radius and gyration radius (SSE `mrenv`)
+- Convective envelope mass, radius and gyration radius (SSE `mrenv`), and
+  stellar spin / magnetic braking (SSE `evolv1` spin terms)
+- Modern wind prescriptions beyond SSE's own (below)
+- Faster wind integration: most of the ~1.4 µs per step is `star()`
+  recomputed as the current mass changes; splitting it into its
+  initial-mass and current-mass parts would cut late-phase `evolve` calls
+  (~1 ms) substantially
 
 ### Stellar Winds & Mass Loss
 
-- Reimers (1975) RGB wind prescription
-- Vassiliadis & Wood (1993) / Bloecker (1995) AGB mass loss
+SSE's own winds shipped in 1.1.0 (Reimers, Vassiliadis & Wood 1993,
+Nieuwenhuijzen & de Jager 1990, WR-like, helium-star and LBV terms).
+Remaining, as alternatives to them:
+
+- Bloecker (1995) AGB mass loss
 - Vink et al. (2001) OB star line-driven winds
 - Nugis & Lamers (2000) Wolf-Rayet winds
 - de Jager et al. (1988) general fallback prescription

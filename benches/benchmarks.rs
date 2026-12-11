@@ -258,7 +258,35 @@ fn bench_sse(c: &mut Criterion) {
         b.iter(|| sse::SseModel::new(black_box(0.02)))
     });
 
+    let no_winds = sse::SseOptions::without_winds();
+    c.bench_function("sse_evolve_constant_mass_core_he_burning", |b| {
+        b.iter(|| {
+            sse::evolve_with(
+                black_box(1.0),
+                black_box(0.02),
+                black_box(12.39e9),
+                &no_winds,
+            )
+        })
+    });
+
+    c.bench_function("sse_evolve_constant_mass_white_dwarf", |b| {
+        b.iter(|| {
+            sse::evolve_with(
+                black_box(1.0),
+                black_box(0.02),
+                black_box(13.0e9),
+                &no_winds,
+            )
+        })
+    });
+
     let model = sse::SseModel::new(0.02);
+    let winds = sse::SseOptions::default();
+    let ages: Vec<f64> = (1..=40).map(|i| 2.0e10 * f64::from(i) / 40.0).collect();
+    c.bench_function("sse_model_evolve_track_40_ages", |b| {
+        b.iter(|| model.evolve_track(black_box(1.0), black_box(&ages), &winds))
+    });
     c.bench_function("sse_model_evolve_ms", |b| {
         b.iter(|| model.evolve(black_box(1.0), black_box(4.6e9)))
     });

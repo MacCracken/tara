@@ -10,7 +10,7 @@ Final Rust release: Tara is being ported to Cyrius. The remaining roadmap items 
 
 ### Added
 
-- **Complete SSE single-star evolution.** `sse::evolve` now follows a star from the ZAMS to its remnant, through every Hurley, Pols & Tout (2000) stellar type. It is a line-by-line port of Hurley's `star.f` and `hrdiag.f`, plus the giant-branch parts of `zcnsts.f` and `zfuncs.f`. New submodules `sse::{tables, giant, track, hrdiag}` (private) keep the Fortran's 1-based array numbering so they can be checked against the source. Coverage:
+- **Complete SSE single-star evolution with stellar winds.** `sse::evolve` now follows a star from the ZAMS to its remnant, through every Hurley, Pols & Tout (2000) stellar type, losing mass to SSE's winds along the way. It is a line-by-line port of Hurley's `star.f`, `hrdiag.f`, `mlwind.f`, `deltat.f` and `evolv1.f`, plus the giant-branch parts of `zcnsts.f` and `zfuncs.f`. New submodules `sse::{tables, giant, track, hrdiag, evolv}` (private) keep the Fortran's 1-based array numbering so they can be checked against the source. Coverage:
   - Giant branch: luminosity from the SSE age–luminosity relation (`lgbtf`) with GB timescales, replacing the 1.0.x power-law placeholder.
   - Core helium burning: L_HeI, L_ZAHB, R_ZAHB, R_min, low-mass horizontal branch, intermediate-mass blue loops and high-mass blue-then-red phases (`tblf`).
   - Early and thermally pulsing AGB, with the second dredge-up at the first thermal pulse and an approximate third dredge-up.
@@ -18,8 +18,19 @@ Final Rust release: Tara is being ported to Cyrius. The remaining roadmap items 
   - Core-mass growth on the HG, GB, CHeB and AGB. M_c,BGB comes from `mcheif`/`mcagbf` above M_HeF, which replaces the 1.0.1 approximation.
   - HG radius above M_FGB from R_min and the blue-loop blend.
   - SSE's small-envelope perturbation of L and R near the end of giant phases.
+  - Stellar winds (`mlwind`):
+    - Reimers on the giant branches (η = 0.5).
+    - Vassiliadis & Wood (1993) on the AGB.
+    - Nieuwenhuijzen & de Jager (1990) above 4000 L☉.
+    - Reduced Wolf-Rayet-like winds for small hydrogen envelopes.
+    - Helium-star winds.
+    - LBV mass loss beyond the Humphreys–Davidson limit.
+  - Main-sequence rejuvenation as stars lose mass, and SSE's time-step control (`deltat`, 10% radius limit).
+  - At solar metallicity, 1–5 M☉ stars end as 0.52–1.0 M☉ CO white dwarfs, 8 M☉ as an ONe white dwarf, 12–20 M☉ as neutron stars and 30–150 M☉ as 7–17 M☉ black holes.
 - `sse::StellarType`: Hurley's 16 types (`kw` 0–15), with `kw()`, `from_kw()` and `phase()`.
-- `sse::SseOptions` for remnant and cooling choices, defaulting to Hurley's `evolve.in`:
+- `sse::SseOptions` for wind, remnant and cooling choices, defaulting to Hurley's `evolve.in`:
+  - `reimers_eta` (0.5; 0 switches off all winds, as in SSE) and `helium_wind` (0.5).
+  - `SseOptions::without_winds()` and `has_winds()`.
   - `WhiteDwarfCooling`: Mestel / modified Mestel.
   - `NsBhMass`: Hurley 2000 / Belczynski 2002.
   - `WhiteDwarfMass`: core mass / HPE95 IFMR.
@@ -27,16 +38,17 @@ Final Rust release: Tara is being ported to Cyrius. The remaining roadmap items 
 - `sse::evolve_with`, `sse::evolve_helium_star(_with)`.
 - `sse::timescales` returning `SseTimescales`: t_MS, t_BGB, t_HeI, t_BAGB, first thermal pulse, remnant formation, characteristic luminosities and core masses.
 - `sse::SseModel`: computes the ~80 metallicity coefficients once and evolves many stars of that Z.
+- `SseModel::evolve_track(mass, ages, options)`: samples many ages from one wind integration. It is ~11× faster than separate calls for 40 ages and agrees with them in stellar type, to ≤ 10⁻⁵ for low-mass stars and ≤ 2×10⁻³ for massive ones.
 - `StellarState` gains `stellar_type`, `mass_solar` and `core_mass_solar`. They are `#[serde(default)]`, so 1.0.x JSON still deserialises.
 - `SsePhase` gains `AsymptoticGiantBranch`, `NakedHelium` and `MasslessRemnant`; the enum is `#[non_exhaustive]`.
 - R_TMS above 200 M☉ at Z < 0.0008 is extrapolated linearly, as in COSMIC, and floored at R_ZAMS because the extrapolated line itself turns negative near 245 M☉.
 
 ### Changed
 
-- **`sse::evolve` is SSE at constant mass.** Winds are not modelled, so stars keep their initial mass until they become remnants. As a consequence, AGB cores grow to min(M, M_c,max):
-  - Stars above ~1.44 M☉ end in supernovae, and those with M_c,BAGB < 1.6 M☉ (≈1.4–6 M☉ at solar Z) leave massless remnants.
-  - White dwarfs from the AGB carry the full core mass. `WhiteDwarfMass::Hpe1995` gives empirical masses.
-  - 1.0.x instead assigned WD/NS/BH from fixed initial-mass thresholds.
+- **`sse::evolve` now integrates SSE with winds.** 1.0.x assigned WD/NS/BH from fixed initial-mass thresholds and used a placeholder giant branch. Calls past the main sequence are now time-stepped and correspondingly slower (see Performance).
+- `SseOptions::without_winds()` keeps the initial mass until the remnant forms and evaluates the age analytically, with no time-stepping. At constant mass, AGB cores grow to min(M, M_c,max):
+  - Stars above ~1.44 M☉ end in supernovae, and those with M_c,BAGB < 1.6 M☉ leave massless remnants.
+  - AGB white dwarfs carry the full core mass. `WhiteDwarfMass::Hpe1995` gives empirical masses.
 - `sse::hg_luminosity`, `hg_radius` and `rgb_luminosity` now use the SSE formulas: L_HeI and the R_min blend above M_FGB, and `lgbtf` on the giant branch.
 - `sse::tms_radius` now matches SSE exactly up to 200 M☉: the two extra R_ZAMS floors from 1.0.x are removed. Their effect was ≤ 9×10⁻⁶.
 - `sse::mc_fraction_tms` shares the `mctmsf` implementation; its output is unchanged.
@@ -47,27 +59,39 @@ Final Rust release: Tara is being ported to Cyrius. The remaining roadmap items 
 The port was checked against an independent line-by-line Python transcription of Hurley's SSE (`zcnsts.f`, `zfuncs.f`, `star.f`, `hrdiag.f`, `evolv1.f`). That transcription was in turn checked against an interpreter that runs the original Fortran source text.
 
 - **Coefficients and functions:** every `zpars` value at 7 metallicities, every `star()` timescale, luminosity and GB parameter for 210 stars and 84 helium stars, and ~30 zfuncs agree to ≤ 6×10⁻¹⁶ relative. The one exception is the R_TMS floor described above.
-- **Full evolution:** compared against SSE's own time-stepped `evolv1` at 966 target ages spanning every phase (Z ∈ {10⁻⁴, 10⁻³, 0.02, 0.03}, M = 0.5–250 M☉). 823 rows agree in type, M, M_c, L and R to 10⁻⁹.
+- **With winds:** compared against SSE's `evolv1` + `mlwind` at 1,056 target ages (Z ∈ {10⁻⁴, 10⁻³, 0.02, 0.03}, M = 0.5–150 M☉, every phase and remnant), each from a fresh ZAMS run.
+  - Every row has the same stellar type.
+  - 1,008 rows agree in M, M_c, L and R to ≤ 10⁻¹², and the other 48 to ≤ 8×10⁻¹⁰. That residue is integer-power rounding amplified near the end of the TP-AGB.
+  - The port reproduces SSE step for step, including the trial `hrdiag` calls of its time-step control.
+  - 16 rows, one or more per stellar type, are pinned as regression tests (`evolve_with_winds_matches_sse_reference`).
+- **Constant mass (analytic path):** compared against SSE's own time-stepped `evolv1` at 966 target ages spanning every phase (Z ∈ {10⁻⁴, 10⁻³, 0.02, 0.03}, M = 0.5–250 M☉). 823 rows agree in type, M, M_c, L and R to 10⁻⁹.
   - Most of the rest are `evolv1` time-step artefacts that the stateless evaluator does not reproduce. `evolv1` forms remnants at the end of a step rather than at the exact moment, which shifts white-dwarf and neutron-star cooling ages by ~0.01 Myr. It also resets the age at core-helium-burning entry for low-mass stars, and maps the age at the helium-star transition from the step time. Re-evaluating at the step-shifted ages reproduces those rows to ~10⁻⁹.
   - The remainder are two deliberate differences: massless remnants report M_c = 0 (SSE leaves 1.44), and the R_TMS floor at 250 M☉, Z = 10⁻⁴, where SSE gives a negative radius.
 - 16 of the matching rows are pinned as regression tests (`evolve_matches_sse_reference`), covering the GB, low-, intermediate- and high-mass CHeB, EAGB, TP-AGB, HG, neutron stars and black holes.
 
 ### Performance
 
-Same-binary A/B against the published `tara` 1.0.0 (rustc 1.100.1, criterion 0.8.2, one run, with an unchanged control at ×1.00). The 1.1.0 numbers buy the full SSE model in place of 1.0.x placeholders. `SseModel` removes most of the cost when many stars share one metallicity.
+`sse::evolve` now does far more work than 1.0.x, which looked up placeholder phases. Absolute timings on the development machine varied by up to ~1.7× between runs on the day (an unchanged control function was stable, but whole runs shifted), so ranges are given. Each ratio comes from a same-binary A/B against the published `tara` 1.0.0 (rustc 1.100.1, criterion 0.8.2).
 
 | Benchmark | 1.0.0 | 1.1.0 | Note |
 |---|---:|---:|---|
-| `sse::ms_properties` | 456 ns | 470 ns | unchanged |
-| `sse::evolve`, main sequence | 489 ns | 1919 ns | ~1.6 µs builds the metallicity coefficients (`SseModel::new`) |
-| `SseModel::evolve`, main sequence | 497 ns | 493 ns | coefficients reused; MS fast path skips `star()` |
-| `sse::evolve`, giant branch | 264 ns | 2496 ns | real GB timescales, `lgbtf`, core mass, envelope perturbation |
-| `SseModel::evolve`, giant branch | 264 ns | 1022 ns | |
-| `sse::evolve`, late AGB | 262 ns | 2853 ns | |
-| `sse::hg_luminosity` | 114 ns | 2110 ns | builds the coefficients per call (L_HeI above M_FGB) |
-| `sse::rgb_luminosity` | 81 ns | 2127 ns | builds the coefficients per call (`lgbtf`) |
+| `sse::evolve`, main sequence (winds) | 0.5–0.6 µs | 12–19 µs | ×19: time-stepped from the ZAMS |
+| `sse::evolve`, giant branch (winds) | 0.3 µs | 80–125 µs | |
+| `sse::evolve`, core He burning / TP-AGB (winds) | 0.3 µs | 0.8–1.7 ms | ~10³ steps; ~1.4 µs per step |
+| `sse::evolve`, white dwarf at 20 Gyr (winds) | 0.5 µs | 1.3–2.0 ms | |
+| `SseModel::evolve_track`, 40 ages to 20 Gyr (winds) | — | 1.5 ms | one integration: ≈ one late-phase `evolve` |
+| `sse::evolve_with`, constant mass, MS / giant | 0.3–0.6 µs | 1.9–5 µs | ~1.6 µs builds the metallicity coefficients |
+| `SseModel::evolve_with`, constant mass, MS | 0.5 µs | 0.5 µs | coefficients reused; MS fast path |
+| `sse::ms_properties` | 0.46 µs | 0.47 µs | unchanged (same-binary pair) |
+| `sse::hg_luminosity` / `rgb_luminosity` | 0.08–0.13 µs | 2.0–3.7 µs | build the coefficients per call |
 
-New benchmarks: `sse_evolve_{core_he_burning, tp_agb, white_dwarf, helium_star}`, `sse_timescales`, `sse_model_new`, `sse_model_evolve_{ms, core_he_burning}`.
+Memoising `star()` within the wind integrator cut the main-sequence call by ~23% and the white-dwarf call by ~12%, with bit-identical results.
+
+New benchmarks:
+- `sse_evolve_{core_he_burning, tp_agb, white_dwarf, helium_star}`
+- `sse_evolve_constant_mass_{core_he_burning, white_dwarf}`
+- `sse_timescales`, `sse_model_new`
+- `sse_model_evolve_{ms, core_he_burning}`, `sse_model_evolve_track_40_ages`
 
 ## [1.0.1] — 2026-12-11
 

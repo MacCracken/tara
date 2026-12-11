@@ -19,11 +19,11 @@ use super::{NsBhMass, SseOptions, WhiteDwarfCooling, WhiteDwarfMass};
 /// Mass above which HM stars ignite helium at R_min on the HG (SSE `mlp`).
 const MLP: f64 = 12.0;
 /// SSE `tiny`.
-const TINY: f64 = 1.0e-14;
+pub(super) const TINY: f64 = 1.0e-14;
 /// Perturbation luminosity scale (SSE `lum0`).
-const LUM0: f64 = 7.0e4;
+pub(super) const LUM0: f64 = 7.0e4;
 /// Perturbation exponent (SSE `kap`).
-const KAP: f64 = -0.5;
+pub(super) const KAP: f64 = -0.5;
 /// White-dwarf cooling composition factors (SSE `ahe`, `aco`).
 const AHE: f64 = 4.0;
 const ACO: f64 = 16.0;
@@ -129,7 +129,7 @@ fn main_sequence(c: &GbCoeffs, mass: f64, tau: f64) -> HrState {
 }
 
 /// Core mass at the end of the HG (SSE `hrdiag`, start of the HG block).
-fn hg_end_core_mass(c: &GbCoeffs, trk: &Track, mass: f64) -> f64 {
+pub(super) fn hg_end_core_mass(c: &GbCoeffs, trk: &Track, mass: f64) -> f64 {
     let zp = &c.zp;
     if mass <= zp[2] {
         mcgbf(trk.lums[3], &trk.gb, trk.lums[6])
@@ -138,6 +138,30 @@ fn hg_end_core_mass(c: &GbCoeffs, trk: &Track, mass: f64) -> f64 {
     } else {
         c.mcheif(mass, zp[2], zp[10])
     }
+}
+
+/// Radius the Hertzsprung gap ends at (SSE `hrdiag`, `rx` in the HG block):
+/// the GB radius at L_EHG, or for M > M_FGB the minimum CHeB radius,
+/// blended towards the GB radius below 12 M☉.
+pub(super) fn hg_end_radius(c: &GbCoeffs, trk: &Track, mass: f64, mt: f64) -> f64 {
+    let zp = &c.zp;
+    let lums = &trk.lums;
+    let rg = c.rgbf(mt, lums[3]);
+    if mass <= zp[3] {
+        return rg;
+    }
+    // He ignition and the end of the HG occur at R_min.
+    let rmin = c.rminf(mass);
+    let ry = c.ragbf(mt, lums[4], zp[2]);
+    let mut rx = rmin.min(ry);
+    if mass <= MLP {
+        let texp = (mass / MLP).ln() / (zp[3] / MLP).ln();
+        rx = rmin * (rg / rmin).powf(texp);
+    }
+    if c.tblf(mass, zp[2], zp[3]) < TINY {
+        rx = ry;
+    }
+    rx
 }
 
 /// How the star continues once its core mass reaches its total mass.
@@ -296,31 +320,14 @@ fn giant(
     let ts = &trk.tscls;
     let lums = &trk.lums;
     let gb = &trk.gb;
-    let tbagb = ts[2] + ts[3];
     let (lum, r, mc, mcx) = match kw {
         2 => {
             let thg = ts[1] - trk.tm;
             let rtms = super::tms_radius(mass, c.z);
-            let rg = c.rgbf(mt, lums[3]);
             let tau = (aj - trk.tm) / thg;
             let mc = ((1.0 - tau) * mctmsf(mass) + tau) * hg_end_core_mass(c, trk, mass);
             let lum = lums[2] * (lums[3] / lums[2]).powf(tau);
-            let rx = if mass <= zp[3] {
-                rg
-            } else {
-                // He ignition and the end of the HG occur at R_min.
-                let rmin = c.rminf(mass);
-                let ry = c.ragbf(mt, lums[4], zp[2]);
-                let mut rx = rmin.min(ry);
-                if mass <= MLP {
-                    let texp = (mass / MLP).ln() / (zp[3] / MLP).ln();
-                    rx = rmin * (rg / rmin).powf(texp);
-                }
-                if c.tblf(mass, zp[2], zp[3]) < TINY {
-                    rx = ry;
-                }
-                rx
-            };
+            let rx = hg_end_radius(c, trk, mass, mt);
             (lum, rtms * (rx / rtms).powf(tau), mc, 0.0)
         }
         3 => {
@@ -362,7 +369,30 @@ fn giant(
 
     // Core luminosity and radius (what the star would become), then perturb
     // L and R for a small envelope.
-    let (lx, rx) = match kw {
+    let (lx, rx) = core_luminosity_radius(c, trk, kw, mass, mc, mcx, aj, opts);
+    let mew = ((mt - mc) / mt) * (lum / LUM0).powf(KAP).clamp(1.2, 5.0);
+    let (lum, r) = perturb(mt, mew, lum, r, lx, rx);
+    HrState { kw, mt, mc, lum, r }
+}
+
+/// Luminosity and radius of the core a giant would leave behind (SSE
+/// `hrdiag`, the `lx`/`rx` block before the envelope perturbation), for
+/// `kw` 2–9. `mcx` is the CO core on the early AGB (`kw` = 5).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn core_luminosity_radius(
+    c: &GbCoeffs,
+    trk: &Track,
+    kw: u8,
+    mass: f64,
+    mc: f64,
+    mcx: f64,
+    aj: f64,
+    opts: &SseOptions,
+) -> (f64, f64) {
+    let zp = &c.zp;
+    let ts = &trk.tscls;
+    let tbagb = ts[2] + ts[3];
+    match kw {
         2 | 3 => {
             if mass > zp[2] {
                 (super::giant::lzhef(mc), rzhef(mc))
@@ -393,14 +423,17 @@ fn giant(
             (lx, rx)
         }
         _ => (wd_luminosity_at_birth(c, mc, ACO, opts), wd_radius(mc)),
-    };
-    let mew = ((mt - mc) / mt) * (lum / LUM0).powf(KAP).clamp(1.2, 5.0);
-    let (lum, r) = perturb(mt, mew, lum, r, lx, rx);
-    HrState { kw, mt, mc, lum, r }
+    }
 }
 
 /// Core-helium-burning L, R and core mass (SSE `hrdiag`, `kw` = 4).
-fn core_helium_burning(c: &GbCoeffs, trk: &Track, mass: f64, mt: f64, aj: f64) -> (f64, f64, f64) {
+pub(super) fn core_helium_burning(
+    c: &GbCoeffs,
+    trk: &Track,
+    mass: f64,
+    mt: f64,
+    aj: f64,
+) -> (f64, f64, f64) {
     let zp = &c.zp;
     let ts = &trk.tscls;
     let lums = &trk.lums;
@@ -551,10 +584,12 @@ fn helium_star(c: &GbCoeffs, mass: f64, aj: f64, opts: &SseOptions) -> HrState {
     HrState { kw, mt, mc, lum, r }
 }
 
-/// SSE `mtc = MIN(mt, 1.45*mt - 0.31)` with its non-positive fallback.
-fn helium_mtc(mt: f64) -> f64 {
-    let mtc = mt.min(1.45 * mt - 0.31);
-    if mtc <= 0.0 { mt } else { mtc }
+/// SSE `hrdiag`'s `mtc = MIN(mt, 1.45*mt - 0.31)` for naked helium giants.
+///
+/// Unlike `star`, `hrdiag` has no fallback for non-positive values; it only
+/// matters below 0.214 M☉, which helium giants reach only through winds.
+pub(super) fn helium_mtc(mt: f64) -> f64 {
+    mt.min(1.45 * mt - 0.31)
 }
 
 /// Remnant of a naked helium star whose core reached `mc` (SSE `hrdiag`, `kw` 8/9).
@@ -591,7 +626,7 @@ fn remnant(c: &GbCoeffs, mass: f64, mc: f64, mcbagb: f64, age: f64, opts: &SseOp
 
 /// White-dwarf initial–final mass relation of Han, Podsiadlowski & Eggleton
 /// (1995, MNRAS 272, 800), SSE `ifflag` ≥ 1.
-fn hpe1995_white_dwarf_mass(c: &GbCoeffs, mass: f64) -> f64 {
+pub(super) fn hpe1995_white_dwarf_mass(c: &GbCoeffs, mass: f64) -> f64 {
     let mc = if c.zp[14] >= 1.0e-8 {
         let mc = (0.36 + 0.104 * mass).min(0.58 + 0.061 * mass);
         let mc = (0.54 + 0.042 * mass).max(mc);
@@ -605,7 +640,38 @@ fn hpe1995_white_dwarf_mass(c: &GbCoeffs, mass: f64) -> f64 {
 
 /// Neutron star or black hole from a core of mass `mc` (SSE `nsflag`).
 fn compact_object(mc: f64, mt: f64, age: f64, opts: &SseOptions) -> HrState {
-    let m_rem = match opts.ns_bh_mass {
+    let m_rem = compact_remnant_mass(mc, mt, opts);
+    if m_rem <= opts.max_neutron_star_mass {
+        HrState {
+            kw: 13,
+            mt: m_rem,
+            mc: m_rem,
+            lum: neutron_star_luminosity(m_rem, age),
+            r: NS_RADIUS,
+        }
+    } else {
+        HrState {
+            kw: 14,
+            mt: m_rem,
+            mc: m_rem,
+            lum: 1.0e-10,
+            r: 4.24e-6 * m_rem,
+        }
+    }
+}
+
+/// Neutron-star radius used by SSE (R☉, about 10 km).
+pub(super) const NS_RADIUS: f64 = 1.4e-5;
+
+/// Neutron-star luminosity at age `age` (Myr) since formation (SSE `hrdiag`).
+pub(super) fn neutron_star_luminosity(mt: f64, age: f64) -> f64 {
+    0.02 * mt.powf(0.67) / age.max(0.1).powi(2)
+}
+
+/// Neutron-star or black-hole mass from a core of mass `mc` in a star of
+/// current mass `mt` (SSE `nsflag`).
+pub(super) fn compact_remnant_mass(mc: f64, mt: f64, opts: &SseOptions) -> f64 {
+    match opts.ns_bh_mass {
         NsBhMass::Hurley2000 => 1.17 + 0.09 * mc,
         NsBhMass::Belczynski2002 => {
             let mcx = if mc < 2.5 {
@@ -620,23 +686,6 @@ fn compact_object(mc: f64, mt: f64, age: f64, opts: &SseOptions) -> HrState {
             } else {
                 mt
             }
-        }
-    };
-    if m_rem <= opts.max_neutron_star_mass {
-        HrState {
-            kw: 13,
-            mt: m_rem,
-            mc: m_rem,
-            lum: 0.02 * m_rem.powf(0.67) / age.max(0.1).powi(2),
-            r: 1.4e-5,
-        }
-    } else {
-        HrState {
-            kw: 14,
-            mt: m_rem,
-            mc: m_rem,
-            lum: 1.0e-10,
-            r: 4.24e-6 * m_rem,
         }
     }
 }
@@ -653,7 +702,7 @@ fn massless_remnant() -> HrState {
 }
 
 /// White dwarf of type `kw` (10 He, 11 CO, 12 ONe), mass `mt`, cooling age `age`.
-fn white_dwarf(c: &GbCoeffs, kw: u8, mt: f64, age: f64, opts: &SseOptions) -> HrState {
+pub(super) fn white_dwarf(c: &GbCoeffs, kw: u8, mt: f64, age: f64, opts: &SseOptions) -> HrState {
     let xx = if kw == 10 { AHE } else { ACO };
     let lum = match opts.white_dwarf_cooling {
         WhiteDwarfCooling::Mestel => 635.0 * mt * c.zp[14] / (xx * (age + 0.1)).powf(1.4),
@@ -683,7 +732,7 @@ fn white_dwarf(c: &GbCoeffs, kw: u8, mt: f64, age: f64, opts: &SseOptions) -> Hr
 }
 
 /// White-dwarf radius (SSE `hrdiag`), capped at 0.1 R☉.
-fn wd_radius(mt: f64) -> f64 {
+pub(super) fn wd_radius(mt: f64) -> f64 {
     let r = 0.0115
         * (1.482_04e-6_f64)
             .max((MCH / mt).powf(2.0 / 3.0) - (mt / MCH).powf(2.0 / 3.0))
@@ -692,7 +741,7 @@ fn wd_radius(mt: f64) -> f64 {
 }
 
 /// Luminosity of a just-born white dwarf (age 0) used for the core of a giant.
-fn wd_luminosity_at_birth(c: &GbCoeffs, mc: f64, xx: f64, opts: &SseOptions) -> f64 {
+pub(super) fn wd_luminosity_at_birth(c: &GbCoeffs, mc: f64, xx: f64, opts: &SseOptions) -> f64 {
     match opts.white_dwarf_cooling {
         WhiteDwarfCooling::Mestel => 635.0 * mc * c.zp[14] / (xx * 0.1).powf(1.4),
         WhiteDwarfCooling::ModifiedMestel => 300.0 * mc * c.zp[14] / (xx * 0.1).powf(1.18),
@@ -700,7 +749,7 @@ fn wd_luminosity_at_birth(c: &GbCoeffs, mc: f64, xx: f64, opts: &SseOptions) -> 
 }
 
 /// Perturb L and R towards the core values for a small envelope (SSE `hrdiag`).
-fn perturb(mt: f64, mew: f64, lum: f64, r: f64, lx: f64, rx: f64) -> (f64, f64) {
+pub(super) fn perturb(mt: f64, mew: f64, lum: f64, r: f64, lx: f64, rx: f64) -> (f64, f64) {
     if mew >= 1.0 {
         return (lum, r);
     }

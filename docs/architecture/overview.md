@@ -11,11 +11,13 @@ tara (lib)
 ├── sse             SSE single-star evolution (Tout et al. 1996, Hurley et al. 2000)
 │   ├── (sse.rs)    ZAMS/TMS anchors, MS L(τ), R(τ) with hook; public API:
 │   │               evolve / evolve_with / evolve_helium_star / timescales,
+│   │               SseModel::evolve_track,
 │   │               SseModel, StellarType (kw 0–15), SseOptions
 │   ├── tables      xg / xh coefficient tables from Hurley's zdata.h
 │   ├── giant       zcnsts GB part (gbp, zpars) + GB/CHeB/AGB/naked-He zfuncs
 │   ├── track       star.f: timescales, characteristic L, GB parameters
-│   └── hrdiag      hrdiag.f as a stateless evaluator at constant mass
+│   ├── hrdiag      hrdiag.f as a stateless evaluator at constant mass
+│   └── evolv       evolv1.f / mlwind.f / deltat.f: time-stepped evolution with winds
 ├── spectral        Planck radiance, Doppler shifts, line profiles (Gaussian/Lorentzian/Voigt)
 ├── nucleosynthesis pp-chain, CNO cycle, triple-alpha rates and branch fractions
 ├── atmosphere      T_eff, log(g), grey atmosphere, opacity, limb darkening
@@ -52,6 +54,6 @@ tara (lib)
 - `#[non_exhaustive]` on all public enums and structs for forward compatibility
 - Zero `unwrap`/`panic` in library code — all fallible operations return `Result`
 - SSE coefficients and formulae ported from Hurley's SSE Fortran (zcnsts.f, zfuncs.f, star.f, hrdiag.f; as shipped with AMUSE and COSMIC). Fortran 1-based array numbering is kept in `giant`/`track`/`hrdiag` so the code can be checked line by line
-- `sse::evolve` is SSE at constant mass (no winds) and stateless: phase events are located analytically rather than by time-stepping; like COSMIC, masses above 100 M☉ are not capped
+- `sse::evolve` integrates SSE with its winds using SSE's own time-step control (a literal port of `evolv1`, including its by-reference trial `hrdiag` calls). With winds off (η = 0) a stateless analytic evaluator is used instead: phase events are located analytically rather than by time-stepping. Like COSMIC, masses above 100 M☉ are not capped
 - `#[must_use]` on all pure functions
 - `#![forbid(unsafe_code)]`

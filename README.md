@@ -14,7 +14,7 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 | `constants` | Physical and astronomical constants (IAU 2015, CODATA 2022) |
 | `classification` | Hertzsprung-Russell diagram positioning and taxonomy |
 | `evolution` | Main sequence, red giant, white dwarf, supernova tracks |
-| `sse` | Hurley SSE single-star evolution, ZAMS to remnant, at constant mass (Tout et al. 1996, Hurley et al. 2000) |
+| `sse` | Hurley SSE single-star evolution, ZAMS to remnant, with SSE stellar winds (Tout et al. 1996, Hurley et al. 2000) |
 | `spectral` | Absorption, emission, Doppler shift, line broadening |
 | `nucleosynthesis` | Fusion chains, element production, energy release |
 | `atmosphere` | Opacity, radiative transfer, limb darkening |
