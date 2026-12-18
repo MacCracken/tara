@@ -1,0 +1,241 @@
+# classification.cyr — spectral and luminosity classes, and the regions of the Hertzsprung-Russell diagram.
+#
+# spec: classification.rs
+
+# Yerkes luminosity classes.
+enum TaraLuminosityClass {
+    # Luminous supergiant.
+    TARA_LUMINOSITY_CLASS_IA = 0;
+    # Less luminous supergiant.
+    TARA_LUMINOSITY_CLASS_IB = 1;
+    # Bright giant.
+    TARA_LUMINOSITY_CLASS_II = 2;
+    # Giant.
+    TARA_LUMINOSITY_CLASS_III = 3;
+    # Subgiant.
+    TARA_LUMINOSITY_CLASS_IV = 4;
+    # Main sequence.
+    TARA_LUMINOSITY_CLASS_V = 5;
+    # Subdwarf.
+    TARA_LUMINOSITY_CLASS_VI = 6;
+    # White dwarf.
+    TARA_LUMINOSITY_CLASS_VII = 7;
+}
+
+# Regions of the Hertzsprung-Russell diagram.
+enum TaraHrRegion {
+    # Hot main-sequence stars, 10,000 K and above.
+    TARA_HR_REGION_MAIN_SEQUENCE_HOT = 0;
+    # Main-sequence stars from 3,700 K up, the Sun among them.
+    TARA_HR_REGION_MAIN_SEQUENCE_MID = 1;
+    # Cool, dim main-sequence stars: M dwarfs.
+    TARA_HR_REGION_MAIN_SEQUENCE_COOL = 2;
+    # Red giants.
+    TARA_HR_REGION_RED_GIANT_BRANCH = 3;
+    # The horizontal branch and the red clump.
+    TARA_HR_REGION_HORIZONTAL_BRANCH = 4;
+    # The asymptotic giant branch.
+    TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH = 5;
+    # White dwarfs.
+    TARA_HR_REGION_WHITE_DWARF_REGION = 6;
+    # Supergiants.
+    TARA_HR_REGION_SUPERGIANT = 7;
+}
+
+# A position on the Hertzsprung-Russell diagram: effective temperature (K) and absolute magnitude.
+struct TaraHrPosition { temperature_k: f64; absolute_magnitude: f64; }
+
+# The spectral class, a TARA_SPECTRAL_CLASS_*, of an effective temperature (K), by the Morgan-Keenan boundaries. A NaN
+# is class Y.
+#must_use
+fn tara_spectral_class_from_temperature(temperature_k: f64): i64 {
+    if (temperature_k >= TARA_T_W_MIN) { return TARA_SPECTRAL_CLASS_W; }
+    if (temperature_k >= TARA_T_O_MIN) { return TARA_SPECTRAL_CLASS_O; }
+    if (temperature_k >= TARA_T_B_MIN) { return TARA_SPECTRAL_CLASS_B; }
+    if (temperature_k >= TARA_T_A_MIN) { return TARA_SPECTRAL_CLASS_A; }
+    if (temperature_k >= TARA_T_F_MIN) { return TARA_SPECTRAL_CLASS_F; }
+    if (temperature_k >= TARA_T_G_MIN) { return TARA_SPECTRAL_CLASS_G; }
+    if (temperature_k >= TARA_T_K_MIN) { return TARA_SPECTRAL_CLASS_K; }
+    if (temperature_k >= TARA_T_M_MIN) { return TARA_SPECTRAL_CLASS_M; }
+    if (temperature_k >= TARA_T_L_MIN) { return TARA_SPECTRAL_CLASS_L; }
+    if (temperature_k >= TARA_T_T_MIN) { return TARA_SPECTRAL_CLASS_T; }
+    return TARA_SPECTRAL_CLASS_Y;
+}
+
+# The spectral subclass, 0 (the hottest) to 9, of an effective temperature (K): its place in its class's range, in
+# tenths. A NaN is 0.
+#must_use
+fn tara_spectral_subclass(temperature_k: f64): i64 {
+    var t_max, t_min = _tara_class_temp_range(tara_spectral_class_from_temperature(temperature_k));
+    if (t_max <= t_min) { return 0; }
+    var frac: f64 = (t_max - temperature_k) / (t_max - t_min);
+    return f64_to(_tara_clamp(frac * 10.0, 0.0, 9.0));          # as Rust's `as u8`: towards zero, a NaN to 0
+}
+
+# The temperatures (K) a spectral class spans: the hottest, then the coolest.
+#must_use
+fn _tara_class_temp_range(class): (f64, f64) {
+    match class {
+        TARA_SPECTRAL_CLASS_W => { return (100000.0, TARA_T_W_MIN); }
+        TARA_SPECTRAL_CLASS_O => { return (TARA_T_W_MIN, TARA_T_O_MIN); }
+        TARA_SPECTRAL_CLASS_B => { return (TARA_T_O_MIN, TARA_T_B_MIN); }
+        TARA_SPECTRAL_CLASS_A => { return (TARA_T_B_MIN, TARA_T_A_MIN); }
+        TARA_SPECTRAL_CLASS_F => { return (TARA_T_A_MIN, TARA_T_F_MIN); }
+        TARA_SPECTRAL_CLASS_G => { return (TARA_T_F_MIN, TARA_T_G_MIN); }
+        TARA_SPECTRAL_CLASS_K => { return (TARA_T_G_MIN, TARA_T_K_MIN); }
+        TARA_SPECTRAL_CLASS_M => { return (TARA_T_K_MIN, TARA_T_M_MIN); }
+        TARA_SPECTRAL_CLASS_L => { return (TARA_T_M_MIN, TARA_T_L_MIN); }
+        TARA_SPECTRAL_CLASS_T => { return (TARA_T_L_MIN, TARA_T_T_MIN); }
+        _ => { return (TARA_T_T_MIN, 250.0); }
+    }
+    return (TARA_T_T_MIN, 250.0);
+}
+
+# Appends the full MK classification to `out`, as "G2V": the class and subclass of `temperature_k` (K), and
+# `luminosity_class`, a TARA_LUMINOSITY_CLASS_*. Returns TARA_ERR_NONE, or with nothing written TARA_ERR_OUT_OF_MEMORY,
+# or TARA_ERR_INVALID_PARAMETER for no luminosity class.
+fn tara_format_classification(out: *TaraBuf, temperature_k: f64, luminosity_class): i64 {
+    if (luminosity_class < 0 || luminosity_class > TARA_LUMINOSITY_CLASS_VII) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, _tara_spectral_class_name(tara_spectral_class_from_temperature(temperature_k)));
+    e = e | _tara_json_put_int(out, tara_spectral_subclass(temperature_k));
+    e = e | _tara_buf_cstr(out, _tara_luminosity_class_name(luminosity_class));
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# The luminosity class, a TARA_LUMINOSITY_CLASS_*, of a surface gravity log10(g) in CGS units, by its typical range:
+# below 1 Ia, 2 II, 3.5 III, 4 IV, 5.5 V, 7 VI, and VII from there up.
+#must_use
+fn tara_luminosity_class_from_log_g(log_g: f64): i64 {
+    if (log_g < 1.0) { return TARA_LUMINOSITY_CLASS_IA; }
+    if (log_g < 2.0) { return TARA_LUMINOSITY_CLASS_II; }
+    if (log_g < 3.5) { return TARA_LUMINOSITY_CLASS_III; }
+    if (log_g < 4.0) { return TARA_LUMINOSITY_CLASS_IV; }
+    if (log_g < 5.5) { return TARA_LUMINOSITY_CLASS_V; }
+    if (log_g < 7.0) { return TARA_LUMINOSITY_CLASS_VI; }
+    return TARA_LUMINOSITY_CLASS_VII;
+}
+
+# The region, a TARA_HR_REGION_*, of an effective temperature (K) and a luminosity in solar units.
+#must_use
+fn tara_hr_region(temperature_k: f64, luminosity_solar: f64): i64 {
+    var abs_mag: f64 = tara_absolute_bolometric_magnitude(luminosity_solar);
+    if (abs_mag > 10.0) { return TARA_HR_REGION_WHITE_DWARF_REGION; }
+    if (abs_mag < -4.0) { return TARA_HR_REGION_SUPERGIANT; }
+    if (temperature_k < 5500.0 && abs_mag < 2.0) {
+        if (abs_mag < 0.0) { return TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH; }
+        return TARA_HR_REGION_RED_GIANT_BRANCH;
+    }
+    if (abs_mag > -1.0 && abs_mag < 2.0 && temperature_k > 5500.0 && temperature_k < 8000.0) {
+        return TARA_HR_REGION_HORIZONTAL_BRANCH;
+    }
+    if (temperature_k >= 10000.0) { return TARA_HR_REGION_MAIN_SEQUENCE_HOT; }
+    if (temperature_k >= 3700.0) { return TARA_HR_REGION_MAIN_SEQUENCE_MID; }
+    return TARA_HR_REGION_MAIN_SEQUENCE_COOL;
+}
+
+# ── HrPosition ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when both fields are equal, as Rust's `==` compares them: a NaN equals nothing, and 0.0 is -0.0.
+#must_use
+fn tara_hr_position_eq(a: *TaraHrPosition, b: *TaraHrPosition): i64 {
+    return a.temperature_k == b.temperature_k && a.absolute_magnitude == b.absolute_magnitude;
+}
+
+# Appends the position as JSON to `out`.
+fn tara_hr_position_to_json(h: *TaraHrPosition, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{");
+    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, h.temperature_k);
+    e = e | _tara_json_put_key(out, "absolute_magnitude") | _tara_json_put_f64(out, h.absolute_magnitude);
+    e = e | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a position into `out`, which a refused document leaves as it was.
+fn tara_hr_position_from_json(out: *TaraHrPosition, p, n, err: *TaraError): i64 {
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 2);
+    var temperature: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "temperature_k"));
+    var magnitude: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "absolute_magnitude"));
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) {
+        out.temperature_k = temperature;
+        out.absolute_magnitude = magnitude;
+    }
+    return e;
+}
+
+# ── the enums' own functions ────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_LUMINOSITY_CLASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_luminosity_class_name(lc): cstring {
+    match lc {
+        TARA_LUMINOSITY_CLASS_IA => { return "Ia"; }
+        TARA_LUMINOSITY_CLASS_IB => { return "Ib"; }
+        TARA_LUMINOSITY_CLASS_II => { return "II"; }
+        TARA_LUMINOSITY_CLASS_III => { return "III"; }
+        TARA_LUMINOSITY_CLASS_IV => { return "IV"; }
+        TARA_LUMINOSITY_CLASS_V => { return "V"; }
+        TARA_LUMINOSITY_CLASS_VI => { return "VI"; }
+        TARA_LUMINOSITY_CLASS_VII => { return "VII"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two classes are the same.
+#must_use
+#pure
+fn tara_luminosity_class_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the class as JSON to `out`: `"V"`. TARA_ERR_INVALID_PARAMETER for no TARA_LUMINOSITY_CLASS_*.
+fn tara_luminosity_class_to_json(lc, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(lc, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a class into the word at `out`, which a refused document leaves as it was.
+fn tara_luminosity_class_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1);
+}
+
+# The name of a TARA_HR_REGION_*, or "Unknown".
+#must_use
+#pure
+fn _tara_hr_region_name(region): cstring {
+    match region {
+        TARA_HR_REGION_MAIN_SEQUENCE_HOT => { return "MainSequenceHot"; }
+        TARA_HR_REGION_MAIN_SEQUENCE_MID => { return "MainSequenceMid"; }
+        TARA_HR_REGION_MAIN_SEQUENCE_COOL => { return "MainSequenceCool"; }
+        TARA_HR_REGION_RED_GIANT_BRANCH => { return "RedGiantBranch"; }
+        TARA_HR_REGION_HORIZONTAL_BRANCH => { return "HorizontalBranch"; }
+        TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH => { return "AsymptoticGiantBranch"; }
+        TARA_HR_REGION_WHITE_DWARF_REGION => { return "WhiteDwarfRegion"; }
+        TARA_HR_REGION_SUPERGIANT => { return "Supergiant"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two regions are the same.
+#must_use
+#pure
+fn tara_hr_region_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the region as JSON to `out`: `"MainSequenceMid"`. TARA_ERR_INVALID_PARAMETER for no TARA_HR_REGION_*.
+fn tara_hr_region_to_json(region, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(region, &_tara_hr_region_name, TARA_HR_REGION_SUPERGIANT + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a region into the word at `out`, which a refused document leaves as it was.
+fn tara_hr_region_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_hr_region_name, TARA_HR_REGION_SUPERGIANT + 1);
+}

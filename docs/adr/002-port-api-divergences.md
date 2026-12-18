@@ -18,7 +18,7 @@ counterpart nor a row fails the surface gate. `docs/guides/migration-2.0.md` (M8
 | 1 | methods, `new`, `Default`, builders | `tara_<type>_<method>(p, …)`, `tara_<type>_new(out, …)`, `tara_<type>_default(out)`; `StarBuilder`'s chained setters become setters on a builder record | per function |
 | 2 | `Result<T, TaraError>`, `TaraError` | the function returns a `TARA_ERR_*` code, `TARA_ERR_NONE` on success, fills its result through an out-pointer, and takes an `err: *TaraError`, which may be 0, for the message; Display text byte for byte (D7) | code and text, class A |
 | 3 | `From<std::io::Error> for TaraError` | not carried: tara does no I/O. The `IO` code stays, so 1.x error documents still read | — |
-| 4 | `Option<T>` returns (`timescales`, `StellarType::from_kw`) and `StarBuilder`'s `Option` fields | a presence flag plus an out-pointer; −1 for "no subclass" | class A |
+| 4 | `Option<T>` returns (`timescales`, `StellarType::from_kw`) and `StarBuilder`'s `Option` fields | a presence flag plus an out-pointer; in `TaraStarBuilder` and `tara_star_new`, a class or subclass of −1 is none, to be derived | class A |
 | 5 | `Vec` and `String` fields, `impl Into<String>` | owned record arrays and byte strings (`TaraBuf`) with fallible growth, `_drop` and `_clone`; a new record is initialised before use and dropped after it; an allocation failure returns `TARA_ERR_OUT_OF_MEMORY` where Rust aborts (D8) | element-wise; text as bytes, class A |
 | 6 | `#[non_exhaustive]` enums | integer `TARA_*` members, append-only, with the `_ =>` arm | class A |
 | 7 | tuple returns, e.g. `pp_branch_fractions` | Cyrius multi-value returns | per value |
@@ -33,6 +33,7 @@ counterpart nor a row fails the surface gate. `docs/guides/migration-2.0.md` (M8
 | 16 | in a JSON member the type does not have, serde_json passes over a lone surrogate escape and nesting of any depth | such a document is refused when a string in it holds a lone surrogate escape, or past 128 open containers (bayan's limits) | 10 golden rows, class A |
 | 17 | `TaraError`'s JSON has five variants | the port's own codes are written and read in the same form, `{"OutOfMemory":""}`; 1.x refuses those | `tests/foundation.tcyr` |
 | 18 | `tracing` events, through whatever subscriber is set; `try_init_dev` adds the file and line | the same 16 events at the same levels, compiled in only with `-D TARA_LOGGING` and sent to sakshi as `<target>: <message> <key>=<value> …`, floats as `{}` writes them; sakshi's line format, with no file or line | each event's level, target and message by `surface_parity.py` |
+| 19 | an enum value is always one of its variants | enums are integers, so a number that is no variant can be passed: building, writing JSON and formatting refuse it with `TARA_ERR_INVALID_PARAMETER`, and no function takes it for a valid one | `tests/star.tcyr` |
 
 ## Consequences
 

@@ -20,11 +20,31 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18 (1165a08, whose title says part 4) |
 | M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18 (bcba10d) |
 | M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18 (bde5c68) |
-| M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18, awaiting the maintainer's commit |
-| M2: the closed-form modules (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge`) | next |
+| M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18 (13b0657, whose title says M2) |
+| M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18, awaiting the maintainer's commit |
+| M2 part 2: `atmosphere`, `spectral`, `bridge` | next |
+| M2 part 3: `nucleosynthesis`, `evolution` | — |
 | M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M2 part 1, 2026-12-18
+
+- **Three modules at once**, because they call each other: `star` derives a class from `classification`, whose `hr_region`
+  needs `luminosity`. 76 of M2's 150 public items and 36 of its 98 tests.
+- **The model** has `star.py`, `classification.py` and `luminosity.py`, and `model_check.py` now covers every modelled file. The
+  call counts it compares are recorded for all of 1.1.0's files (14 new facts, none changed).
+- **Golden rows and their dispatcher are found, not listed**: `emit/physics.py` takes every public function on plain values
+  from the spec's record and makes its grid from its parameters' names, and `gen.py` writes `tests/parity_fns.cyr`, which
+  calls them and the JSON codecs. A landed function cannot be left out of the corpus. The later parts and M3 reuse both.
+- **1.1.0 against the accurate values** (`glibc_diff.py`, [port-parity.md](port-parity.md)): the same class, region and text
+  everywhere, and magnitudes and luminosities within 3 units in the last place, but for one bolometric correction that
+  cancellation moves by 7e-12.
+- **Numbers that are no enum variant** are refused wherever a star is built or written (ADR 002 row 19).
+- **Planted faults**: 39. Six were missed: four showed holes, closed by crossing the grids' edges and one more test; one was a
+  guard the compiler makes redundant, now removed; one changes nothing. Run again, only that last one is missed.
+- **`bench-history.sh` misread a bench of poor resolution as 0.** It now takes the first two figures only and refuses a 0. No
+  committed row was affected.
 
 ### M1 part 2, 2026-12-18
 
@@ -145,13 +165,13 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, and the generated constants and SSE tables; the scaffold
+- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Four suites: `constants`, `foundation`, `logging`, and `parity`. The last two replay the golden corpus (446 and 8,153 rows).
-One fuzz harness. The Rust test ledger stands at 6 of 212 (200 unit, 11 integration, 1 doc).
+Six suites: `constants`, `foundation`, `star`, `luminosity`, `logging`, and `parity`. The last two replay the golden corpus (446
+and 15,694 rows). One fuzz harness. The Rust test ledger stands at 42 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -163,5 +183,5 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M2, the closed-form modules: the physics of eight Rust files, 150 items of the public surface and 98 tests, each with its
-golden rows, its JSON codec and its bench twins. It starts with the types the others use, `star` and `classification`.
+M2 part 2: `atmosphere`, `spectral` and `bridge`, plain functions all, with their log events, golden rows, tests and bench
+twins.

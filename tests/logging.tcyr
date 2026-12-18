@@ -8,9 +8,14 @@
 #endif
 
 include "src/mathx.cyr"
+include "src/constants.cyr"
 include "src/owned.cyr"
 include "src/logging.cyr"
 include "src/error.cyr"
+include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
 include "tests/parity_core.cyr"
 
 # The last event sakshi passed on: its level and text, and how many there were.
@@ -83,6 +88,23 @@ fn rejected_value() {
     return 0;
 }
 
+# Building a star says so at debug, with what it was built from, and at warn says nothing.
+fn star_constructed() {
+    test_group("the event of a star built");
+    var s: TaraStar;
+    sakshi_set_level(SK_DEBUG);
+    seen = 0;
+    assert_eq(tara_star_sun(&s, 0), TARA_ERR_NONE, "the Sun");
+    assert_eq(seen, 1, "one event");
+    assert_eq(seen_level, SK_DEBUG, "at debug");
+    var want = "tara::star: star constructed mass=1 radius=1 temp=5772 class=G sub=2";
+    assert_streq(&seen_text, want, "its text");
+    sakshi_set_level(SK_WARN);
+    tara_star_sun(&s, 0);
+    assert_eq(seen, 1, "filtered out, it is not sent");
+    return 0;
+}
+
 # Each level's event reaches sakshi at that level, and only when it is let through.
 fn levels() {
     test_group("events by level");
@@ -111,6 +133,7 @@ fn main() {
     assert_eq(sakshi_set_emit_hook(&on_event), 0, "the suite's own hook");
     first_call_decides();
     rejected_value();
+    star_constructed();
     levels();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

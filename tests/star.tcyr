@@ -1,0 +1,312 @@
+# star.tcyr — the star, its builder and its classification: 1.1.0's tests, and what Rust's types left no room for.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
+
+# The code of building a star of class G.
+fn built(mass: f64, radius: f64, temp: f64, lum: f64, age: f64): i64 {
+    var s: TaraStar;
+    return tara_star_new(&s, mass, radius, temp, lum, age, TARA_SPECTRAL_CLASS_G, 0);
+}
+
+# A NaN, then the infinities.
+#must_use
+fn odd(k): f64 {
+    var x: f64 = 0x7FF8000000000000;
+    if (k == 1) { x = F64_INFINITY; }
+    if (k == 2) { x = F64_NEG_INFINITY; }
+    return x;
+}
+
+# What the builder refuses and accepts.
+# rust src/star.rs: star_rejects_negative_mass, star_rejects_negative_age, star_rejects_nan_and_infinite_inputs
+# rust src/star.rs: star_accepts_zero_age
+fn validation() {
+    test_group("validation");
+    assert_eq(built(-1.0, 1.0, 5772.0, 1.0, 0.0), TARA_ERR_INVALID_PARAMETER, "a negative mass");
+    assert_eq(built(1.0, 1.0, 5772.0, 1.0, -1.0), TARA_ERR_INVALID_PARAMETER, "a negative age");
+    assert_eq(built(1.0, 1.0, 5772.0, 1.0, 0.0), TARA_ERR_NONE, "an age of zero is fine");
+    var k = 0;
+    while (k < 3) {
+        var v: f64 = odd(k);
+        assert_eq(built(v, 1.0, 5772.0, 1.0, 0.0), TARA_ERR_INVALID_PARAMETER, "mass, NaN or infinite");
+        assert_eq(built(1.0, v, 5772.0, 1.0, 0.0), TARA_ERR_INVALID_PARAMETER, "radius");
+        assert_eq(built(1.0, 1.0, v, 1.0, 0.0), TARA_ERR_INVALID_PARAMETER, "temperature");
+        assert_eq(built(1.0, 1.0, 5772.0, v, 0.0), TARA_ERR_INVALID_PARAMETER, "luminosity");
+        assert_eq(built(1.0, 1.0, 5772.0, 1.0, v), TARA_ERR_INVALID_PARAMETER, "age");
+        var b: TaraStarBuilder;
+        var s: TaraStar;
+        tara_star_builder(&b, 1.0, 1.0, 5772.0, 1.0, 0.0);
+        tara_star_builder_metallicity(&b, v);
+        assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_INVALID_PARAMETER, "metallicity");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# A number that is no class, which Rust's enums cannot hold, is refused everywhere, and nothing is written.
+fn no_such_class() {
+    test_group("numbers that are no class");
+    var b: TaraStarBuilder;
+    var s: TaraStar;
+    var err: TaraError;
+    var out: TaraBuf;
+    tara_error_init(&err, 0);
+    tara_buf_init(&out, 0);
+    assert_eq(tara_star_sun(&s, 0), TARA_ERR_NONE, "a star to keep");
+    tara_star_builder(&b, 2.0, 2.0, 9000.0, 2.0, 0.0);
+    tara_star_builder_spectral_class(&b, 11);
+    assert_eq(tara_star_builder_build(&b, &s, &err), TARA_ERR_INVALID_PARAMETER, "spectral class 11");
+    var want = "spectral_class must be a value of its kind, got 11";
+    assert(err.msg.len == strlen(want) && memeq(err.msg.ptr, want, strlen(want)) == 1, "... by name");
+    assert_eq(tara_star_builder_to_json(&b, &out), TARA_ERR_INVALID_PARAMETER, "... has no JSON");
+    tara_star_builder_spectral_class(&b, -2);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_INVALID_PARAMETER, "spectral class -2");
+    tara_star_builder_spectral_class(&b, -1);
+    tara_star_builder_spectral_subclass(&b, -2);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_INVALID_PARAMETER, "subclass -2");
+    assert_eq(tara_star_builder_to_json(&b, &out), TARA_ERR_INVALID_PARAMETER, "... has no JSON");
+    tara_star_builder_spectral_subclass(&b, 3);
+    tara_star_builder_luminosity_class(&b, 8);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_INVALID_PARAMETER, "luminosity class 8");
+    assert_eq(tara_star_builder_to_json(&b, &out), TARA_ERR_INVALID_PARAMETER, "... has no JSON");
+    tara_star_builder_luminosity_class(&b, -1);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_INVALID_PARAMETER, "... and cannot be none");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    assert_eq(tara_star_eq(&s, &sun), 1, "a refused build leaves the star as it was");
+    s.spectral_class = 0 - 1;
+    assert_eq(tara_star_to_json(&s, &out), TARA_ERR_INVALID_PARAMETER, "a star's class cannot be none");
+    assert_eq(tara_spectral_class_to_json(11, &out), TARA_ERR_INVALID_PARAMETER, "a class alone");
+    assert_eq(tara_spectral_class_display(-1, &out), TARA_ERR_INVALID_PARAMETER, "... or its letter");
+    assert_eq(tara_luminosity_class_to_json(8, &out), TARA_ERR_INVALID_PARAMETER, "a luminosity class");
+    assert_eq(tara_hr_region_to_json(-1, &out), TARA_ERR_INVALID_PARAMETER, "a region");
+    assert_eq(tara_format_classification(&out, 5772.0, 8), TARA_ERR_INVALID_PARAMETER, "an MK string");
+    assert_eq(out.len, 0, "nothing was written");
+    tara_error_drop(&err);
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# What the constructors fill in.
+# rust src/star.rs: sun_convenience, builder_auto_classifies, builder_override_class
+fn construction() {
+    test_group("construction");
+    var s: TaraStar;
+    assert_eq(tara_star_sun(&s, 0), TARA_ERR_NONE, "the Sun");
+    assert_eq(s.spectral_class, TARA_SPECTRAL_CLASS_G, "... is class G");
+    assert_eq(s.spectral_subclass, 2, "... subclass 2");
+    assert_eq(s.luminosity_class, TARA_LUMINOSITY_CLASS_V, "... on the main sequence");
+    assert(s.metallicity == 0.0, "... of solar metallicity");
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, 1.0, 1.0, 5772.0, 1.0, 4600000000.0);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_NONE, "a builder with nothing set");
+    assert(s.spectral_class == TARA_SPECTRAL_CLASS_G && s.spectral_subclass == 2, "... derives G2");
+    tara_star_builder_spectral_class(&b, TARA_SPECTRAL_CLASS_F);
+    tara_star_builder_spectral_subclass(&b, 5);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_IV);
+    tara_star_builder_metallicity(&b, -0.5);
+    assert_eq(tara_star_builder_build(&b, &s, 0), TARA_ERR_NONE, "a builder with everything set");
+    assert(s.spectral_class == TARA_SPECTRAL_CLASS_F && s.spectral_subclass == 5, "... keeps F5");
+    assert(s.luminosity_class == TARA_LUMINOSITY_CLASS_IV && s.metallicity == -0.5, "... IV, and [Fe/H] -0.5");
+    return 0;
+}
+
+# 1 when the two buffers hold the same bytes.
+#must_use
+fn same_text(a: *TaraBuf, b: *TaraBuf): i64 {
+    return a.len == b.len && memeq(a.ptr, b.ptr, a.len) == 1;
+}
+
+# A star and a builder come back from JSON equal, and build the same star.
+# rust src/star.rs: star_serde_roundtrip, star_builder_serde_roundtrip
+fn round_trips() {
+    test_group("JSON round trips");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var one: TaraBuf;
+    var two: TaraBuf;
+    tara_buf_init(&one, 0);
+    tara_buf_init(&two, 0);
+    var s: TaraStar;
+    var back: TaraStar;
+    tara_star_new(&s, 1.0, 1.0, 5772.0, 1.0, 4600000000.0, TARA_SPECTRAL_CLASS_G, 0);
+    assert_eq(tara_star_to_json(&s, &one), TARA_ERR_NONE, "a star written");
+    assert_eq(tara_star_from_json(&back, one.ptr, one.len, 0), TARA_ERR_NONE, "... and read");
+    assert_eq(tara_star_eq(&s, &back), 1, "... is the same star");
+    assert_eq(tara_star_to_json(&back, &two), TARA_ERR_NONE, "... and the same bytes");
+    assert_eq(same_text(&one, &two), 1, "... each time");
+
+    var b: TaraStarBuilder;
+    var c: TaraStarBuilder;
+    tara_star_builder(&b, 1.0, 1.0, 5772.0, 1.0, 4600000000.0);
+    tara_star_builder_spectral_class(&b, TARA_SPECTRAL_CLASS_G);
+    tara_star_builder_spectral_subclass(&b, 2);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+    tara_star_builder_metallicity(&b, 0.1);
+    one.len = 0;
+    two.len = 0;
+    assert_eq(tara_star_builder_to_json(&b, &one), TARA_ERR_NONE, "a builder written");
+    assert_eq(tara_star_builder_from_json(&c, one.ptr, one.len, 0), TARA_ERR_NONE, "... and read");
+    assert_eq(tara_star_builder_eq(&b, &c), 1, "... is the same builder");
+    tara_star_builder_build(&b, &s, 0);
+    tara_star_builder_build(&c, &back, 0);
+    assert_eq(tara_star_eq(&s, &back), 1, "... and builds the same star");
+
+    tara_star_builder_spectral_class(&c, -1);
+    assert_eq(tara_star_builder_to_json(&c, &two), TARA_ERR_NONE, "a builder with no class");
+    assert_eq(tara_star_from_json(&back, two.ptr, two.len, 0), TARA_ERR_DESERIALIZE, "... is no star");
+    assert_eq(tara_star_eq(&s, &back), 1, "... and leaves the record as it was");
+    tara_buf_drop(&one);
+    tara_buf_drop(&two);
+    assert_eq(fl_live_count(), live, "every block was given back");
+    return 0;
+}
+
+# Two stars are equal only when every field is, and a NaN equals nothing.
+fn equality() {
+    test_group("equality");
+    var a: TaraStar;
+    var b: TaraStar;
+    tara_star_sun(&a, 0);
+    var bad = 0;
+    var k = 0;
+    while (k < 9) {
+        memcpy(&b, &a, sizeof(TaraStar));
+        if (tara_star_eq(&a, &b) != 1) { bad = bad + 1; }
+        var x: f64 = 2.5;
+        if (k >= 5 && k < 8) { store64(&b + k * 8, 7); } else { store64(&b + k * 8, load64(&x)); }
+        if (tara_star_eq(&a, &b) != 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "each of the nine fields counts");
+    memcpy(&b, &a, sizeof(TaraStar));
+    b.metallicity = -0.0;
+    assert_eq(tara_star_eq(&a, &b), 1, "0.0 is -0.0");
+    a.metallicity = odd(0);
+    memcpy(&b, &a, sizeof(TaraStar));
+    assert_eq(tara_star_eq(&a, &b), 0, "a NaN is not itself");
+    var p: TaraHrPosition;
+    var q: TaraHrPosition;
+    p.temperature_k = 5772.0;
+    p.absolute_magnitude = 4.83;
+    memcpy(&q, &p, sizeof(TaraHrPosition));
+    assert_eq(tara_hr_position_eq(&p, &q), 1, "two positions");
+    q.absolute_magnitude = 4.84;
+    assert_eq(tara_hr_position_eq(&p, &q), 0, "... apart in magnitude");
+    q.absolute_magnitude = 4.83;
+    q.temperature_k = 5773.0;
+    assert_eq(tara_hr_position_eq(&p, &q), 0, "... or in temperature");
+    assert(tara_spectral_class_eq(3, 3) == 1 && tara_spectral_class_eq(3, 4) == 0, "classes");
+    assert(tara_luminosity_class_eq(3, 3) == 1 && tara_luminosity_class_eq(3, 4) == 0, "luminosity classes");
+    assert(tara_hr_region_eq(3, 3) == 1 && tara_hr_region_eq(3, 4) == 0, "regions");
+    return 0;
+}
+
+# The class of a temperature, and the Sun's subclass.
+# rust src/classification.rs: sun_spectral_class, hot_star_class, cool_star_class, wolf_rayet_class
+# rust src/classification.rs: brown_dwarf_classes, solar_subclass
+fn spectral_classes() {
+    test_group("spectral classes");
+    assert_eq(tara_spectral_class_from_temperature(TARA_T_SUN), TARA_SPECTRAL_CLASS_G, "the Sun");
+    assert_eq(tara_spectral_class_from_temperature(35000.0), TARA_SPECTRAL_CLASS_O, "35,000 K");
+    assert_eq(tara_spectral_class_from_temperature(15000.0), TARA_SPECTRAL_CLASS_B, "15,000 K");
+    assert_eq(tara_spectral_class_from_temperature(3000.0), TARA_SPECTRAL_CLASS_M, "3,000 K");
+    assert_eq(tara_spectral_class_from_temperature(4000.0), TARA_SPECTRAL_CLASS_K, "4,000 K");
+    assert_eq(tara_spectral_class_from_temperature(60000.0), TARA_SPECTRAL_CLASS_W, "60,000 K");
+    assert_eq(tara_spectral_class_from_temperature(50000.0), TARA_SPECTRAL_CLASS_W, "50,000 K");
+    assert_eq(tara_spectral_class_from_temperature(1800.0), TARA_SPECTRAL_CLASS_L, "1,800 K");
+    assert_eq(tara_spectral_class_from_temperature(1000.0), TARA_SPECTRAL_CLASS_T, "1,000 K");
+    assert_eq(tara_spectral_class_from_temperature(400.0), TARA_SPECTRAL_CLASS_Y, "400 K");
+    assert_eq(tara_spectral_subclass(TARA_T_SUN), 2, "the Sun is G2");
+    return 0;
+}
+
+# Luminosity classes, the HR region and the MK string.
+# rust src/classification.rs: solar_classification_string, solar_luminosity_class, giant_luminosity_class
+# rust src/classification.rs: white_dwarf_luminosity_class, sun_hr_region
+fn the_diagram() {
+    test_group("the HR diagram");
+    var text: TaraBuf;
+    tara_buf_init(&text, 0);
+    assert_eq(tara_format_classification(&text, TARA_T_SUN, TARA_LUMINOSITY_CLASS_V), TARA_ERR_NONE, "the Sun");
+    assert(text.len == 3 && memeq(text.ptr, "G2V", 3) == 1, "... is G2V");
+    text.len = 0;
+    assert_eq(tara_spectral_class_display(TARA_SPECTRAL_CLASS_W, &text), TARA_ERR_NONE, "a class's letter");
+    assert(text.len == 1 && load8(text.ptr) == 87, "... W");
+    tara_buf_drop(&text);
+    assert_eq(tara_luminosity_class_from_log_g(4.44), TARA_LUMINOSITY_CLASS_V, "the Sun's gravity");
+    assert_eq(tara_luminosity_class_from_log_g(2.5), TARA_LUMINOSITY_CLASS_III, "a giant's");
+    assert_eq(tara_luminosity_class_from_log_g(8.0), TARA_LUMINOSITY_CLASS_VII, "a white dwarf's");
+    assert_eq(tara_hr_region(TARA_T_SUN, 1.0), TARA_HR_REGION_MAIN_SEQUENCE_MID, "the Sun's region");
+    return 0;
+}
+
+# Every variant of the three enums, and a position, written and read back.
+# rust src/star.rs: spectral_class_serde_roundtrip
+# rust src/classification.rs: hr_position_serde_roundtrip, luminosity_class_serde_roundtrip, hr_region_serde_roundtrip
+fn small_types() {
+    test_group("JSON of the small types");
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    var bad = 0;
+    var k = 0;
+    while (k < 11) {
+        var back = 0 - 1;
+        out.len = 0;
+        tara_spectral_class_to_json(k, &out);
+        tara_spectral_class_from_json(&back, out.ptr, out.len, 0);
+        if (back != k) { bad = bad + 1; }
+        if (k < 8) {
+            out.len = 0;
+            tara_luminosity_class_to_json(k, &out);
+            tara_luminosity_class_from_json(&back, out.ptr, out.len, 0);
+            if (back != k) { bad = bad + 1; }
+            out.len = 0;
+            back = 0 - 1;
+            tara_hr_region_to_json(k, &out);
+            tara_hr_region_from_json(&back, out.ptr, out.len, 0);
+            if (back != k) { bad = bad + 1; }
+        }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "27 variants");
+    var kept = 5;
+    assert_eq(tara_spectral_class_from_json(&kept, "\"Q\"", 3, 0), TARA_ERR_DESERIALIZE, "no class Q");
+    assert_eq(kept, 5, "... and the word is as it was");
+    var p: TaraHrPosition;
+    var q: TaraHrPosition;
+    p.temperature_k = 5772.0;
+    p.absolute_magnitude = 4.83;
+    out.len = 0;
+    tara_hr_position_to_json(&p, &out);
+    assert_eq(tara_hr_position_from_json(&q, out.ptr, out.len, 0), TARA_ERR_NONE, "a position");
+    assert_eq(tara_hr_position_eq(&p, &q), 1, "... comes back");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    validation();
+    no_such_class();
+    construction();
+    round_trips();
+    equality();
+    spectral_classes();
+    the_diagram();
+    small_types();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

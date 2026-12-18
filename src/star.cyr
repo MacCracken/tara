@@ -1,0 +1,320 @@
+# star.cyr — the star: its record, its spectral class, and the builder that validates it.
+#
+# spec: star.rs
+
+# Morgan-Keenan spectral classes of stars and brown dwarfs, hottest first.
+enum TaraSpectralClass {
+    # Wolf-Rayet, 50,000 K and above.
+    TARA_SPECTRAL_CLASS_W = 0;
+    # Hot and blue, 30,000 to 50,000 K.
+    TARA_SPECTRAL_CLASS_O = 1;
+    # Blue-white, 10,000 to 30,000 K.
+    TARA_SPECTRAL_CLASS_B = 2;
+    # White, 7,500 to 10,000 K.
+    TARA_SPECTRAL_CLASS_A = 3;
+    # Yellow-white, 6,000 to 7,500 K.
+    TARA_SPECTRAL_CLASS_F = 4;
+    # Yellow, as the Sun, 5,200 to 6,000 K.
+    TARA_SPECTRAL_CLASS_G = 5;
+    # Orange, 3,700 to 5,200 K.
+    TARA_SPECTRAL_CLASS_K = 6;
+    # Red, 2,100 to 3,700 K.
+    TARA_SPECTRAL_CLASS_M = 7;
+    # Dark red, brown dwarfs, 1,300 to 2,100 K.
+    TARA_SPECTRAL_CLASS_L = 8;
+    # Methane dwarfs, 500 to 1,300 K.
+    TARA_SPECTRAL_CLASS_T = 9;
+    # Ultra-cool brown dwarfs, below 500 K.
+    TARA_SPECTRAL_CLASS_Y = 10;
+}
+
+# A star: mass, radius and luminosity in solar units, effective temperature in K, age in years, metallicity [Fe/H] in
+# dex. `spectral_class` is a TARA_SPECTRAL_CLASS_*, `spectral_subclass` 0 (the hottest) to 9, `luminosity_class` a
+# TARA_LUMINOSITY_CLASS_*.
+struct TaraStar {
+    mass_solar: f64; radius_solar: f64; temperature_k: f64; luminosity_solar: f64; age_years: f64;
+    spectral_class; spectral_subclass; luminosity_class; metallicity: f64;
+}
+
+# What a star will be built from: the same fields, where a `spectral_class` or `spectral_subclass` of -1 is none, to be
+# derived from the temperature.
+struct TaraStarBuilder {
+    mass_solar: f64; radius_solar: f64; temperature_k: f64; luminosity_solar: f64; age_years: f64;
+    spectral_class; spectral_subclass; luminosity_class; metallicity: f64;
+}
+
+# Makes `out` a star of the given class, on the main sequence (luminosity class V) and of solar metallicity.
+# `spectral_class` is a TARA_SPECTRAL_CLASS_*, or -1 to derive it. Returns TARA_ERR_NONE, or
+# TARA_ERR_INVALID_PARAMETER with `out` as it was when the mass, radius, temperature or luminosity is not finite and
+# positive, or the age is negative or not finite.
+fn tara_star_new(out: *TaraStar, mass_solar: f64, radius_solar: f64, temperature_k: f64, luminosity_solar: f64,
+  age_years: f64, spectral_class, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, mass_solar, radius_solar, temperature_k, luminosity_solar, age_years);
+    tara_star_builder_spectral_class(&b, spectral_class);
+    return tara_star_builder_build(&b, out, err);
+}
+
+# Starts a builder in `b`: class and subclass to be derived from the temperature, luminosity class V, solar metallicity.
+# Returns TARA_ERR_NONE; the values are checked by tara_star_builder_build.
+fn tara_star_builder(b: *TaraStarBuilder, mass_solar: f64, radius_solar: f64, temperature_k: f64, luminosity_solar: f64,
+  age_years: f64): i64 {
+    b.mass_solar = mass_solar;
+    b.radius_solar = radius_solar;
+    b.temperature_k = temperature_k;
+    b.luminosity_solar = luminosity_solar;
+    b.age_years = age_years;
+    b.spectral_class = 0 - 1;
+    b.spectral_subclass = 0 - 1;
+    b.luminosity_class = TARA_LUMINOSITY_CLASS_V;
+    b.metallicity = 0.0;
+    return TARA_ERR_NONE;
+}
+
+# Makes `out` the Sun, with IAU 2015's nominal values and an age of 4.6 billion years. It cannot fail.
+fn tara_star_sun(out: *TaraStar, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, 1.0, 1.0, TARA_T_SUN, 1.0, 4600000000.0);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+    return tara_star_builder_build(&b, out, err);
+}
+
+# Sets the spectral class, a TARA_SPECTRAL_CLASS_* or -1 to derive it.
+fn tara_star_builder_spectral_class(b: *TaraStarBuilder, class): i64 {
+    b.spectral_class = class;
+    return TARA_ERR_NONE;
+}
+
+# Sets the spectral subclass, 0 to 9 (more is 9), or -1 to derive it.
+fn tara_star_builder_spectral_subclass(b: *TaraStarBuilder, sub): i64 {
+    if (sub > 9) { sub = 9; }
+    b.spectral_subclass = sub;
+    return TARA_ERR_NONE;
+}
+
+# Sets the luminosity class, a TARA_LUMINOSITY_CLASS_*.
+fn tara_star_builder_luminosity_class(b: *TaraStarBuilder, lc): i64 {
+    b.luminosity_class = lc;
+    return TARA_ERR_NONE;
+}
+
+# Sets the metallicity, [Fe/H] in dex.
+fn tara_star_builder_metallicity(b: *TaraStarBuilder, feh: f64): i64 {
+    b.metallicity = feh;
+    return TARA_ERR_NONE;
+}
+
+# Makes `out` the star `b` describes. Returns TARA_ERR_NONE, or TARA_ERR_INVALID_PARAMETER with `out` as it was when
+# the mass, radius, temperature or luminosity is not finite and positive, the age is negative or not finite, the
+# metallicity is not finite, or a class or subclass is no value of its kind.
+fn tara_star_builder_build(b: *TaraStarBuilder, out: *TaraStar, err: *TaraError): i64 {
+    var e = _tara_star_positive("mass_solar", b.mass_solar, err);
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("radius_solar", b.radius_solar, err); }
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("temperature_k", b.temperature_k, err); }
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("luminosity_solar", b.luminosity_solar, err); }
+    if (e != TARA_ERR_NONE) { return e; }
+    if (f64_is_finite(b.age_years) == 0 || b.age_years < 0.0) {
+        return _tara_error_invalid(err, "age_years", "finite and non-negative", b.age_years);
+    }
+    if (f64_is_finite(b.metallicity) == 0) {
+        return _tara_error_invalid(err, "metallicity", "finite", b.metallicity);
+    }
+    e = _tara_star_code("spectral_class", b.spectral_class, 0 - 1, TARA_SPECTRAL_CLASS_Y, err);
+    if (e == TARA_ERR_NONE) { e = _tara_star_code("spectral_subclass", b.spectral_subclass, 0 - 1, 255, err); }
+    if (e == TARA_ERR_NONE) {
+        e = _tara_star_code("luminosity_class", b.luminosity_class, 0, TARA_LUMINOSITY_CLASS_VII, err);
+    }
+    if (e != TARA_ERR_NONE) { return e; }
+
+    var class = b.spectral_class;
+    if (class < 0) { class = tara_spectral_class_from_temperature(b.temperature_k); }
+    var sub = b.spectral_subclass;
+    if (sub < 0) { sub = tara_spectral_subclass(b.temperature_k); }
+    #ifdef TARA_LOGGING
+    var ev: TaraBuf;
+    if (_tara_event(&ev, SK_DEBUG, "tara::star", "star constructed") == 1) {
+        _tara_event_f64(&ev, "mass", b.mass_solar);
+        _tara_event_f64(&ev, "radius", b.radius_solar);
+        _tara_event_f64(&ev, "temp", b.temperature_k);
+        _tara_event_text(&ev, "class", _tara_spectral_class_name(class));
+        _tara_event_f64(&ev, "sub", f64_from(sub));
+        _tara_event_send(&ev, SK_DEBUG);
+    }
+    #endif
+    out.mass_solar = b.mass_solar;
+    out.radius_solar = b.radius_solar;
+    out.temperature_k = b.temperature_k;
+    out.luminosity_solar = b.luminosity_solar;
+    out.age_years = b.age_years;
+    out.spectral_class = class;
+    out.spectral_subclass = sub;
+    out.luminosity_class = b.luminosity_class;
+    out.metallicity = b.metallicity;
+    return TARA_ERR_NONE;
+}
+
+# TARA_ERR_NONE when `value` is finite and above 0, else the error that names it.
+fn _tara_star_positive(name: cstring, value: f64, err: *TaraError): i64 {
+    if (f64_is_finite(value) == 1 && value > 0.0) { return TARA_ERR_NONE; }
+    return _tara_error_invalid(err, name, "finite and positive", value);
+}
+
+# TARA_ERR_NONE when the integer `k` is in `low` to `high`, else the error that names it. Rust's types leave 1.1.0 no
+# such case.
+fn _tara_star_code(name: cstring, k, low, high, err: *TaraError): i64 {
+    if (k >= low && k <= high) { return TARA_ERR_NONE; }
+    return _tara_error_invalid(err, name, "a value of its kind", f64_from(k));
+}
+
+# The star `s` as a builder's record: the two have the same nine fields in the same order, so comparing and JSON are
+# written once, for the builder.
+#must_use
+fn _tara_star_fields(s: *TaraStar): *TaraStarBuilder {
+    var p = s;
+    return p;
+}
+
+# 1 when every field of `a` equals b's, as Rust's `==` compares them: a NaN equals nothing, and 0.0 is -0.0.
+#must_use
+fn tara_star_eq(a: *TaraStar, b: *TaraStar): i64 {
+    return tara_star_builder_eq(_tara_star_fields(a), _tara_star_fields(b));
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares them.
+#must_use
+fn tara_star_builder_eq(a: *TaraStarBuilder, b: *TaraStarBuilder): i64 {
+    if (a.mass_solar != b.mass_solar || a.radius_solar != b.radius_solar) { return 0; }
+    if (a.temperature_k != b.temperature_k || a.luminosity_solar != b.luminosity_solar) { return 0; }
+    if (a.age_years != b.age_years || a.metallicity != b.metallicity) { return 0; }
+    if (a.spectral_class != b.spectral_class || a.spectral_subclass != b.spectral_subclass) { return 0; }
+    return a.luminosity_class == b.luminosity_class;
+}
+
+# Appends the star as JSON to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, when a class or subclass is no
+# value of its kind.
+fn tara_star_to_json(s: *TaraStar, out: *TaraBuf): i64 {
+    return _tara_star_write(_tara_star_fields(s), 0, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a star into `out`. Returns TARA_ERR_NONE, or TARA_ERR_DESERIALIZE or
+# TARA_ERR_OUT_OF_MEMORY with `out` as it was and the reason in `err`, which may be 0. As in 1.1.0, the star is not
+# validated: tara_star_builder_build does that.
+fn tara_star_from_json(out: *TaraStar, p, n, err: *TaraError): i64 {
+    return _tara_star_read(_tara_star_fields(out), 0, p, n, err);
+}
+
+# Appends the builder as JSON to `out`, a class or subclass of none as `null`. TARA_ERR_INVALID_PARAMETER, with nothing
+# written, when one is no value of its kind.
+fn tara_star_builder_to_json(b: *TaraStarBuilder, out: *TaraBuf): i64 {
+    return _tara_star_write(b, 0 - 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a builder into `out`, as tara_star_from_json does.
+fn tara_star_builder_from_json(out: *TaraStarBuilder, p, n, err: *TaraError): i64 {
+    return _tara_star_read(out, 0 - 1, p, n, err);
+}
+
+# Appends the nine fields as a JSON object. `lowest` is the lowest class and subclass there can be: 0, or -1 where they
+# can be none.
+fn _tara_star_write(b: *TaraStarBuilder, lowest, out: *TaraBuf): i64 {
+    var class = b.spectral_class;
+    var sub = b.spectral_subclass;
+    var lc = b.luminosity_class;
+    if (class < lowest || class > TARA_SPECTRAL_CLASS_Y) { return TARA_ERR_INVALID_PARAMETER; }
+    if (sub < lowest || sub > 255) { return TARA_ERR_INVALID_PARAMETER; }
+    if (lc < 0 || lc > TARA_LUMINOSITY_CLASS_VII) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "mass_solar") | _tara_json_put_f64(out, b.mass_solar);
+    e = e | _tara_json_put_key(out, "radius_solar") | _tara_json_put_f64(out, b.radius_solar);
+    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, b.temperature_k);
+    e = e | _tara_json_put_key(out, "luminosity_solar") | _tara_json_put_f64(out, b.luminosity_solar);
+    e = e | _tara_json_put_key(out, "age_years") | _tara_json_put_f64(out, b.age_years);
+    e = e | _tara_json_put_key(out, "spectral_class");
+    if (class < 0) {
+        e = e | _tara_buf_cstr(out, "null");
+    } else {
+        e = e | _tara_json_put_name(out, _tara_spectral_class_name(class));
+    }
+    e = e | _tara_json_put_key(out, "spectral_subclass");
+    if (sub < 0) {
+        e = e | _tara_buf_cstr(out, "null");
+    } else {
+        e = e | _tara_json_put_int(out, sub);
+    }
+    e = e | _tara_json_put_key(out, "luminosity_class") | _tara_json_put_name(out, _tara_luminosity_class_name(lc));
+    e = e | _tara_json_put_key(out, "metallicity") | _tara_json_put_f64(out, b.metallicity) | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the nine fields from a JSON document. With `lowest` at -1 the class and subclass may be `null` or absent.
+fn _tara_star_read(out: *TaraStarBuilder, lowest, p, n, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 9);
+    b.mass_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "mass_solar"));
+    b.radius_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "radius_solar"));
+    b.temperature_k = _tara_json_f64(&r, _tara_json_field(&r, v, 2, "temperature_k"));
+    b.luminosity_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 3, "luminosity_solar"));
+    b.age_years = _tara_json_f64(&r, _tara_json_field(&r, v, 4, "age_years"));
+    b.spectral_class = 0 - 1;
+    b.spectral_subclass = 0 - 1;
+    var class = _tara_json_field(&r, v, 5, "spectral_class");
+    if (lowest == 0 || _tara_json_option(class) != 0) {
+        b.spectral_class = _tara_json_variant(&r, class, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1);
+    }
+    var sub = _tara_json_field(&r, v, 6, "spectral_subclass");
+    if (lowest == 0 || _tara_json_option(sub) != 0) { b.spectral_subclass = _tara_json_int(&r, sub, 0, 255); }
+    var lc = _tara_json_field(&r, v, 7, "luminosity_class");
+    b.luminosity_class = _tara_json_variant(&r, lc, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1);
+    b.metallicity = _tara_json_f64(&r, _tara_json_field(&r, v, 8, "metallicity"));
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(out, &b, sizeof(TaraStarBuilder)); }
+    return e;
+}
+
+# ── the spectral class's own functions ──────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_SPECTRAL_CLASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_spectral_class_name(class): cstring {
+    match class {
+        TARA_SPECTRAL_CLASS_W => { return "W"; }
+        TARA_SPECTRAL_CLASS_O => { return "O"; }
+        TARA_SPECTRAL_CLASS_B => { return "B"; }
+        TARA_SPECTRAL_CLASS_A => { return "A"; }
+        TARA_SPECTRAL_CLASS_F => { return "F"; }
+        TARA_SPECTRAL_CLASS_G => { return "G"; }
+        TARA_SPECTRAL_CLASS_K => { return "K"; }
+        TARA_SPECTRAL_CLASS_M => { return "M"; }
+        TARA_SPECTRAL_CLASS_L => { return "L"; }
+        TARA_SPECTRAL_CLASS_T => { return "T"; }
+        TARA_SPECTRAL_CLASS_Y => { return "Y"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two classes are the same.
+#must_use
+#pure
+fn tara_spectral_class_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the class's letter to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, for no TARA_SPECTRAL_CLASS_*.
+fn tara_spectral_class_display(class, out: *TaraBuf): i64 {
+    if (class < 0 || class > TARA_SPECTRAL_CLASS_Y) { return TARA_ERR_INVALID_PARAMETER; }
+    return _tara_buf_cstr(out, _tara_spectral_class_name(class));
+}
+
+# Appends the class as JSON to `out`: `"G"`. TARA_ERR_INVALID_PARAMETER for no TARA_SPECTRAL_CLASS_*.
+fn tara_spectral_class_to_json(class, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(class, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a class into the word at `out`, which a refused document leaves as it was.
+fn tara_spectral_class_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1);
+}

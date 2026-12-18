@@ -4,12 +4,12 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**6 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**42 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
 | M1 | 6 | 6 |
-| M2 | 98 | 0 |
+| M2 | 98 | 36 |
 | M3 | 39 | 0 |
 | M4 | 3 | 0 |
 | M5 | 12 | 0 |
@@ -37,20 +37,20 @@
 | `src/bridge.rs` | `composition_solar` | M2 | — |
 | `src/bridge.rs` | `cno_cool_star` | M2 | — |
 | `src/bridge.rs` | `cno_hot_star` | M2 | — |
-| `src/classification.rs` | `hr_position_serde_roundtrip` | M2 | — |
-| `src/classification.rs` | `sun_spectral_class` | M2 | — |
-| `src/classification.rs` | `hot_star_class` | M2 | — |
-| `src/classification.rs` | `cool_star_class` | M2 | — |
-| `src/classification.rs` | `wolf_rayet_class` | M2 | — |
-| `src/classification.rs` | `brown_dwarf_classes` | M2 | — |
-| `src/classification.rs` | `solar_subclass` | M2 | — |
-| `src/classification.rs` | `solar_classification_string` | M2 | — |
-| `src/classification.rs` | `solar_luminosity_class` | M2 | — |
-| `src/classification.rs` | `giant_luminosity_class` | M2 | — |
-| `src/classification.rs` | `white_dwarf_luminosity_class` | M2 | — |
-| `src/classification.rs` | `sun_hr_region` | M2 | — |
-| `src/classification.rs` | `luminosity_class_serde_roundtrip` | M2 | — |
-| `src/classification.rs` | `hr_region_serde_roundtrip` | M2 | — |
+| `src/classification.rs` | `hr_position_serde_roundtrip` | M2 | `tests/star.tcyr:254` |
+| `src/classification.rs` | `sun_spectral_class` | M2 | `tests/star.tcyr:214` |
+| `src/classification.rs` | `hot_star_class` | M2 | `tests/star.tcyr:214` |
+| `src/classification.rs` | `cool_star_class` | M2 | `tests/star.tcyr:214` |
+| `src/classification.rs` | `wolf_rayet_class` | M2 | `tests/star.tcyr:214` |
+| `src/classification.rs` | `brown_dwarf_classes` | M2 | `tests/star.tcyr:215` |
+| `src/classification.rs` | `solar_subclass` | M2 | `tests/star.tcyr:215` |
+| `src/classification.rs` | `solar_classification_string` | M2 | `tests/star.tcyr:233` |
+| `src/classification.rs` | `solar_luminosity_class` | M2 | `tests/star.tcyr:233` |
+| `src/classification.rs` | `giant_luminosity_class` | M2 | `tests/star.tcyr:233` |
+| `src/classification.rs` | `white_dwarf_luminosity_class` | M2 | `tests/star.tcyr:234` |
+| `src/classification.rs` | `sun_hr_region` | M2 | `tests/star.tcyr:234` |
+| `src/classification.rs` | `luminosity_class_serde_roundtrip` | M2 | `tests/star.tcyr:254` |
+| `src/classification.rs` | `hr_region_serde_roundtrip` | M2 | `tests/star.tcyr:254` |
 | `src/constants.rs` | `gm_sun_consistent` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `stefan_boltzmann_solar_luminosity` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `wien_solar_peak` | M1 | `tests/constants.tcyr:13` |
@@ -94,18 +94,18 @@
 | `src/integration/soorat.rs` | `temperature_to_bv_finite_and_monotonic` | M7 | — |
 | `src/integration/soorat.rs` | `star_viz_magnitude_uses_bolometric_correction` | M7 | — |
 | `src/integration/soorat.rs` | `star_field_default` | M7 | — |
-| `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | — |
-| `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | — |
-| `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | — |
-| `src/luminosity.rs` | `distance_modulus_10pc` | M2 | — |
-| `src/luminosity.rs` | `distance_modulus_roundtrip` | M2 | — |
-| `src/luminosity.rs` | `apparent_absolute_roundtrip` | M2 | — |
-| `src/luminosity.rs` | `bolometric_correction_sun` | M2 | — |
-| `src/luminosity.rs` | `bolometric_correction_reference_values` | M2 | — |
-| `src/luminosity.rs` | `bolometric_correction_nearly_continuous_at_boundaries` | M2 | — |
-| `src/luminosity.rs` | `bolometric_correction_hot_and_cool_stars_are_negative` | M2 | — |
-| `src/luminosity.rs` | `zero_luminosity_returns_infinity` | M2 | — |
-| `src/luminosity.rs` | `zero_distance_returns_neg_infinity` | M2 | — |
+| `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:15` |
+| `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | `tests/luminosity.tcyr:15` |
+| `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:15` |
+| `src/luminosity.rs` | `distance_modulus_10pc` | M2 | `tests/luminosity.tcyr:30` |
+| `src/luminosity.rs` | `distance_modulus_roundtrip` | M2 | `tests/luminosity.tcyr:30` |
+| `src/luminosity.rs` | `apparent_absolute_roundtrip` | M2 | `tests/luminosity.tcyr:30` |
+| `src/luminosity.rs` | `bolometric_correction_sun` | M2 | `tests/luminosity.tcyr:46` |
+| `src/luminosity.rs` | `bolometric_correction_reference_values` | M2 | `tests/luminosity.tcyr:46` |
+| `src/luminosity.rs` | `bolometric_correction_nearly_continuous_at_boundaries` | M2 | `tests/luminosity.tcyr:47` |
+| `src/luminosity.rs` | `bolometric_correction_hot_and_cool_stars_are_negative` | M2 | `tests/luminosity.tcyr:48` |
+| `src/luminosity.rs` | `zero_luminosity_returns_infinity` | M2 | `tests/luminosity.tcyr:16` |
+| `src/luminosity.rs` | `zero_distance_returns_neg_infinity` | M2 | `tests/luminosity.tcyr:31` |
 | `src/nucleosynthesis.rs` | `pp_rate_solar_core` | M2 | — |
 | `src/nucleosynthesis.rs` | `cno_rate_solar_core_is_minor` | M2 | — |
 | `src/nucleosynthesis.rs` | `pp_cno_crossover_temperature` | M2 | — |
@@ -209,16 +209,16 @@
 | `src/sse.rs` | `helium_star_loses_mass_with_winds` | M6 | — |
 | `src/sse.rs` | `winds_below_minimum_mass_hold_tms_state` | M6 | — |
 | `src/sse.rs` | `zams_zero_mass` | M3 | — |
-| `src/star.rs` | `star_serde_roundtrip` | M2 | — |
-| `src/star.rs` | `spectral_class_serde_roundtrip` | M2 | — |
-| `src/star.rs` | `star_rejects_negative_mass` | M2 | — |
-| `src/star.rs` | `star_rejects_negative_age` | M2 | — |
-| `src/star.rs` | `star_rejects_nan_and_infinite_inputs` | M2 | — |
-| `src/star.rs` | `star_accepts_zero_age` | M2 | — |
-| `src/star.rs` | `star_builder_serde_roundtrip` | M2 | — |
-| `src/star.rs` | `sun_convenience` | M2 | — |
-| `src/star.rs` | `builder_auto_classifies` | M2 | — |
-| `src/star.rs` | `builder_override_class` | M2 | — |
+| `src/star.rs` | `star_serde_roundtrip` | M2 | `tests/star.tcyr:129` |
+| `src/star.rs` | `spectral_class_serde_roundtrip` | M2 | `tests/star.tcyr:253` |
+| `src/star.rs` | `star_rejects_negative_mass` | M2 | `tests/star.tcyr:29` |
+| `src/star.rs` | `star_rejects_negative_age` | M2 | `tests/star.tcyr:29` |
+| `src/star.rs` | `star_rejects_nan_and_infinite_inputs` | M2 | `tests/star.tcyr:29` |
+| `src/star.rs` | `star_accepts_zero_age` | M2 | `tests/star.tcyr:30` |
+| `src/star.rs` | `star_builder_serde_roundtrip` | M2 | `tests/star.tcyr:129` |
+| `src/star.rs` | `sun_convenience` | M2 | `tests/star.tcyr:99` |
+| `src/star.rs` | `builder_auto_classifies` | M2 | `tests/star.tcyr:99` |
+| `src/star.rs` | `builder_override_class` | M2 | `tests/star.tcyr:99` |
 | `tests/integration.rs` | `crate_loads` | M8 | — |
 | `tests/integration.rs` | `sun_end_to_end` | M8 | — |
 | `tests/integration.rs` | `massive_star_cross_module` | M8 | — |

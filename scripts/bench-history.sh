@@ -22,10 +22,12 @@ rows=$(echo "$out" | awk -v row="$row" '
     /^ +[^ ]+: [0-9.]+[a-z]+ avg \(/ {
         flush(); name = $1; sub(/:$/, "", name); mean = ps($2); least = ps($4); n = $(NF - 1); sub(/^\[/, "", n)
     }
-    /per op in ps: mean/ { for (i = 1; i < NF; i++) { if ($i == "mean") mean = $(i + 1) + 0; if ($i == "min") least = $(i + 1) + 0 } }
+    /per op in ps: mean/ { # its first two figures; the words come again in what it says of an unresolved least
+        if (match($0, /mean [0-9]+ min [0-9]+/)) { split(substr($0, RSTART, RLENGTH), f, " "); mean = f[2]; least = f[4] }
+    }
     END { flush() }')
 ran=$(echo "$out" | grep -cE ' avg \(')
-if [ "$ran" -eq 0 ] || [ "$(echo "$rows" | wc -l)" -ne "$ran" ] || echo "$rows" | grep -q ',-'; then
+if [ "$ran" -eq 0 ] || [ "$(echo "$rows" | wc -l)" -ne "$ran" ] || echo "$rows" | grep -qE ',(-|0,)'; then
     echo "bench-history.sh: $ran benches ran, and these rows were read from them; nothing was recorded:"
     echo "$rows"
     exit 1

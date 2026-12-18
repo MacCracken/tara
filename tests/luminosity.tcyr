@@ -1,0 +1,85 @@
+# luminosity.tcyr — luminosities, magnitudes and distances: 1.1.0's tests, which hold the physics where the golden rows
+# hold the bits.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/luminosity.cyr"
+
+# 1 when x is within `tolerance` of `want`.
+#must_use
+fn close(x: f64, want: f64, tolerance: f64): i64 {
+    var d: f64 = x - want;
+    return d < tolerance && d > -tolerance;
+}
+
+# rust src/luminosity.rs: solar_luminosity_roundtrip, solar_bolometric_magnitude, magnitude_luminosity_roundtrip
+# rust src/luminosity.rs: zero_luminosity_returns_infinity
+fn luminosities() {
+    test_group("luminosity and magnitude");
+    assert_eq(close(tara_luminosity_solar(1.0, TARA_T_SUN), 1.0, 0.02), 1, "the Sun's radius and temperature give 1");
+    var m: f64 = tara_absolute_bolometric_magnitude(1.0);
+    assert(m == TARA_M_BOL_SUN, "1 solar luminosity is the Sun's magnitude");
+    m = tara_absolute_bolometric_magnitude(100.0);
+    var l: f64 = tara_luminosity_from_abs_bol_mag(m);
+    assert_eq(close(l, 100.0, 0.00000001), 1, "100 solar luminosities, there and back");
+    m = tara_absolute_bolometric_magnitude(0.0);
+    assert(m == F64_INFINITY, "no light is infinitely faint");
+    return 0;
+}
+
+# rust src/luminosity.rs: distance_modulus_10pc, distance_modulus_roundtrip, apparent_absolute_roundtrip
+# rust src/luminosity.rs: zero_distance_returns_neg_infinity
+fn distances() {
+    test_group("distance");
+    var mu: f64 = tara_distance_modulus(10.0);
+    assert(mu == 0.0, "10 pc is a modulus of 0");
+    mu = tara_distance_modulus(250.0);
+    assert_eq(close(tara_distance_from_modulus(mu), 250.0, 0.000000025), 1, "250 pc, there and back");
+    var m: f64 = tara_apparent_magnitude(4.83, 10.0);
+    assert_eq(close(tara_absolute_magnitude(m, 10.0), 4.83, 0.0000000001), 1, "a magnitude, there and back");
+    mu = tara_distance_modulus(0.0);
+    assert(mu == F64_NEG_INFINITY, "no distance is minus infinity");
+    return 0;
+}
+
+# Torres (2010), Table 1, in each range of the fit, and Flower's small jumps between them.
+# rust src/luminosity.rs: bolometric_correction_sun, bolometric_correction_reference_values
+# rust src/luminosity.rs: bolometric_correction_nearly_continuous_at_boundaries
+# rust src/luminosity.rs: bolometric_correction_hot_and_cool_stars_are_negative
+fn bolometric_corrections() {
+    test_group("bolometric correction");
+    assert_eq(close(tara_bolometric_correction(TARA_T_SUN), -0.080, 0.005), 1, "the Sun's is -0.080");
+    assert_eq(close(tara_bolometric_correction(4000.0), -1.1236, 0.001), 1, "4,000 K, the cool fit");
+    assert_eq(close(tara_bolometric_correction(7000.0), 0.0307, 0.001), 1, "7,000 K, the middle one");
+    assert_eq(close(tara_bolometric_correction(10000.0), -0.2492, 0.001), 1, "10,000 K, the hot one");
+    assert_eq(close(tara_bolometric_correction(30000.0), -2.8906, 0.001), 1, "30,000 K");
+    var t: f64 = _tara_pow(10.0, 3.70);
+    var below: f64 = tara_bolometric_correction(t * 0.999999999);
+    assert_eq(close(tara_bolometric_correction(t * 1.000000001), below, 0.03), 1, "a small jump at log T = 3.70");
+    t = _tara_pow(10.0, 3.90);
+    below = tara_bolometric_correction(t * 0.999999999);
+    assert_eq(close(tara_bolometric_correction(t * 1.000000001), below, 0.03), 1, "... and at 3.90");
+    var x: f64 = tara_bolometric_correction(3500.0);
+    assert(x < -1.0, "a cool star is fainter in V");
+    x = tara_bolometric_correction(40000.0);
+    assert(x < -3.0, "... and a hot one");
+    var nan: f64 = 0x7FF8000000000000;
+    x = tara_bolometric_correction(nan);
+    assert(x == 0.0, "0 for a NaN");
+    x = tara_bolometric_correction(0.0);
+    assert(x == 0.0, "... and for 0 K");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    luminosities();
+    distances();
+    bolometric_corrections();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

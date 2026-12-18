@@ -1,8 +1,11 @@
 # sha256 of every file gen.py writes to tests/golden/ (D2: the corpus is never committed; these are). A correctly
 # rounded value does not depend on the host, so a mismatch is a changed generator, spec record or model.
+032774a1e64066c21bceb3dc6406925ac9a485ef2afe865557e2e22c1cfbd7d9  classification.tsv
 4dcba13cdbb99d7fb726c7a6e4468e713532bb4123298a3edeb3b78218c76c1a  constants.tsv
 af771e9f405db2eaed545375905a1d1f832893bb0ebdfe0a6310f8407cbe17e5  error.tsv
-3d3a7395261d6be117c342d4a56d9d048b0258ca262733a0acf4c1584c8a0df9  json.tsv
+e3715abe76c046423dad27aefb2453705569f4b2406647d5a990332d6418949e  json.tsv
 fb71e704c529fe2365f4e9c5b3631523e7562504d9c6427837b880342ab8b07e  logging.tsv
+3a95e61b340928f22f549ac7778763f6e19626f678863f56299fa85fba09fd1f  luminosity.tsv
 8fdcda9a4757ba3bba970ef109d13cc23a6cf431f675a48272c57409f5b011a5  math.tsv
-b7905daf4e441655263f3fde8f927756e584191d4580bba3365040f331880929  modules.txt
+522149c2e2680d771152dd94fbe657de36638452c19057395cb79d35924d64ae  modules.txt
+24b533d65e858ce1c832787a7e8c841b8ba7fbfa89014371a84ef7f637fbcc71  star.tsv

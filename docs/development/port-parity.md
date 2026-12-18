@@ -165,3 +165,24 @@ lower it are the plan's own: fewer calls (splitting `star`, 2.1) and a faster co
 **Read the costs to about 15 %.** The host was busy with another session's work (load average 13.5 on 16 threads) and the
 processes' minima spread 43–75 %. The least values are 6–18 % above kimiya's record from a quiet host (39, 77 and 133 ns for
 `exp`, `log10` and `pow`), so the floors above are, if anything, slightly high.
+
+## Class F (1) — the closed-form physics on 1.1.0's primitives (M2, measured)
+
+`scripts/oracle/glibc_diff.py` recomputes each golden row on what 1.1.0 ran on, this host's glibc and compiler-builtins' `powi`,
+and compares it with the correctly rounded row. No enum, integer or text differs: 1.1.0 and the port classify every star of the
+grid alike. The functions not listed are identical.
+
+Part 1 (2026-12-18, `star`, `classification`, `luminosity`):
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `luminosity_from_radius_temp` | 559 | 153 | 2 |
+| `luminosity_solar` | 559 | 115 | 3 |
+| `absolute_bolometric_magnitude` | 228 | 1 | 1 |
+| `distance_modulus` | 213 | 5 | 1 |
+| `apparent_magnitude` | 375 | 2 | 2 |
+| `absolute_magnitude` | 375 | 2 | 1 |
+| `bolometric_correction` | 259 | 1 | 1,048,576 |
+
+The first two are `powi(4)`, which squares twice and so rounds twice. The last is at 6,000 K, where glibc's `log10` is 1 ulp
+off: the fit's terms, tens of thousands each, cancel to −0.045, so that one unit becomes 7.3e-12 of a magnitude.

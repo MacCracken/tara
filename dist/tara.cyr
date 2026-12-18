@@ -4,12 +4,12 @@
 # Do not edit -- rebuild with: cyrius distlib
 
 # Requires (compile-verified; the leaves of dist/tara.deps):
+include "lib/math.cyr"
 include "lib/ganita.cyr"
 include "lib/alloc.cyr"
 include "lib/freelist.cyr"
 include "lib/string.cyr"
 include "lib/bayan.cyr"
-include "lib/math.cyr"
 include "lib/fnptr.cyr"
 include "lib/str.cyr"
 
@@ -962,6 +962,27 @@ fn _tara_json_named(r: *TaraJson, s, name, first, last): i64 {
     return _tara_json_refuse(r, "no variant has that name");
 }
 
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. TARA_ERR_INVALID_PARAMETER, with
+# nothing written, for a k the enum has not.
+fn _tara_json_write_variant(k, name, count, out: *TaraBuf): i64 {
+    if (k < 0 || k >= count) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_json_put_name(out, fncall1(name, k));
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _tara_json_read_variant(out, p, n, err: *TaraError, name, count): i64 {
+    var r: TaraJson;
+    var k = _tara_json_variant(&r, _tara_json_open(&r, p, n, err), name, count);
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { store64(out, k); }
+    return e;
+}
+
 # ── TaraError ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Appends the error as JSON to `out`: serde's tagged form, `{"MathError":"overflow"}`. The port's own codes are written
@@ -998,6 +1019,663 @@ fn tara_error_from_json(out: *TaraError, p, n, err: *TaraError): i64 {
     }
     if (r.code == TARA_ERR_NONE) { tara_error_set(out, code, str_data(s), str_len(s)); }
     return _tara_json_close(&r);
+}
+
+# --- star.cyr ---
+
+# star.cyr — the star: its record, its spectral class, and the builder that validates it.
+#
+# spec: star.rs
+
+# Morgan-Keenan spectral classes of stars and brown dwarfs, hottest first.
+enum TaraSpectralClass {
+    # Wolf-Rayet, 50,000 K and above.
+    TARA_SPECTRAL_CLASS_W = 0;
+    # Hot and blue, 30,000 to 50,000 K.
+    TARA_SPECTRAL_CLASS_O = 1;
+    # Blue-white, 10,000 to 30,000 K.
+    TARA_SPECTRAL_CLASS_B = 2;
+    # White, 7,500 to 10,000 K.
+    TARA_SPECTRAL_CLASS_A = 3;
+    # Yellow-white, 6,000 to 7,500 K.
+    TARA_SPECTRAL_CLASS_F = 4;
+    # Yellow, as the Sun, 5,200 to 6,000 K.
+    TARA_SPECTRAL_CLASS_G = 5;
+    # Orange, 3,700 to 5,200 K.
+    TARA_SPECTRAL_CLASS_K = 6;
+    # Red, 2,100 to 3,700 K.
+    TARA_SPECTRAL_CLASS_M = 7;
+    # Dark red, brown dwarfs, 1,300 to 2,100 K.
+    TARA_SPECTRAL_CLASS_L = 8;
+    # Methane dwarfs, 500 to 1,300 K.
+    TARA_SPECTRAL_CLASS_T = 9;
+    # Ultra-cool brown dwarfs, below 500 K.
+    TARA_SPECTRAL_CLASS_Y = 10;
+}
+
+# A star: mass, radius and luminosity in solar units, effective temperature in K, age in years, metallicity [Fe/H] in
+# dex. `spectral_class` is a TARA_SPECTRAL_CLASS_*, `spectral_subclass` 0 (the hottest) to 9, `luminosity_class` a
+# TARA_LUMINOSITY_CLASS_*.
+struct TaraStar {
+    mass_solar: f64; radius_solar: f64; temperature_k: f64; luminosity_solar: f64; age_years: f64;
+    spectral_class; spectral_subclass; luminosity_class; metallicity: f64;
+}
+
+# What a star will be built from: the same fields, where a `spectral_class` or `spectral_subclass` of -1 is none, to be
+# derived from the temperature.
+struct TaraStarBuilder {
+    mass_solar: f64; radius_solar: f64; temperature_k: f64; luminosity_solar: f64; age_years: f64;
+    spectral_class; spectral_subclass; luminosity_class; metallicity: f64;
+}
+
+# Makes `out` a star of the given class, on the main sequence (luminosity class V) and of solar metallicity.
+# `spectral_class` is a TARA_SPECTRAL_CLASS_*, or -1 to derive it. Returns TARA_ERR_NONE, or
+# TARA_ERR_INVALID_PARAMETER with `out` as it was when the mass, radius, temperature or luminosity is not finite and
+# positive, or the age is negative or not finite.
+fn tara_star_new(out: *TaraStar, mass_solar: f64, radius_solar: f64, temperature_k: f64, luminosity_solar: f64,
+  age_years: f64, spectral_class, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, mass_solar, radius_solar, temperature_k, luminosity_solar, age_years);
+    tara_star_builder_spectral_class(&b, spectral_class);
+    return tara_star_builder_build(&b, out, err);
+}
+
+# Starts a builder in `b`: class and subclass to be derived from the temperature, luminosity class V, solar metallicity.
+# Returns TARA_ERR_NONE; the values are checked by tara_star_builder_build.
+fn tara_star_builder(b: *TaraStarBuilder, mass_solar: f64, radius_solar: f64, temperature_k: f64, luminosity_solar: f64,
+  age_years: f64): i64 {
+    b.mass_solar = mass_solar;
+    b.radius_solar = radius_solar;
+    b.temperature_k = temperature_k;
+    b.luminosity_solar = luminosity_solar;
+    b.age_years = age_years;
+    b.spectral_class = 0 - 1;
+    b.spectral_subclass = 0 - 1;
+    b.luminosity_class = TARA_LUMINOSITY_CLASS_V;
+    b.metallicity = 0.0;
+    return TARA_ERR_NONE;
+}
+
+# Makes `out` the Sun, with IAU 2015's nominal values and an age of 4.6 billion years. It cannot fail.
+fn tara_star_sun(out: *TaraStar, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, 1.0, 1.0, TARA_T_SUN, 1.0, 4600000000.0);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+    return tara_star_builder_build(&b, out, err);
+}
+
+# Sets the spectral class, a TARA_SPECTRAL_CLASS_* or -1 to derive it.
+fn tara_star_builder_spectral_class(b: *TaraStarBuilder, class): i64 {
+    b.spectral_class = class;
+    return TARA_ERR_NONE;
+}
+
+# Sets the spectral subclass, 0 to 9 (more is 9), or -1 to derive it.
+fn tara_star_builder_spectral_subclass(b: *TaraStarBuilder, sub): i64 {
+    if (sub > 9) { sub = 9; }
+    b.spectral_subclass = sub;
+    return TARA_ERR_NONE;
+}
+
+# Sets the luminosity class, a TARA_LUMINOSITY_CLASS_*.
+fn tara_star_builder_luminosity_class(b: *TaraStarBuilder, lc): i64 {
+    b.luminosity_class = lc;
+    return TARA_ERR_NONE;
+}
+
+# Sets the metallicity, [Fe/H] in dex.
+fn tara_star_builder_metallicity(b: *TaraStarBuilder, feh: f64): i64 {
+    b.metallicity = feh;
+    return TARA_ERR_NONE;
+}
+
+# Makes `out` the star `b` describes. Returns TARA_ERR_NONE, or TARA_ERR_INVALID_PARAMETER with `out` as it was when
+# the mass, radius, temperature or luminosity is not finite and positive, the age is negative or not finite, the
+# metallicity is not finite, or a class or subclass is no value of its kind.
+fn tara_star_builder_build(b: *TaraStarBuilder, out: *TaraStar, err: *TaraError): i64 {
+    var e = _tara_star_positive("mass_solar", b.mass_solar, err);
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("radius_solar", b.radius_solar, err); }
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("temperature_k", b.temperature_k, err); }
+    if (e == TARA_ERR_NONE) { e = _tara_star_positive("luminosity_solar", b.luminosity_solar, err); }
+    if (e != TARA_ERR_NONE) { return e; }
+    if (f64_is_finite(b.age_years) == 0 || b.age_years < 0.0) {
+        return _tara_error_invalid(err, "age_years", "finite and non-negative", b.age_years);
+    }
+    if (f64_is_finite(b.metallicity) == 0) {
+        return _tara_error_invalid(err, "metallicity", "finite", b.metallicity);
+    }
+    e = _tara_star_code("spectral_class", b.spectral_class, 0 - 1, TARA_SPECTRAL_CLASS_Y, err);
+    if (e == TARA_ERR_NONE) { e = _tara_star_code("spectral_subclass", b.spectral_subclass, 0 - 1, 255, err); }
+    if (e == TARA_ERR_NONE) {
+        e = _tara_star_code("luminosity_class", b.luminosity_class, 0, TARA_LUMINOSITY_CLASS_VII, err);
+    }
+    if (e != TARA_ERR_NONE) { return e; }
+
+    var class = b.spectral_class;
+    if (class < 0) { class = tara_spectral_class_from_temperature(b.temperature_k); }
+    var sub = b.spectral_subclass;
+    if (sub < 0) { sub = tara_spectral_subclass(b.temperature_k); }
+    #ifdef TARA_LOGGING
+    var ev: TaraBuf;
+    if (_tara_event(&ev, SK_DEBUG, "tara::star", "star constructed") == 1) {
+        _tara_event_f64(&ev, "mass", b.mass_solar);
+        _tara_event_f64(&ev, "radius", b.radius_solar);
+        _tara_event_f64(&ev, "temp", b.temperature_k);
+        _tara_event_text(&ev, "class", _tara_spectral_class_name(class));
+        _tara_event_f64(&ev, "sub", f64_from(sub));
+        _tara_event_send(&ev, SK_DEBUG);
+    }
+    #endif
+    out.mass_solar = b.mass_solar;
+    out.radius_solar = b.radius_solar;
+    out.temperature_k = b.temperature_k;
+    out.luminosity_solar = b.luminosity_solar;
+    out.age_years = b.age_years;
+    out.spectral_class = class;
+    out.spectral_subclass = sub;
+    out.luminosity_class = b.luminosity_class;
+    out.metallicity = b.metallicity;
+    return TARA_ERR_NONE;
+}
+
+# TARA_ERR_NONE when `value` is finite and above 0, else the error that names it.
+fn _tara_star_positive(name: cstring, value: f64, err: *TaraError): i64 {
+    if (f64_is_finite(value) == 1 && value > 0.0) { return TARA_ERR_NONE; }
+    return _tara_error_invalid(err, name, "finite and positive", value);
+}
+
+# TARA_ERR_NONE when the integer `k` is in `low` to `high`, else the error that names it. Rust's types leave 1.1.0 no
+# such case.
+fn _tara_star_code(name: cstring, k, low, high, err: *TaraError): i64 {
+    if (k >= low && k <= high) { return TARA_ERR_NONE; }
+    return _tara_error_invalid(err, name, "a value of its kind", f64_from(k));
+}
+
+# The star `s` as a builder's record: the two have the same nine fields in the same order, so comparing and JSON are
+# written once, for the builder.
+#must_use
+fn _tara_star_fields(s: *TaraStar): *TaraStarBuilder {
+    var p = s;
+    return p;
+}
+
+# 1 when every field of `a` equals b's, as Rust's `==` compares them: a NaN equals nothing, and 0.0 is -0.0.
+#must_use
+fn tara_star_eq(a: *TaraStar, b: *TaraStar): i64 {
+    return tara_star_builder_eq(_tara_star_fields(a), _tara_star_fields(b));
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares them.
+#must_use
+fn tara_star_builder_eq(a: *TaraStarBuilder, b: *TaraStarBuilder): i64 {
+    if (a.mass_solar != b.mass_solar || a.radius_solar != b.radius_solar) { return 0; }
+    if (a.temperature_k != b.temperature_k || a.luminosity_solar != b.luminosity_solar) { return 0; }
+    if (a.age_years != b.age_years || a.metallicity != b.metallicity) { return 0; }
+    if (a.spectral_class != b.spectral_class || a.spectral_subclass != b.spectral_subclass) { return 0; }
+    return a.luminosity_class == b.luminosity_class;
+}
+
+# Appends the star as JSON to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, when a class or subclass is no
+# value of its kind.
+fn tara_star_to_json(s: *TaraStar, out: *TaraBuf): i64 {
+    return _tara_star_write(_tara_star_fields(s), 0, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a star into `out`. Returns TARA_ERR_NONE, or TARA_ERR_DESERIALIZE or
+# TARA_ERR_OUT_OF_MEMORY with `out` as it was and the reason in `err`, which may be 0. As in 1.1.0, the star is not
+# validated: tara_star_builder_build does that.
+fn tara_star_from_json(out: *TaraStar, p, n, err: *TaraError): i64 {
+    return _tara_star_read(_tara_star_fields(out), 0, p, n, err);
+}
+
+# Appends the builder as JSON to `out`, a class or subclass of none as `null`. TARA_ERR_INVALID_PARAMETER, with nothing
+# written, when one is no value of its kind.
+fn tara_star_builder_to_json(b: *TaraStarBuilder, out: *TaraBuf): i64 {
+    return _tara_star_write(b, 0 - 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a builder into `out`, as tara_star_from_json does.
+fn tara_star_builder_from_json(out: *TaraStarBuilder, p, n, err: *TaraError): i64 {
+    return _tara_star_read(out, 0 - 1, p, n, err);
+}
+
+# Appends the nine fields as a JSON object. `lowest` is the lowest class and subclass there can be: 0, or -1 where they
+# can be none.
+fn _tara_star_write(b: *TaraStarBuilder, lowest, out: *TaraBuf): i64 {
+    var class = b.spectral_class;
+    var sub = b.spectral_subclass;
+    var lc = b.luminosity_class;
+    if (class < lowest || class > TARA_SPECTRAL_CLASS_Y) { return TARA_ERR_INVALID_PARAMETER; }
+    if (sub < lowest || sub > 255) { return TARA_ERR_INVALID_PARAMETER; }
+    if (lc < 0 || lc > TARA_LUMINOSITY_CLASS_VII) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "mass_solar") | _tara_json_put_f64(out, b.mass_solar);
+    e = e | _tara_json_put_key(out, "radius_solar") | _tara_json_put_f64(out, b.radius_solar);
+    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, b.temperature_k);
+    e = e | _tara_json_put_key(out, "luminosity_solar") | _tara_json_put_f64(out, b.luminosity_solar);
+    e = e | _tara_json_put_key(out, "age_years") | _tara_json_put_f64(out, b.age_years);
+    e = e | _tara_json_put_key(out, "spectral_class");
+    if (class < 0) {
+        e = e | _tara_buf_cstr(out, "null");
+    } else {
+        e = e | _tara_json_put_name(out, _tara_spectral_class_name(class));
+    }
+    e = e | _tara_json_put_key(out, "spectral_subclass");
+    if (sub < 0) {
+        e = e | _tara_buf_cstr(out, "null");
+    } else {
+        e = e | _tara_json_put_int(out, sub);
+    }
+    e = e | _tara_json_put_key(out, "luminosity_class") | _tara_json_put_name(out, _tara_luminosity_class_name(lc));
+    e = e | _tara_json_put_key(out, "metallicity") | _tara_json_put_f64(out, b.metallicity) | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the nine fields from a JSON document. With `lowest` at -1 the class and subclass may be `null` or absent.
+fn _tara_star_read(out: *TaraStarBuilder, lowest, p, n, err: *TaraError): i64 {
+    var b: TaraStarBuilder;
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 9);
+    b.mass_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "mass_solar"));
+    b.radius_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "radius_solar"));
+    b.temperature_k = _tara_json_f64(&r, _tara_json_field(&r, v, 2, "temperature_k"));
+    b.luminosity_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 3, "luminosity_solar"));
+    b.age_years = _tara_json_f64(&r, _tara_json_field(&r, v, 4, "age_years"));
+    b.spectral_class = 0 - 1;
+    b.spectral_subclass = 0 - 1;
+    var class = _tara_json_field(&r, v, 5, "spectral_class");
+    if (lowest == 0 || _tara_json_option(class) != 0) {
+        b.spectral_class = _tara_json_variant(&r, class, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1);
+    }
+    var sub = _tara_json_field(&r, v, 6, "spectral_subclass");
+    if (lowest == 0 || _tara_json_option(sub) != 0) { b.spectral_subclass = _tara_json_int(&r, sub, 0, 255); }
+    var lc = _tara_json_field(&r, v, 7, "luminosity_class");
+    b.luminosity_class = _tara_json_variant(&r, lc, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1);
+    b.metallicity = _tara_json_f64(&r, _tara_json_field(&r, v, 8, "metallicity"));
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(out, &b, sizeof(TaraStarBuilder)); }
+    return e;
+}
+
+# ── the spectral class's own functions ──────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_SPECTRAL_CLASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_spectral_class_name(class): cstring {
+    match class {
+        TARA_SPECTRAL_CLASS_W => { return "W"; }
+        TARA_SPECTRAL_CLASS_O => { return "O"; }
+        TARA_SPECTRAL_CLASS_B => { return "B"; }
+        TARA_SPECTRAL_CLASS_A => { return "A"; }
+        TARA_SPECTRAL_CLASS_F => { return "F"; }
+        TARA_SPECTRAL_CLASS_G => { return "G"; }
+        TARA_SPECTRAL_CLASS_K => { return "K"; }
+        TARA_SPECTRAL_CLASS_M => { return "M"; }
+        TARA_SPECTRAL_CLASS_L => { return "L"; }
+        TARA_SPECTRAL_CLASS_T => { return "T"; }
+        TARA_SPECTRAL_CLASS_Y => { return "Y"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two classes are the same.
+#must_use
+#pure
+fn tara_spectral_class_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the class's letter to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, for no TARA_SPECTRAL_CLASS_*.
+fn tara_spectral_class_display(class, out: *TaraBuf): i64 {
+    if (class < 0 || class > TARA_SPECTRAL_CLASS_Y) { return TARA_ERR_INVALID_PARAMETER; }
+    return _tara_buf_cstr(out, _tara_spectral_class_name(class));
+}
+
+# Appends the class as JSON to `out`: `"G"`. TARA_ERR_INVALID_PARAMETER for no TARA_SPECTRAL_CLASS_*.
+fn tara_spectral_class_to_json(class, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(class, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a class into the word at `out`, which a refused document leaves as it was.
+fn tara_spectral_class_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_spectral_class_name, TARA_SPECTRAL_CLASS_Y + 1);
+}
+
+# --- classification.cyr ---
+
+# classification.cyr — spectral and luminosity classes, and the regions of the Hertzsprung-Russell diagram.
+#
+# spec: classification.rs
+
+# Yerkes luminosity classes.
+enum TaraLuminosityClass {
+    # Luminous supergiant.
+    TARA_LUMINOSITY_CLASS_IA = 0;
+    # Less luminous supergiant.
+    TARA_LUMINOSITY_CLASS_IB = 1;
+    # Bright giant.
+    TARA_LUMINOSITY_CLASS_II = 2;
+    # Giant.
+    TARA_LUMINOSITY_CLASS_III = 3;
+    # Subgiant.
+    TARA_LUMINOSITY_CLASS_IV = 4;
+    # Main sequence.
+    TARA_LUMINOSITY_CLASS_V = 5;
+    # Subdwarf.
+    TARA_LUMINOSITY_CLASS_VI = 6;
+    # White dwarf.
+    TARA_LUMINOSITY_CLASS_VII = 7;
+}
+
+# Regions of the Hertzsprung-Russell diagram.
+enum TaraHrRegion {
+    # Hot main-sequence stars, 10,000 K and above.
+    TARA_HR_REGION_MAIN_SEQUENCE_HOT = 0;
+    # Main-sequence stars from 3,700 K up, the Sun among them.
+    TARA_HR_REGION_MAIN_SEQUENCE_MID = 1;
+    # Cool, dim main-sequence stars: M dwarfs.
+    TARA_HR_REGION_MAIN_SEQUENCE_COOL = 2;
+    # Red giants.
+    TARA_HR_REGION_RED_GIANT_BRANCH = 3;
+    # The horizontal branch and the red clump.
+    TARA_HR_REGION_HORIZONTAL_BRANCH = 4;
+    # The asymptotic giant branch.
+    TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH = 5;
+    # White dwarfs.
+    TARA_HR_REGION_WHITE_DWARF_REGION = 6;
+    # Supergiants.
+    TARA_HR_REGION_SUPERGIANT = 7;
+}
+
+# A position on the Hertzsprung-Russell diagram: effective temperature (K) and absolute magnitude.
+struct TaraHrPosition { temperature_k: f64; absolute_magnitude: f64; }
+
+# The spectral class, a TARA_SPECTRAL_CLASS_*, of an effective temperature (K), by the Morgan-Keenan boundaries. A NaN
+# is class Y.
+#must_use
+fn tara_spectral_class_from_temperature(temperature_k: f64): i64 {
+    if (temperature_k >= TARA_T_W_MIN) { return TARA_SPECTRAL_CLASS_W; }
+    if (temperature_k >= TARA_T_O_MIN) { return TARA_SPECTRAL_CLASS_O; }
+    if (temperature_k >= TARA_T_B_MIN) { return TARA_SPECTRAL_CLASS_B; }
+    if (temperature_k >= TARA_T_A_MIN) { return TARA_SPECTRAL_CLASS_A; }
+    if (temperature_k >= TARA_T_F_MIN) { return TARA_SPECTRAL_CLASS_F; }
+    if (temperature_k >= TARA_T_G_MIN) { return TARA_SPECTRAL_CLASS_G; }
+    if (temperature_k >= TARA_T_K_MIN) { return TARA_SPECTRAL_CLASS_K; }
+    if (temperature_k >= TARA_T_M_MIN) { return TARA_SPECTRAL_CLASS_M; }
+    if (temperature_k >= TARA_T_L_MIN) { return TARA_SPECTRAL_CLASS_L; }
+    if (temperature_k >= TARA_T_T_MIN) { return TARA_SPECTRAL_CLASS_T; }
+    return TARA_SPECTRAL_CLASS_Y;
+}
+
+# The spectral subclass, 0 (the hottest) to 9, of an effective temperature (K): its place in its class's range, in
+# tenths. A NaN is 0.
+#must_use
+fn tara_spectral_subclass(temperature_k: f64): i64 {
+    var t_max, t_min = _tara_class_temp_range(tara_spectral_class_from_temperature(temperature_k));
+    if (t_max <= t_min) { return 0; }
+    var frac: f64 = (t_max - temperature_k) / (t_max - t_min);
+    return f64_to(_tara_clamp(frac * 10.0, 0.0, 9.0));          # as Rust's `as u8`: towards zero, a NaN to 0
+}
+
+# The temperatures (K) a spectral class spans: the hottest, then the coolest.
+#must_use
+fn _tara_class_temp_range(class): (f64, f64) {
+    match class {
+        TARA_SPECTRAL_CLASS_W => { return (100000.0, TARA_T_W_MIN); }
+        TARA_SPECTRAL_CLASS_O => { return (TARA_T_W_MIN, TARA_T_O_MIN); }
+        TARA_SPECTRAL_CLASS_B => { return (TARA_T_O_MIN, TARA_T_B_MIN); }
+        TARA_SPECTRAL_CLASS_A => { return (TARA_T_B_MIN, TARA_T_A_MIN); }
+        TARA_SPECTRAL_CLASS_F => { return (TARA_T_A_MIN, TARA_T_F_MIN); }
+        TARA_SPECTRAL_CLASS_G => { return (TARA_T_F_MIN, TARA_T_G_MIN); }
+        TARA_SPECTRAL_CLASS_K => { return (TARA_T_G_MIN, TARA_T_K_MIN); }
+        TARA_SPECTRAL_CLASS_M => { return (TARA_T_K_MIN, TARA_T_M_MIN); }
+        TARA_SPECTRAL_CLASS_L => { return (TARA_T_M_MIN, TARA_T_L_MIN); }
+        TARA_SPECTRAL_CLASS_T => { return (TARA_T_L_MIN, TARA_T_T_MIN); }
+        _ => { return (TARA_T_T_MIN, 250.0); }
+    }
+    return (TARA_T_T_MIN, 250.0);
+}
+
+# Appends the full MK classification to `out`, as "G2V": the class and subclass of `temperature_k` (K), and
+# `luminosity_class`, a TARA_LUMINOSITY_CLASS_*. Returns TARA_ERR_NONE, or with nothing written TARA_ERR_OUT_OF_MEMORY,
+# or TARA_ERR_INVALID_PARAMETER for no luminosity class.
+fn tara_format_classification(out: *TaraBuf, temperature_k: f64, luminosity_class): i64 {
+    if (luminosity_class < 0 || luminosity_class > TARA_LUMINOSITY_CLASS_VII) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, _tara_spectral_class_name(tara_spectral_class_from_temperature(temperature_k)));
+    e = e | _tara_json_put_int(out, tara_spectral_subclass(temperature_k));
+    e = e | _tara_buf_cstr(out, _tara_luminosity_class_name(luminosity_class));
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# The luminosity class, a TARA_LUMINOSITY_CLASS_*, of a surface gravity log10(g) in CGS units, by its typical range:
+# below 1 Ia, 2 II, 3.5 III, 4 IV, 5.5 V, 7 VI, and VII from there up.
+#must_use
+fn tara_luminosity_class_from_log_g(log_g: f64): i64 {
+    if (log_g < 1.0) { return TARA_LUMINOSITY_CLASS_IA; }
+    if (log_g < 2.0) { return TARA_LUMINOSITY_CLASS_II; }
+    if (log_g < 3.5) { return TARA_LUMINOSITY_CLASS_III; }
+    if (log_g < 4.0) { return TARA_LUMINOSITY_CLASS_IV; }
+    if (log_g < 5.5) { return TARA_LUMINOSITY_CLASS_V; }
+    if (log_g < 7.0) { return TARA_LUMINOSITY_CLASS_VI; }
+    return TARA_LUMINOSITY_CLASS_VII;
+}
+
+# The region, a TARA_HR_REGION_*, of an effective temperature (K) and a luminosity in solar units.
+#must_use
+fn tara_hr_region(temperature_k: f64, luminosity_solar: f64): i64 {
+    var abs_mag: f64 = tara_absolute_bolometric_magnitude(luminosity_solar);
+    if (abs_mag > 10.0) { return TARA_HR_REGION_WHITE_DWARF_REGION; }
+    if (abs_mag < -4.0) { return TARA_HR_REGION_SUPERGIANT; }
+    if (temperature_k < 5500.0 && abs_mag < 2.0) {
+        if (abs_mag < 0.0) { return TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH; }
+        return TARA_HR_REGION_RED_GIANT_BRANCH;
+    }
+    if (abs_mag > -1.0 && abs_mag < 2.0 && temperature_k > 5500.0 && temperature_k < 8000.0) {
+        return TARA_HR_REGION_HORIZONTAL_BRANCH;
+    }
+    if (temperature_k >= 10000.0) { return TARA_HR_REGION_MAIN_SEQUENCE_HOT; }
+    if (temperature_k >= 3700.0) { return TARA_HR_REGION_MAIN_SEQUENCE_MID; }
+    return TARA_HR_REGION_MAIN_SEQUENCE_COOL;
+}
+
+# ── HrPosition ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when both fields are equal, as Rust's `==` compares them: a NaN equals nothing, and 0.0 is -0.0.
+#must_use
+fn tara_hr_position_eq(a: *TaraHrPosition, b: *TaraHrPosition): i64 {
+    return a.temperature_k == b.temperature_k && a.absolute_magnitude == b.absolute_magnitude;
+}
+
+# Appends the position as JSON to `out`.
+fn tara_hr_position_to_json(h: *TaraHrPosition, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{");
+    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, h.temperature_k);
+    e = e | _tara_json_put_key(out, "absolute_magnitude") | _tara_json_put_f64(out, h.absolute_magnitude);
+    e = e | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a position into `out`, which a refused document leaves as it was.
+fn tara_hr_position_from_json(out: *TaraHrPosition, p, n, err: *TaraError): i64 {
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 2);
+    var temperature: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "temperature_k"));
+    var magnitude: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "absolute_magnitude"));
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) {
+        out.temperature_k = temperature;
+        out.absolute_magnitude = magnitude;
+    }
+    return e;
+}
+
+# ── the enums' own functions ────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_LUMINOSITY_CLASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_luminosity_class_name(lc): cstring {
+    match lc {
+        TARA_LUMINOSITY_CLASS_IA => { return "Ia"; }
+        TARA_LUMINOSITY_CLASS_IB => { return "Ib"; }
+        TARA_LUMINOSITY_CLASS_II => { return "II"; }
+        TARA_LUMINOSITY_CLASS_III => { return "III"; }
+        TARA_LUMINOSITY_CLASS_IV => { return "IV"; }
+        TARA_LUMINOSITY_CLASS_V => { return "V"; }
+        TARA_LUMINOSITY_CLASS_VI => { return "VI"; }
+        TARA_LUMINOSITY_CLASS_VII => { return "VII"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two classes are the same.
+#must_use
+#pure
+fn tara_luminosity_class_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the class as JSON to `out`: `"V"`. TARA_ERR_INVALID_PARAMETER for no TARA_LUMINOSITY_CLASS_*.
+fn tara_luminosity_class_to_json(lc, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(lc, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a class into the word at `out`, which a refused document leaves as it was.
+fn tara_luminosity_class_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_luminosity_class_name, TARA_LUMINOSITY_CLASS_VII + 1);
+}
+
+# The name of a TARA_HR_REGION_*, or "Unknown".
+#must_use
+#pure
+fn _tara_hr_region_name(region): cstring {
+    match region {
+        TARA_HR_REGION_MAIN_SEQUENCE_HOT => { return "MainSequenceHot"; }
+        TARA_HR_REGION_MAIN_SEQUENCE_MID => { return "MainSequenceMid"; }
+        TARA_HR_REGION_MAIN_SEQUENCE_COOL => { return "MainSequenceCool"; }
+        TARA_HR_REGION_RED_GIANT_BRANCH => { return "RedGiantBranch"; }
+        TARA_HR_REGION_HORIZONTAL_BRANCH => { return "HorizontalBranch"; }
+        TARA_HR_REGION_ASYMPTOTIC_GIANT_BRANCH => { return "AsymptoticGiantBranch"; }
+        TARA_HR_REGION_WHITE_DWARF_REGION => { return "WhiteDwarfRegion"; }
+        TARA_HR_REGION_SUPERGIANT => { return "Supergiant"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two regions are the same.
+#must_use
+#pure
+fn tara_hr_region_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the region as JSON to `out`: `"MainSequenceMid"`. TARA_ERR_INVALID_PARAMETER for no TARA_HR_REGION_*.
+fn tara_hr_region_to_json(region, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(region, &_tara_hr_region_name, TARA_HR_REGION_SUPERGIANT + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a region into the word at `out`, which a refused document leaves as it was.
+fn tara_hr_region_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_hr_region_name, TARA_HR_REGION_SUPERGIANT + 1);
+}
+
+# --- luminosity.cyr ---
+
+# luminosity.cyr — luminosity, magnitudes, distances and the bolometric correction.
+#
+# spec: luminosity.rs
+
+# The luminosity (W) of a sphere of radius `radius_m` (m) at `temperature_k` (K): 4 pi R^2 sigma T^4.
+#must_use
+fn tara_luminosity_from_radius_temp(radius_m: f64, temperature_k: f64): f64 {
+    var t4: f64 = _tara_powi(temperature_k, 4);
+    return 4.0 * _TARA_PI * radius_m * radius_m * TARA_SIGMA_SB * t4;
+}
+
+# The luminosity in solar units from the radius in solar radii and the temperature (K).
+#must_use
+fn tara_luminosity_solar(radius_solar: f64, temperature_k: f64): f64 {
+    var r_m: f64 = radius_solar * TARA_R_SUN;
+    var l: f64 = tara_luminosity_from_radius_temp(r_m, temperature_k);
+    return l / TARA_L_SUN;
+}
+
+# The absolute bolometric magnitude of a luminosity in solar units: the Sun's, less 2.5 log10(L). Infinite at 0 or
+# below.
+#must_use
+fn tara_absolute_bolometric_magnitude(luminosity_solar: f64): f64 {
+    if (luminosity_solar <= 0.0) { return F64_INFINITY; }
+    var lg: f64 = _tara_log10(luminosity_solar);
+    return TARA_M_BOL_SUN - 2.5 * lg;
+}
+
+# The luminosity in solar units of an absolute bolometric magnitude.
+#must_use
+fn tara_luminosity_from_abs_bol_mag(absolute_bol_mag: f64): f64 {
+    return _tara_pow(10.0, (TARA_M_BOL_SUN - absolute_bol_mag) / 2.5);
+}
+
+# The distance modulus m - M = 5 log10(d / 10 pc) of a distance in parsecs. Minus infinity at 0 or below.
+#must_use
+fn tara_distance_modulus(distance_pc: f64): f64 {
+    if (distance_pc <= 0.0) { return F64_NEG_INFINITY; }
+    var lg: f64 = _tara_log10(distance_pc / 10.0);
+    return 5.0 * lg;
+}
+
+# The distance in parsecs of a distance modulus.
+#must_use
+fn tara_distance_from_modulus(modulus: f64): f64 {
+    var tens: f64 = _tara_pow(10.0, modulus / 5.0);
+    return 10.0 * tens;
+}
+
+# The apparent magnitude of a star of absolute magnitude `absolute_mag` at `distance_pc` parsecs.
+#must_use
+fn tara_apparent_magnitude(absolute_mag: f64, distance_pc: f64): f64 {
+    var mu: f64 = tara_distance_modulus(distance_pc);
+    return absolute_mag + mu;
+}
+
+# The absolute magnitude of a star of apparent magnitude `apparent_mag` at `distance_pc` parsecs.
+#must_use
+fn tara_absolute_magnitude(apparent_mag: f64, distance_pc: f64): f64 {
+    var mu: f64 = tara_distance_modulus(distance_pc);
+    return apparent_mag - mu;
+}
+
+# The polynomial with the `n` coefficients at `c`, constant term first, at x, by Horner's rule.
+#must_use
+fn _tara_horner(c, n, x: f64): f64 {
+    var acc: f64 = 0.0;
+    while (n > 0) {
+        n = n - 1;
+        var k: f64 = load64(c + 8 * n);
+        acc = acc * x + k;
+    }
+    return acc;
+}
+
+# The bolometric correction BC_V of an effective temperature (K), such that M_V = M_bol - BC: a polynomial in log10(T)
+# on each of three ranges, Flower's (1996) with the coefficients Torres (2010) corrected. The Sun's is about -0.08. It
+# is calibrated from 3,000 to 50,000 K, poorly for cool stars, and 1 to 2 magnitudes too negative for M dwarfs. 0 for a
+# temperature that is not above 0 or is a NaN.
+#must_use
+fn tara_bolometric_correction(temperature_k: f64): f64 {
+    if (f64_is_nan(temperature_k) == 1 || temperature_k <= 0.0) { return 0.0; }
+    var lt: f64 = _tara_log10(temperature_k);
+    if (lt < 3.70) { return _tara_horner(&_TARA_BC_COOL, 4, lt); }
+    if (lt < 3.90) { return _tara_horner(&_TARA_BC_MID, 5, lt); }
+    return _tara_horner(&_TARA_BC_HOT, 6, lt);
 }
 
 # --- sse_data.cyr ---

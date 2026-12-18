@@ -1,11 +1,11 @@
-"""The SSE model against the Rust text it transcribes, function by function (D3).
+"""The model against the Rust text it transcribes, function by function (D3).
 
     python3 -I -B scripts/oracle/model_check.py      # exit 1 on a difference not listed in ALLOWED
 
-For every library fn of the SSE files, its Python twin must spell the same float literals (as binary64 values, with their
+For every library fn of the modelled files, its Python twin must spell the same float literals (as binary64 values, with their
 counts) and make the same number of calls to each math method and to each fn of these files. A dropped term, a changed
 digit, a wrong exponent or a call to the neighbouring function shows here; a swapped operand does not, and is what the
-Fortran comparison and the pinned rows are for. ALLOWED holds the places where the two languages must differ.
+Fortran comparison, the pinned rows and the ported tests are for. ALLOWED holds the places where the two languages must differ.
 """
 import ast
 import sys
@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 
-FILES = {"sse.rs": "sse.py", "sse/giant.rs": "giant.py", "sse/track.rs": "track.py", "sse/hrdiag.rs": "hrdiag.py",
+FILES = {"star.rs": "star.py", "classification.rs": "classification.py", "luminosity.rs": "luminosity.py", "sse.rs": "sse.py", "sse/giant.rs": "giant.py", "sse/track.rs": "track.py", "sse/hrdiag.rs": "hrdiag.py",
          "sse/evolv.rs": "evolv.py"}
 MATH = {"powf": "powf", "powi": "powi", "log10": "log10", "ln": "ln", "exp": "exp", "exp_m1": "exp_m1", "sqrt": "sqrt",
         "abs_": "abs", "max_": "max", "min_": "min", "clamp": "clamp"}
@@ -26,6 +26,7 @@ CLASSES = {"GbCoeffs": "GbCoeffs::new", "SseModel": "SseModel::new"}
 
 # Rust fn → why it has no Python twin of its own.
 NO_TWIN = {
+    "<SpectralClass as fmt::Display>::fmt": "a variant is its name",
     "xg_slice": "a const fn: rustsrc evaluates XG1 ... XG62", "default_reimers_eta": "SseOptions' default argument",
     "default_helium_wind": "SseOptions' default argument", "SseOptions::without_winds": "SseOptions(reimers_eta=0.0)",
     "<SseOptions as Default>::default": "SseOptions()", "invalid_state": "INVALID_STATE",
@@ -90,7 +91,7 @@ def main():
         for rust in calls:
             t = twin(rust, file, py)
             if t is None:
-                if file == "sse.rs" and rust in NO_TWIN:
+                if rust in NO_TWIN:
                     used.add(rust)
                 else:
                     problems.append(f"{file}: {rust} has no twin in model/{name}")

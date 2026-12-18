@@ -231,6 +231,27 @@ fn _tara_json_named(r: *TaraJson, s, name, first, last): i64 {
     return _tara_json_refuse(r, "no variant has that name");
 }
 
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. TARA_ERR_INVALID_PARAMETER, with
+# nothing written, for a k the enum has not.
+fn _tara_json_write_variant(k, name, count, out: *TaraBuf): i64 {
+    if (k < 0 || k >= count) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_json_put_name(out, fncall1(name, k));
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _tara_json_read_variant(out, p, n, err: *TaraError, name, count): i64 {
+    var r: TaraJson;
+    var k = _tara_json_variant(&r, _tara_json_open(&r, p, n, err), name, count);
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { store64(out, k); }
+    return e;
+}
+
 # ── TaraError ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Appends the error as JSON to `out`: serde's tagged form, `{"MathError":"overflow"}`. The port's own codes are written

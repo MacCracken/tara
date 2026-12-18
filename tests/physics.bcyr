@@ -1,0 +1,88 @@
+# physics.bcyr — the closed-form physics: the twins of 1.1.0's criterion benches, under their names and on their
+# arguments (docs/benchmarks-rust-v-cyrius.md).
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
+
+const CALLS = 16384;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+# The arguments, in memory as criterion's black_box keeps them, so that no call is folded.
+var one: f64[1] = {1.0};
+var t_sun: f64[1] = {5772.0};
+var t_cool: f64[1] = {3500.0};
+var t_hot: f64[1] = {30000.0};
+var age: f64[1] = {4600000000.0};
+var r_sun: f64[1] = {695700000.0};
+var hundred: f64[1] = {100.0};
+var sink = 0;
+
+# One call by number; 0 is the loop's floor.
+fn call(which): f64 {
+    var x: f64 = one[0];
+    if (which == 1) {
+        var s: TaraStar;
+        tara_star_new(&s, x, x, t_sun[0], x, age[0], TARA_SPECTRAL_CLASS_G, 0);
+        return s.age_years;
+    }
+    if (which == 2) {
+        var b: TaraStarBuilder;
+        var t: TaraStar;
+        tara_star_builder(&b, x, x, t_sun[0], x, age[0]);
+        tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+        tara_star_builder_metallicity(&b, 0.0);
+        tara_star_builder_build(&b, &t, 0);
+        return t.age_years;
+    }
+    if (which == 3) { return tara_luminosity_from_radius_temp(r_sun[0], t_sun[0]); }
+    if (which == 4) { return tara_absolute_bolometric_magnitude(x); }
+    if (which == 5) { return tara_distance_modulus(hundred[0]); }
+    if (which == 6) { return tara_bolometric_correction(t_sun[0]); }
+    if (which == 7) { return tara_bolometric_correction(t_cool[0]); }
+    if (which == 8) { return tara_bolometric_correction(t_hot[0]); }
+    return x;
+}
+
+# Times WINDOWS windows of CALLS calls.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            var r: f64 = call(which);
+            sink = sink ^ load64(&r);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs every twin.
+fn main(): i64 {
+    alloc_init();
+    measure("physics_floor", 0);
+    measure("star_new", 1);
+    measure("star_builder", 2);
+    measure("luminosity_from_radius_temp", 3);
+    measure("absolute_bolometric_magnitude", 4);
+    measure("distance_modulus", 5);
+    measure("bolometric_correction", 6);
+    measure("bolometric_correction_cool", 7);
+    measure("bolometric_correction_hot", 8);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

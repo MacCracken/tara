@@ -433,11 +433,12 @@ def method_calls(file):
     return {n: out[n] for n in names if n in out}
 
 
-@fact(lambda: [(f,) for f in FILES if f.startswith("sse")])
+@fact(_each_file)
 def fn_calls(file):
-    """{fn: {callee: count}} of every library fn of an SSE file: the math methods it calls, and the fns of these files
-    (by their last name; `new` and `default` by their type, as `GbCoeffs::new`)."""
-    own = {i["name"] for f in FILES if f.startswith("sse") for i in _lib_items(f) if i["kind"] == "fn"}
+    """{fn: {callee: count}} of every library fn of a file: the math methods it calls, and the crate's own fns (by their
+    last name; `new` and `default` by their type, as `GbCoeffs::new`). SSE files and the others call only their own kind."""
+    kin = [f for f in FILES if f.startswith("sse") == file.startswith("sse")]
+    own = {i["name"] for f in kin for i in _lib_items(f) if i["kind"] == "fn"}
     own -= {"new", "default"}
     math = {"powf", "powi", "log10", "ln", "exp", "exp_m1", "sqrt", "abs", "max", "min", "clamp"}
     out = {}
@@ -450,8 +451,7 @@ def fn_calls(file):
             name, method = body[k][1], before == ("op", ".")
             if name == "new" and before == ("op", "::"):
                 name = f"{body[k - 2][1]}::new"
-                if not any(i["owner"] == body[k - 2][1] and i["name"] == "new" for f in FILES if f.startswith("sse")
-                           for i in _lib_items(f)):
+                if not any(i["owner"] == body[k - 2][1] and i["name"] == "new" for f in kin for i in _lib_items(f)):
                     continue
             elif not (name in own or method and name in math):
                 continue

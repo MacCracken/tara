@@ -1,13 +1,15 @@
 """The golden module `json`: the text serde_json writes, and what it reads (D6, ADR 004). Class A, bytes and bits.
 
 A document's row gives the value as the text 1.1.0 would write it back, or `E:Deserialize`. Where serde_json passes over
-something the port refuses, the row holds the port's refusal and its note says what 1.x does. `StarBuilder` stands for the
-struct forms here (f64s, an enum, an `Option` of an enum and of a u8); every type's own documents join at its milestone.
+something the port refuses, the row holds the port's refusal and its note says what 1.x does. `StarBuilder` has the struct
+forms at length (f64s, an enum, an `Option` of an enum and of a u8); every other type of a landed module has its own documents.
 """
 import random
 
 import golden as G
+import milestones as MS
 import mpfr_ref as M
+import rustsrc as R
 from model import jsonread as JR
 from model import jsontext as J
 
@@ -77,6 +79,35 @@ def struct_docs():
            b'"G"', b"", b"{", b"[", b"{,}", doc([p.replace(":", "=", 1) for p in parts]), doc(parts).replace(b",", b";", 1),
            doc(parts).replace(b'"mass_solar"', b"mass_solar"), b"[" + doc(parts) + b"]"]
     return ok
+
+
+def types():
+    """The serde types of the landed modules, but for the two that have rows of their own."""
+    return [t[0] for f in R.FILES for t in (*R.structs(f), *R.enums(f))
+            if "Serialize" in t[2] and MS.landed(f, t[0]) and t[0] not in ("StarBuilder", "TaraError")]
+
+
+def type_docs(ty, rng):
+    """Documents of a type: values written, then for a struct each field missing, `null` and twice, and the array form."""
+    if ty in J.ENUMS:
+        names = [v for v, _ in J.ENUMS[ty]]
+        docs = [f'"{v}"' for v in names] + [f'{{"{v}":null}}' for v in names] + [f'"{names[0].lower()}"', f'"{names[-1]}x"', '""', "0", "null",
+                                                                              f'["{names[0]}"]', f'{{"{names[0]}":0}}']
+        return [d.encode() for d in docs], mutations([d.encode() for d in docs[:len(names)]], rng, 20)
+    number = lambda: M.from_bits(rng.getrandbits(64)) if rng.random() < 0.2 else M.pow(10.0, rng.uniform(-12, 12))
+    docs, rows = [], []
+    for _ in range(8):
+        value = J.sample(ty, rng, number, None)
+        rows.append([J.text(t, x)[0] for (_, t), x in zip(J.STRUCTS[ty], value)])
+        docs.append(J.text(ty, value)[0])
+    parts = [f'"{n}":{x}' for (n, _), x in zip(J.STRUCTS[ty], rows[0])]
+    obj, arr = lambda p: "{" + ",".join(p) + "}", lambda p: "[" + ",".join(p) + "]"
+    docs += [obj(parts[::-1]), obj(parts + ['"unknown":[1,{"a":null}]']), arr(rows[1]), arr(rows[1] + ["0"]), arr(rows[1][:-1]), arr([])]
+    for k, (n, _) in enumerate(J.STRUCTS[ty]):
+        docs += [obj(parts[:k] + parts[k + 1:]), obj(parts[:k] + [f'"{n}":null'] + parts[k + 1:]), obj(parts + [parts[k]]),
+                 obj(parts[:k] + [f'"{n}":true'] + parts[k + 1:])]
+    docs = [d.encode() for d in docs]
+    return docs, mutations(docs[:8], rng, 60)
 
 
 def mutations(docs, rng, n):
@@ -150,4 +181,7 @@ def emit():
     docs = struct_docs()
     for doc in docs + mutations(docs[:4], rng, 500):
         read_row(m, "StarBuilder", doc)
+    for ty in types():
+        for doc in sum(type_docs(ty, random.Random(ty)), []):
+            read_row(m, ty, doc)
     return m

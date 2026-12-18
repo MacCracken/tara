@@ -28,6 +28,10 @@ until the release milestone.
   `src/logging.cyr`, 1.1.0's log events under `-D TARA_LOGGING`, with `tara_log_init` and `tara_log_init_dev` reading
   `TARA_LOG`. The JSON reader follows serde_json's rules (2,219 golden rows) and reads every float exactly, where 1.1.0 read
   back 1 in 9 of its own values 1 ulp off. `tests/tara.fcyr` fuzzes both readers. 6 of 1.1.0's 212 tests are accounted for.
+- **M2 part 1, the first of the physics**: `src/star.cyr` (`TaraStar`, its builder, `TaraSpectralClass`),
+  `src/classification.cyr` and `src/luminosity.cyr`, every function bit-identical to the accurate model over 7,214 golden
+  rows, with JSON for their six types. 42 of 1.1.0's 212 tests are accounted for. The first eight bench twins are in
+  `docs/benchmarks-rust-v-cyrius.md`.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

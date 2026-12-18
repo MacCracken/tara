@@ -49,8 +49,8 @@ recorded from serde_json with zmij 1.0.23 ([port-parity.md](../development/port-
 - **The reader's rules are serde's**, transcribed from the sources of serde_json 1.0.157 and serde_derive 1.0.230
   (`scripts/oracle/model/jsonread.py`), read as text: an object by name or an array by position, a repeated field refused
   and an unknown one passed over, `Option` absent from an object but not from an array, a unit variant as `"G"` or
-  `{"G":null}`, an integer field without a point, and no number that overflows. The golden module `json` holds 2,219 rows, 908
-  of them refusals.
+  `{"G":null}`, an integer field without a point, and no number that overflows. The golden module `json` held 2,219 rows at this
+  part, 908 of them refusals; each later type adds its documents.
 - **Two things bayan refuses and serde passes over** are in ADR 002 row 16. The sibling ports list three more, which bayan
   1.11 and its parse options have since settled: an integer `-0`, integers past i64, and repeated keys in a member nobody reads.
 - **A read frees everything it took.** The tree lives in blocks of the freelist that go back together (`TaraRegion`), so it

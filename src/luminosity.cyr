@@ -1,0 +1,87 @@
+# luminosity.cyr — luminosity, magnitudes, distances and the bolometric correction.
+#
+# spec: luminosity.rs
+
+# The luminosity (W) of a sphere of radius `radius_m` (m) at `temperature_k` (K): 4 pi R^2 sigma T^4.
+#must_use
+fn tara_luminosity_from_radius_temp(radius_m: f64, temperature_k: f64): f64 {
+    var t4: f64 = _tara_powi(temperature_k, 4);
+    return 4.0 * _TARA_PI * radius_m * radius_m * TARA_SIGMA_SB * t4;
+}
+
+# The luminosity in solar units from the radius in solar radii and the temperature (K).
+#must_use
+fn tara_luminosity_solar(radius_solar: f64, temperature_k: f64): f64 {
+    var r_m: f64 = radius_solar * TARA_R_SUN;
+    var l: f64 = tara_luminosity_from_radius_temp(r_m, temperature_k);
+    return l / TARA_L_SUN;
+}
+
+# The absolute bolometric magnitude of a luminosity in solar units: the Sun's, less 2.5 log10(L). Infinite at 0 or
+# below.
+#must_use
+fn tara_absolute_bolometric_magnitude(luminosity_solar: f64): f64 {
+    if (luminosity_solar <= 0.0) { return F64_INFINITY; }
+    var lg: f64 = _tara_log10(luminosity_solar);
+    return TARA_M_BOL_SUN - 2.5 * lg;
+}
+
+# The luminosity in solar units of an absolute bolometric magnitude.
+#must_use
+fn tara_luminosity_from_abs_bol_mag(absolute_bol_mag: f64): f64 {
+    return _tara_pow(10.0, (TARA_M_BOL_SUN - absolute_bol_mag) / 2.5);
+}
+
+# The distance modulus m - M = 5 log10(d / 10 pc) of a distance in parsecs. Minus infinity at 0 or below.
+#must_use
+fn tara_distance_modulus(distance_pc: f64): f64 {
+    if (distance_pc <= 0.0) { return F64_NEG_INFINITY; }
+    var lg: f64 = _tara_log10(distance_pc / 10.0);
+    return 5.0 * lg;
+}
+
+# The distance in parsecs of a distance modulus.
+#must_use
+fn tara_distance_from_modulus(modulus: f64): f64 {
+    var tens: f64 = _tara_pow(10.0, modulus / 5.0);
+    return 10.0 * tens;
+}
+
+# The apparent magnitude of a star of absolute magnitude `absolute_mag` at `distance_pc` parsecs.
+#must_use
+fn tara_apparent_magnitude(absolute_mag: f64, distance_pc: f64): f64 {
+    var mu: f64 = tara_distance_modulus(distance_pc);
+    return absolute_mag + mu;
+}
+
+# The absolute magnitude of a star of apparent magnitude `apparent_mag` at `distance_pc` parsecs.
+#must_use
+fn tara_absolute_magnitude(apparent_mag: f64, distance_pc: f64): f64 {
+    var mu: f64 = tara_distance_modulus(distance_pc);
+    return apparent_mag - mu;
+}
+
+# The polynomial with the `n` coefficients at `c`, constant term first, at x, by Horner's rule.
+#must_use
+fn _tara_horner(c, n, x: f64): f64 {
+    var acc: f64 = 0.0;
+    while (n > 0) {
+        n = n - 1;
+        var k: f64 = load64(c + 8 * n);
+        acc = acc * x + k;
+    }
+    return acc;
+}
+
+# The bolometric correction BC_V of an effective temperature (K), such that M_V = M_bol - BC: a polynomial in log10(T)
+# on each of three ranges, Flower's (1996) with the coefficients Torres (2010) corrected. The Sun's is about -0.08. It
+# is calibrated from 3,000 to 50,000 K, poorly for cool stars, and 1 to 2 magnitudes too negative for M dwarfs. 0 for a
+# temperature that is not above 0 or is a NaN.
+#must_use
+fn tara_bolometric_correction(temperature_k: f64): f64 {
+    if (f64_is_nan(temperature_k) == 1 || temperature_k <= 0.0) { return 0.0; }
+    var lt: f64 = _tara_log10(temperature_k);
+    if (lt < 3.70) { return _tara_horner(&_TARA_BC_COOL, 4, lt); }
+    if (lt < 3.90) { return _tara_horner(&_TARA_BC_MID, 5, lt); }
+    return _tara_horner(&_TARA_BC_HOT, 6, lt);
+}

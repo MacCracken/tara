@@ -47,7 +47,7 @@ def items():
     """[(what, spec file, the name its milestone follows, the Cyrius text wanted)] of the whole public surface."""
     out = []
     for f in R.FILES:
-        prefix = {"sse.rs": "tara_sse_", "integration/soorat.rs": "tara_soorat_"}.get(f, "tara_")
+        prefix = MS.PREFIX.get(f, "tara_")
         types = {}
         for name, vis, derives, _, fields in R.structs(f):
             if vis == "pub":

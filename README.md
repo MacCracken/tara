@@ -8,7 +8,8 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 
 ## Status
 
-**Tara is being ported from Rust to Cyrius. The port has its foundation and no physics yet.** It ships as 2.0.0. Progress is in
+**Tara is being ported from Rust to Cyrius. The port has its foundation and the first of the physics: stars, their
+classification and their luminosity.** It ships as 2.0.0. Progress is in
 [`state.md`](docs/development/state.md), and the [port plan](docs/development/tara-port-plan.md) says what comes when.
 
 Until then, use the Rust crate. 1.1.0 is the final Rust release; it stays on crates.io and receives no new features.

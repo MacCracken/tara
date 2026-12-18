@@ -6,8 +6,11 @@ calls giant.rs, so it is M4's, and `timescales` calls hrdiag.rs's remnant_format
 """
 
 # Module files whose part has landed; an SSE step as "sse:M3" … "sse:M6".
-LANDED = ["constants.rs", "error.rs", "logging.rs", "lib.rs", "integration/mod.rs"]
+LANDED = ["constants.rs", "error.rs", "logging.rs", "lib.rs", "integration/mod.rs", "star.rs", "classification.rs",
+          "luminosity.rs"]
 
+# What the Cyrius name of a file's public fn starts with (D4).
+PREFIX = {"sse.rs": "tara_sse_", "integration/soorat.rs": "tara_soorat_"}
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]
 FILES = {
     "constants.rs": "M1", "error.rs": "M1", "logging.rs": "M1", "lib.rs": "M1", "integration/mod.rs": "M1",

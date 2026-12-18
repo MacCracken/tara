@@ -36,7 +36,36 @@ fn _par_got(kind, v): i64 {
     return _par_got_bytes(kind, v, 0);
 }
 
-# Records one output that is bytes: 's' a text, 'E' an error's variant name.
+# The index in an enum of `count` variants, named by the function `name`, that input k, an `e:<Enum>.<Variant>` token,
+# names; -1 for None or anything else.
+#must_use
+fn _par_in_enum(k, name, count): i64 {
+    if (k >= _par_in_n || load64(&_par_in_kind + k * 8) != 101) { return 0 - 1; }
+    var p = load64(&_par_in_val + k * 8);
+    var n = load64(&_par_in_len + k * 8);
+    while (n > 0 && load8(p) != 46) {
+        p = p + 1;
+        n = n - 1;
+    }
+    var v = 0;
+    while (v < count) {
+        if (_par_eq(p + 1, n - 1, fncall1(name, v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return 0 - 1;
+}
+
+# Records an enum output: `kind` is its name with a dot after it, `name` the variant's.
+fn _par_got_enum(kind, name): i64 {
+    var m = strlen(kind);
+    var n = strlen(name);
+    var p = alloc(m + n + 1);
+    memcpy(p, kind, m);
+    memcpy(p + m, name, n + 1);
+    return _par_got_bytes(101, p, m + n);
+}
+
+# Records one output that is bytes: 's' a text, 'E' an error's variant name, 'e' an enum's.
 fn _par_got_bytes(kind, p, n): i64 {
     if (_par_got_n < PAR_MAX) {
         store64(&_par_got_kind + _par_got_n * 8, kind);
@@ -179,7 +208,7 @@ fn _par_same(): i64 {
         var w = load64(&_par_want_val + k * 8);
         var g = load64(&_par_got_val + k * 8);
         if (load64(&_par_got_kind + k * 8) != kind) { return 0; }
-        if (kind == 115 || kind == 69) {
+        if (kind == 115 || kind == 69 || kind == 101) {
             var wn = load64(&_par_want_len + k * 8);
             if (_par_text_is(w, wn, g, load64(&_par_got_len + k * 8)) == 0) { return 0; }
         } elif (w != g) {
@@ -203,7 +232,7 @@ fn _par_fail(why, p, end): i64 {
     while (k < _par_got_n && k < PAR_MAX) {
         print("    got ", 8);
         var kind = load64(&_par_got_kind + k * 8);
-        if (kind == 115 || kind == 69) {
+        if (kind == 115 || kind == 69 || kind == 101) {
             print(load64(&_par_got_val + k * 8), load64(&_par_got_len + k * 8));
         } else {
             fmt_hex(load64(&_par_got_val + k * 8));
