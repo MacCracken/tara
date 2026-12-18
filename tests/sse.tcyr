@@ -1,0 +1,105 @@
+# sse.tcyr — SSE past the main sequence: 1.1.0's tests, and the joins that the giant-branch coefficients are made to
+# give. The bits are parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/luminosity.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/sse_giant.cyr"
+include "src/sse_track.cyr"
+include "src/sse.cyr"
+include "tests/close.cyr"
+
+# The seven metallicities Hurley's own checks ran at.
+var zs: f64[7] = {0.0001, 0.0003, 0.001, 0.004, 0.01, 0.02, 0.03};
+
+# rust src/sse.rs: mc_fraction_tms_solar, hg_luminosity_boundaries, hg_radius_increases
+fn the_gap() {
+    test_group("the Hertzsprung gap");
+    var f: f64 = tara_sse_mc_fraction_tms(1.0);
+    assert(f > 0.5 && f < 0.9, "the Sun's core starts it at half to nine tenths of what it ends with");
+    var from: f64 = tara_sse_tms_luminosity(1.0, TARA_Z_SUN);
+    var to: f64 = tara_sse_lbgb(1.0, TARA_Z_SUN);
+    var l0: f64 = tara_sse_hg_luminosity(1.0, TARA_Z_SUN, 0.0);
+    var l1: f64 = tara_sse_hg_luminosity(1.0, TARA_Z_SUN, 1.0);
+    assert_eq(close(l0 / from, 1.0, 0.01), 1, "its light starts at the main sequence's end");
+    assert_eq(close(l1 / to, 1.0, 0.01), 1, "... and ends at the giant branch's base");
+    var r0: f64 = tara_sse_hg_radius(1.0, TARA_Z_SUN, 0.0);
+    var r1: f64 = tara_sse_hg_radius(1.0, TARA_Z_SUN, 1.0);
+    assert(r1 > r0, "it swells");
+    return 0;
+}
+
+# Along the giant branch a star brightens from its base to helium ignition.
+fn the_branch() {
+    test_group("the giant branch");
+    var bad = 0;
+    var k = 0;
+    while (k < 7) {
+        var before: f64 = 0.0;
+        var i = 0;
+        while (i <= 20) {
+            var tau: f64 = f64_from(i);
+            var l: f64 = tara_sse_rgb_luminosity(1.0, zs[k], tau / 20.0);
+            if (l <= before) { bad = bad + 1; }
+            before = l;
+            i = i + 1;
+        }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "the Sun's mass brightens at seven metallicities");
+    var base: f64 = tara_sse_rgb_luminosity(1.0, TARA_Z_SUN, 0.0);
+    var want: f64 = tara_sse_lbgb(1.0, TARA_Z_SUN);
+    assert_eq(close(base / want, 1.0, 0.000000001), 1, "it starts at L_BGB");
+    var no: f64 = tara_sse_rgb_luminosity(F64_NAN, TARA_Z_SUN, 0.5);
+    assert(no == 0.0, "a NaN mass has no light");
+    no = tara_sse_hg_radius(-1.0, TARA_Z_SUN, 0.5);
+    assert(no == 0.0, "... nor has a negative one a radius");
+    return 0;
+}
+
+# zcnsts.f finishes three coefficients so that fits meet at M_HeF: they do, from just below to just above. (The share of
+# the blue loop does step at M_FGB, in Hurley's fits as here.)
+fn joins() {
+    test_group("the fits meet");
+    var apart = 0;
+    var k = 0;
+    while (k < 7) {
+        var c: TaraSseCoeffs;
+        _tara_sse_coeffs_new(&c, zs[k]);
+        var m: f64 = c.zp_2;
+        var under: f64 = m * 0.999999999;
+        var a: f64 = _tara_sse_lbagbf(&c, under, m);
+        var b: f64 = _tara_sse_lbagbf(&c, m, m);
+        if (close(a / b, 1.0, 0.00001) == 0) { apart = apart + 1; }
+        a = _tara_sse_lheif(&c, under, m);
+        b = _tara_sse_lheif(&c, m, m);
+        if (close(a / b, 1.0, 0.00001) == 0) { apart = apart + 1; }
+        # How long helium burns is in millions of years below M_HeF, and over the time to the giant branch above.
+        a = _tara_sse_thef(&c, m, 0.3, m);
+        b = _tara_sse_thef(&c, m * 1.000000001, 0.3, m);
+        var t: f64 = tara_sse_t_bgb(m, zs[k]);
+        if (close(a / (b * t), 1.0, 0.00001) == 0) { apart = apart + 1; }
+        k = k + 1;
+    }
+    assert_eq(apart, 0, "three fits at seven metallicities");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    the_gap();
+    the_branch();
+    joins();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

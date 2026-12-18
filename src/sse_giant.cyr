@@ -1,0 +1,553 @@
+# sse_giant.cyr — SSE past the main sequence: the giant-branch coefficients (the second half of Hurley's zcnsts.f), and
+# the giant-branch, core-helium-burning and naked-helium-star functions of his zfuncs.f.
+#
+# spec: sse/giant.rs
+#
+# A function has the name zfuncs.f gives it, and a coefficient the number: `c.a_16` is gbp(16), `c.zp_2` zpars(2),
+# `t.gb_5` GB(5). Masses and luminosities are in solar units, radii in solar radii, times in millions of years.
+
+# The coefficients for one metallicity: Z within the fits' range, gbp(1) to gbp(77), and zpars(1) to zpars(14): 1
+# M_hook, 2 M_HeF, the most massive star with a helium flash, 3 M_FGB, the most massive with a giant branch.
+struct TaraSseCoeffs {
+    z: f64;
+    a_1: f64; a_2: f64; a_3: f64; a_4: f64; a_5: f64; a_6: f64; a_7: f64; a_8: f64; a_9: f64; a_10: f64;
+    a_11: f64; a_12: f64; a_13: f64; a_14: f64; a_15: f64; a_16: f64; a_17: f64; a_18: f64; a_19: f64; a_20: f64;
+    a_21: f64; a_22: f64; a_23: f64; a_24: f64; a_25: f64; a_26: f64; a_27: f64; a_28: f64; a_29: f64; a_30: f64;
+    a_31: f64; a_32: f64; a_33: f64; a_34: f64; a_35: f64; a_36: f64; a_37: f64; a_38: f64; a_39: f64; a_40: f64;
+    a_41: f64; a_42: f64; a_43: f64; a_44: f64; a_45: f64; a_46: f64; a_47: f64; a_48: f64; a_49: f64; a_50: f64;
+    a_51: f64; a_52: f64; a_53: f64; a_54: f64; a_55: f64; a_56: f64; a_57: f64; a_58: f64; a_59: f64; a_60: f64;
+    a_61: f64; a_62: f64; a_63: f64; a_64: f64; a_65: f64; a_66: f64; a_67: f64; a_68: f64; a_69: f64; a_70: f64;
+    a_71: f64; a_72: f64; a_73: f64; a_74: f64; a_75: f64; a_76: f64; a_77: f64;
+    zp_1: f64; zp_2: f64; zp_3: f64; zp_4: f64; zp_5: f64; zp_6: f64; zp_7: f64; zp_8: f64; zp_9: f64; zp_10: f64;
+    zp_11: f64; zp_12: f64; zp_13: f64; zp_14: f64;
+}
+
+# What star.f works out for a star of an initial and a current mass:
+# - `tm` the main-sequence lifetime, and `tn` the nuclear one, when the core reaches the star's mass or its own limit;
+# - `tscls` times: 1 the giant branch's base, 2 helium ignition, 3 how long helium burns; then for the giant branch (4
+#   to 6), the early (7 to 9) and the thermally pulsing asymptotic branch (10 to 12), when each of the core-mass laws
+#   would reach infinity and when the first gives way to the second; 13 the first thermal pulse, 14 the core's limit;
+# - `lums` luminosities: 1 zero age, 2 end of the main sequence, 3 end of the Hertzsprung gap, 4 helium ignition, 5 core
+#   helium burning, 6 where the two laws meet, 7 the asymptotic branch's base, 8 the first pulse;
+# - `gb` the core-mass law: 1, 2 and 8 the rates of hydrogen, double-shell and helium burning, 3 B, 4 D, 5 p, 6 q, 7 M_x
+#   where the laws meet, 9 the core's mass at the giant branch's base.
+struct TaraSseTrack {
+    tm: f64; tn: f64;
+    tscls_1: f64; tscls_2: f64; tscls_3: f64; tscls_4: f64; tscls_5: f64; tscls_6: f64; tscls_7: f64;
+    tscls_8: f64; tscls_9: f64; tscls_10: f64; tscls_11: f64; tscls_12: f64; tscls_13: f64; tscls_14: f64;
+    lums_1: f64; lums_2: f64; lums_3: f64; lums_4: f64; lums_5: f64; lums_6: f64; lums_7: f64; lums_8: f64;
+    gb_1: f64; gb_2: f64; gb_3: f64; gb_4: f64; gb_5: f64; gb_6: f64; gb_7: f64; gb_8: f64; gb_9: f64;
+}
+
+# ── the coefficients ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The address of Hurley's xh(i), which counts from 1.
+#must_use
+fn _tara_sse_xh(i): i64 {
+    return &_TARA_SSE_XH + 8 * (i - 1);
+}
+
+# xh(i) itself.
+#must_use
+fn _tara_sse_xh_at(i): f64 {
+    return load64(_tara_sse_xh(i));
+}
+
+# The polynomial in `lzs` of the `n` coefficients from xg(i).
+#must_use
+fn _tara_sse_pg(i, n, lzs: f64): f64 {
+    return _tara_horner(_tara_sse_xg(i), n, lzs);
+}
+
+# The same from xh(i).
+#must_use
+fn _tara_sse_ph(i, n, lzs: f64): f64 {
+    return _tara_horner(_tara_sse_xh(i), n, lzs);
+}
+
+# Makes `c` the coefficients for a metallicity (the giant-branch part of zcnsts.f).
+fn _tara_sse_coeffs_new(c: *TaraSseCoeffs, metallicity: f64): i64 {
+    var z: f64 = _tara_sse_fit_z(metallicity);
+    var lzs: f64 = _tara_sse_zeta(z);
+    var lz: f64 = _tara_log10(z);
+    var lzd: f64 = lzs + 1.0;
+    c.z = z;
+
+    var p: f64 = _tara_pow(z, 0.06);
+    var q: f64 = _tara_pow(0.00010 / z, 1.27);
+    c.zp_1 = _tara_sse_mhook(lzs);
+    c.zp_2 = 1.995 + lzs * (0.25 + lzs * 0.087);
+    c.zp_3 = 16.5 * p / (1.0 + q);
+    c.zp_4 = _tara_max(6.11044 + 1.02167 * lzs, 5.0);
+    c.zp_5 = c.zp_4 + 1.8;
+    c.zp_6 = 5.37 + lzs * 0.135;
+    c.zp_7 = _tara_horner(&_TARA_SSE_ZPARS7, 5, lzs);
+    c.zp_8 = _tara_sse_tms_floor_fraction(z);
+
+    # lbgbf
+    c.a_1 = _tara_sse_pg(1, 4, lzs);
+    c.a_2 = _tara_sse_pg(5, 4, lzs);
+    c.a_4 = _tara_sse_pg(13, 4, lzs);
+    c.a_5 = _tara_sse_pg(17, 3, lzs);
+    c.a_6 = _tara_sse_pg(20, 3, lzs);
+    c.a_3 = _tara_pow(_tara_sse_pg(9, 4, lzs), c.a_6);
+    c.a_7 = load64(_tara_sse_xg(23));
+    c.a_8 = load64(_tara_sse_xg(24));
+    # lbagbf; a_16 is finished below
+    c.a_9 = _tara_sse_pg(25, 3, lzs);
+    c.a_10 = _tara_sse_pg(28, 3, lzs);
+    c.a_11 = 15.0;
+    c.a_13 = _tara_sse_pg(35, 4, lzs);
+    c.a_15 = _tara_sse_pg(43, 2, lzs);
+    c.a_12 = _tara_pow(_tara_sse_pg(31, 4, lzs), c.a_15);
+    c.a_14 = _tara_pow(_tara_sse_pg(39, 4, lzs), c.a_15);
+    c.a_16 = 1.0;
+    # rgbf
+    p = _tara_pow(10.0, -4.6739 - 0.9394 * lz);
+    q = _tara_pow(z, 2.94);
+    c.a_17 = _tara_min(_tara_max(p, -0.04167 + 55.67 * z), 0.4771 - 9329.21 * q);
+    c.a_18 = _tara_min(0.397 + lzs * (0.28826 + 0.5293 * lzs), 0.54);
+    c.a_19 = _tara_pow(10.0, _tara_max(-2.2794 - lz * (1.5175 + 0.254 * lz), -0.1451));
+    if (z > 0.004) {
+        p = _tara_pow(z, 3.395);
+        c.a_19 = _tara_max(c.a_19, 0.7307 + 14265.1 * p);
+    }
+    c.a_20 = _tara_sse_pg(45, 6, lzs);
+    c.a_21 = _tara_sse_pg(51, 5, lzs);
+    c.a_22 = _tara_sse_pg(56, 6, lzs);
+    c.a_23 = _tara_sse_pg(62, 5, lzs);
+    # ragbf
+    p = _tara_pow(z, 2.83);
+    c.a_24 = _tara_min(0.99164 - 743.123 * p, 1.0422 + lzs * (0.13156 + 0.045 * lzs));
+    c.a_25 = _tara_sse_pg(67, 6, lzs);
+    c.a_26 = _tara_sse_pg(73, 5, lzs);
+    c.a_27 = _tara_sse_pg(78, 6, lzs);
+    c.a_28 = _tara_sse_pg(84, 5, lzs);
+    c.a_29 = _tara_sse_pg(89, 6, lzs);
+    c.a_30 = _tara_sse_pg(95, 6, lzs);
+    c.a_31 = c.a_29 + c.a_30 * (c.zp_2 - 0.2);
+    p = _tara_pow(c.zp_2, c.a_26);
+    q = _tara_pow(c.zp_2, c.a_28);
+    c.a_32 = _tara_min(c.a_25 / p, c.a_27 / q);
+    # mcheif, mcagbf
+    c.a_33 = _tara_powi(load64(_tara_sse_xg(101)), 4);
+    p = load64(_tara_sse_xg(102));
+    c.a_34 = p * 4.0;
+    c.a_35 = _tara_powi(_tara_sse_pg(103, 4, lzs), 4);
+    p = _tara_sse_pg(107, 4, lzs);
+    c.a_36 = p * 4.0;
+    c.a_37 = _tara_powi(_tara_sse_pg(111, 2, lzs), 4);
+    # lheif; a_41 is finished below
+    c.a_38 = _tara_sse_ph(1, 2, lzs);
+    c.a_39 = _tara_sse_ph(3, 2, lzs);
+    c.a_40 = _tara_sse_xh_at(5);
+    c.a_41 = -1.0;
+    c.a_42 = _tara_powi(_tara_sse_ph(6, 3, lzs), 2);
+    c.a_43 = _tara_sse_ph(9, 3, lzs);
+    c.a_44 = _tara_powi(_tara_sse_ph(12, 3, lzs), 2);
+    # lhef
+    c.a_48 = _tara_sse_ph(23, 3, lzs);
+    c.a_45 = _tara_pow(_tara_sse_ph(15, 3, lzs), c.a_48);
+    c.a_47 = _tara_pow(_tara_sse_ph(20, 3, lzs), c.a_48);
+    c.a_46 = 1.0;
+    if (lzs > -1.0) {
+        p = _tara_pow(lzs + 1.0, _tara_sse_xh_at(18));
+        q = _tara_sse_xh_at(19);
+        c.a_46 = 1.0 - q * p;
+    }
+    p = _tara_pow(c.zp_3, 0.1);
+    q = _tara_pow(c.zp_3, c.a_48 + 0.1);
+    c.a_46 = c.a_46 / p + (c.a_46 * c.a_47 - c.a_45) / q;
+    # rminf
+    c.a_53 = _tara_sse_ph(40, 4, lzs);
+    c.a_49 = _tara_pow(_tara_sse_ph(26, 4, lzs), c.a_53);
+    c.a_50 = _tara_sse_ph(30, 4, lzs);
+    c.a_51 = _tara_pow(_tara_sse_ph(34, 4, lzs), 2.0 * c.a_53);
+    p = _tara_pow(z, _tara_sse_xh_at(39));
+    q = _tara_sse_xh_at(38);
+    c.a_52 = 5.0 + q * p;
+    # thef; a_57 is finished below
+    c.a_54 = _tara_sse_ph(44, 4, lzs);
+    c.a_55 = _tara_max(_tara_sse_ph(48, 3, lzs), 1.0);
+    c.a_56 = _tara_sse_xh_at(51);
+    c.a_57 = -1.0;
+    c.a_59 = _tara_sse_ph(56, 4, lzs);
+    c.a_61 = _tara_sse_ph(64, 2, lzs);
+    c.a_58 = _tara_pow(_tara_sse_ph(52, 4, lzs), c.a_61);
+    c.a_60 = _tara_powi(_tara_sse_ph(60, 4, lzs), 5);
+    # tblf; a_66 is finished below
+    var ratio: f64 = c.zp_2 / c.zp_3;
+    p = _tara_sse_ph(66, 2, lzs);
+    q = _tara_log10(ratio);
+    c.a_62 = -p * q;
+    c.a_63 = _tara_sse_xh_at(68);
+    c.a_64 = 1.0;
+    if (lzd > 0.0) {
+        p = _tara_horner(_tara_sse_xh(69), 3, lzd);
+        c.a_64 = 1.0 - lzd * p;
+    }
+    p = _tara_pow(ratio, c.a_63);
+    c.a_65 = 1.0 - c.a_64 * p;
+    p = _tara_horner(_tara_sse_xh(77), 3, lzd);
+    c.a_66 = 1.0 - lzd * p;
+    c.a_67 = _tara_sse_ph(72, 4, lzs);
+    c.a_68 = _tara_sse_xh_at(76);
+    # lzahbf; a_74 is finished below
+    c.a_69 = _tara_sse_ph(80, 3, lzs);
+    c.a_70 = _tara_sse_ph(83, 3, lzs);
+    c.a_71 = 15.0;
+    c.a_72 = _tara_sse_xh_at(86);
+    c.a_73 = _tara_sse_xh_at(87);
+    c.a_74 = 0.0;
+    # rzahbf
+    c.a_75 = _tara_sse_ph(88, 4, lzs);
+    c.a_76 = _tara_sse_ph(92, 4, lzs);
+    c.a_77 = _tara_sse_ph(96, 4, lzs);
+
+    # The coefficients that join the fits at M_HeF and M_FGB, which the functions so far are enough to give.
+    c.a_16 = _tara_sse_lbagbf(c, c.zp_2, 0.0);
+    var lhefl: f64 = _tara_sse_lheif(c, c.zp_2, 0.0);
+    p = _tara_pow(c.zp_2, c.a_39);
+    q = _tara_exp(c.zp_2 * c.a_40);
+    c.a_41 = (c.a_38 * p - lhefl) / (q * lhefl);
+    var thefl: f64 = _tara_sse_thef(c, c.zp_2, 0.0, 0.0);
+    p = tara_sse_t_bgb(c.zp_2, z);
+    thefl = thefl * p;
+    q = _tara_exp(c.a_56 * c.zp_2);
+    c.a_57 = (thefl - c.a_54) / (c.a_54 * q);
+    var rb: f64 = _tara_sse_ragbf(c, c.zp_3, _tara_sse_lheif(c, c.zp_3, c.zp_2), 0.0);
+    p = _tara_sse_rminf(c, c.zp_3);
+    var rr: f64 = _tara_max(1.0 - p / rb, 0.0000000000010);
+    p = _tara_pow(c.zp_3, c.a_67);
+    q = _tara_pow(rr, c.a_68);
+    c.a_66 = c.a_66 / (p * q);
+    p = _tara_sse_lhef(c, c.zp_2);
+    c.a_74 = lhefl * p;
+
+    # zpars(9) and zpars(10): the core's mass at the giant branch's base and at helium ignition, for M_HeF.
+    c.zp_9 = 0.0;
+    c.zp_10 = 0.0;
+    c.zp_11 = 0.0;
+    c.zp_12 = 0.0;
+    c.zp_13 = 0.0;
+    c.zp_14 = 0.0;
+    var t: TaraSseTrack;
+    _tara_sse_star(&t, c, 0, c.zp_2, c.zp_2);
+    c.zp_9 = _tara_sse_mcgbf(t.lums_3, &t, t.lums_6);
+    c.zp_10 = _tara_sse_mcgbf(t.lums_4, &t, t.lums_6);
+    c.zp_11 = 0.76 - 3.0 * z;
+    c.zp_12 = 0.24 + 2.0 * z;
+    p = _tara_sse_rminf(c, c.zp_2);
+    q = _tara_sse_rgbf(c, c.zp_2, _tara_sse_lzahbf(c, c.zp_2, c.zp_9, c.zp_2));
+    c.zp_13 = p / q;
+    c.zp_14 = _tara_pow(z, 0.4);
+    return 0;
+}
+
+# ── giants and core helium burning ──────────────────────────────────────────────────────────────────────────────────
+
+# The luminosity at the base of the giant branch.
+#must_use
+fn _tara_sse_lbgbf(c: *TaraSseCoeffs, m: f64): f64 {
+    var p5: f64 = _tara_pow(m, c.a_5);
+    var p8: f64 = _tara_pow(m, c.a_8);
+    var p7: f64 = _tara_pow(m, c.a_7);
+    var p6: f64 = _tara_pow(m, c.a_6);
+    return (c.a_1 * p5 + c.a_2 * p8) / (c.a_3 + c.a_4 * p7 + p6);
+}
+
+# The luminosity at the base of the asymptotic giant branch; `mhefl` is M_HeF.
+#must_use
+fn _tara_sse_lbagbf(c: *TaraSseCoeffs, m: f64, mhefl: f64): f64 {
+    if (m < mhefl) {
+        var p10: f64 = _tara_pow(mhefl, c.a_10);
+        var e: f64 = _tara_exp(mhefl * c.a_11);
+        var a4: f64 = (c.a_9 * p10 - c.a_16) / (e * c.a_16);
+        p10 = _tara_pow(m, c.a_10);
+        e = _tara_exp(m * c.a_11);
+        return c.a_9 * p10 / (1.0 + a4 * e);
+    }
+    var high: f64 = _tara_pow(m, c.a_15 + 1.8);
+    var low: f64 = _tara_pow(m, c.a_15);
+    return (c.a_12 + c.a_13 * high) / (c.a_14 + low);
+}
+
+# The radius of a red giant.
+#must_use
+fn _tara_sse_rgbf(c: *TaraSseCoeffs, m: f64, lum: f64): f64 {
+    var p21: f64 = _tara_pow(m, c.a_21);
+    var p23: f64 = _tara_pow(m, c.a_23);
+    var a1: f64 = _tara_min(c.a_20 / p21, c.a_22 / p23);
+    var l18: f64 = _tara_pow(lum, c.a_18);
+    var l19: f64 = _tara_pow(lum, c.a_19);
+    return a1 * (l18 + c.a_17 * l19);
+}
+
+# The radius on the asymptotic giant branch; `mhelf` is M_HeF.
+#must_use
+fn _tara_sse_ragbf(c: *TaraSseCoeffs, m: f64, lum: f64, mhelf: f64): f64 {
+    var m1: f64 = mhelf - 0.2;
+    var xx: f64 = 1.0;
+    if (m >= mhelf) { xx = c.a_24; } elif (m >= m1) { xx = 1.0 + 5.0 * (c.a_24 - 1.0) * (m - m1); }
+    var a1: f64 = c.a_29 + c.a_30 * m;
+    if (m >= mhelf) {
+        var p26: f64 = _tara_pow(m, c.a_26);
+        var p28: f64 = _tara_pow(m, c.a_28);
+        a1 = _tara_min(c.a_25 / p26, c.a_27 / p28);
+    } elif (m > m1) {
+        a1 = c.a_31 + 5.0 * (c.a_32 - c.a_31) * (m - m1);
+    }
+    var l18: f64 = _tara_pow(lum, c.a_18);
+    var l4: f64 = _tara_pow(lum, xx * c.a_19);
+    return a1 * (l18 + c.a_17 * l4);
+}
+
+# The core's mass at the giant branch's base, or at helium ignition, of a star without a helium flash; `mchefl` is the
+# value at `mhefl`, M_HeF.
+#must_use
+fn _tara_sse_mcheif(c: *TaraSseCoeffs, m: f64, mhefl: f64, mchefl: f64): f64 {
+    var mcbagb: f64 = _tara_sse_mcagbf(c, m);
+    var p4: f64 = _tara_powi(mchefl, 4);
+    var ph: f64 = _tara_pow(mhefl, c.a_34);
+    var pm: f64 = _tara_pow(m, c.a_34);
+    var a3: f64 = p4 - c.a_33 * ph;
+    return _tara_min(0.95 * mcbagb, _tara_pow(a3 + c.a_33 * pm, 0.25));
+}
+
+# The core's mass at the base of the asymptotic giant branch.
+#must_use
+fn _tara_sse_mcagbf(c: *TaraSseCoeffs, m: f64): f64 {
+    var p: f64 = _tara_pow(m, c.a_36);
+    return _tara_pow(c.a_37 + c.a_35 * p, 0.25);
+}
+
+# The luminosity at helium ignition; `mhefl` is M_HeF.
+#must_use
+fn _tara_sse_lheif(c: *TaraSseCoeffs, m: f64, mhefl: f64): f64 {
+    if (m < mhefl) {
+        var p39: f64 = _tara_pow(m, c.a_39);
+        var e: f64 = _tara_exp(m * c.a_40);
+        return c.a_38 * p39 / (1.0 + c.a_41 * e);
+    }
+    var p38: f64 = _tara_pow(m, 3.8);
+    return (c.a_42 + c.a_43 * p38) / (c.a_44 + m * m);
+}
+
+# The least luminosity of core helium burning, over that at ignition.
+#must_use
+fn _tara_sse_lhef(c: *TaraSseCoeffs, m: f64): f64 {
+    var high: f64 = _tara_pow(m, c.a_48 + 0.1);
+    var low: f64 = _tara_pow(m, c.a_48);
+    return (c.a_45 + c.a_46 * high) / (c.a_47 + low);
+}
+
+# The least radius of core helium burning.
+#must_use
+fn _tara_sse_rminf(c: *TaraSseCoeffs, m: f64): f64 {
+    var mx: f64 = _tara_pow(m, c.a_53);
+    var p: f64 = _tara_pow(c.a_50 * m, c.a_52);
+    return (c.a_49 * m + p * mx) / (c.a_51 + mx);
+}
+
+# How long helium burns in a core of mass `mc`; above `mhefl`, M_HeF, over the time to the giant branch.
+#must_use
+fn _tara_sse_thef(c: *TaraSseCoeffs, m: f64, mc: f64, mhefl: f64): f64 {
+    if (m <= mhefl) {
+        var mm: f64 = _tara_max((mhefl - m) / (mhefl - mc), 0.0000000000010);
+        var ms: f64 = _tara_sse_themsf(mc);
+        var p55: f64 = _tara_pow(mm, c.a_55);
+        var e: f64 = _tara_exp(m * c.a_56);
+        return (c.a_54 + (ms - c.a_54) * p55) * (1.0 + c.a_57 * e);
+    }
+    var m5: f64 = _tara_powi(m, 5);
+    var p61: f64 = _tara_pow(m, c.a_61);
+    return (c.a_58 * p61 + c.a_59 * m5) / (c.a_60 + m5);
+}
+
+# The share of core helium burning spent on the blue loop, 0 to 1; `mhefl` is M_HeF and `mfgb` M_FGB, where the fit
+# steps.
+#must_use
+fn _tara_sse_tblf(c: *TaraSseCoeffs, m: f64, mhefl: f64, mfgb: f64): f64 {
+    var t: f64 = 0.0;
+    var p: f64 = 0.0;
+    var q: f64 = 0.0;
+    if (m <= mfgb) {
+        var m1: f64 = m / mfgb;
+        p = _tara_log10(m1);
+        q = _tara_log10(mhefl / mfgb);
+        var m2: f64 = _tara_max(p / q, 0.0000000000010);
+        p = _tara_pow(m1, c.a_63);
+        q = _tara_pow(m2, c.a_62);
+        t = c.a_64 * p + c.a_65 * q;
+    } else {
+        p = _tara_sse_rminf(c, m);
+        q = _tara_sse_ragbf(c, m, _tara_sse_lheif(c, m, mhefl), mhefl);
+        var r1: f64 = _tara_max(1.0 - p / q, 0.0000000000010);
+        p = _tara_pow(m, c.a_67);
+        q = _tara_pow(r1, c.a_68);
+        t = c.a_66 * p * q;
+    }
+    t = _tara_clamp(t, 0.0, 1.0);
+    if (t < 0.00000000010) { return 0.0; }
+    return t;
+}
+
+# The luminosity of the zero-age horizontal branch for a core of mass `mc`; `mhefl` is M_HeF.
+#must_use
+fn _tara_sse_lzahbf(c: *TaraSseCoeffs, m: f64, mc: f64, mhefl: f64): f64 {
+    var a5: f64 = _tara_sse_lzhef(mc);
+    var e: f64 = _tara_exp(c.a_71 * mhefl);
+    var a4: f64 = (c.a_69 + a5 - c.a_74) / ((c.a_74 - a5) * e);
+    var mm: f64 = _tara_max((m - mc) / (mhefl - mc), 0.0000000000010);
+    var p70: f64 = _tara_pow(mm, c.a_70);
+    var p73: f64 = _tara_pow(mm, c.a_73);
+    e = _tara_exp(m * c.a_71);
+    return a5 + (1.0 + c.a_72) * c.a_69 * p70 / ((1.0 + c.a_72 * p73) * (1.0 + a4 * e));
+}
+
+# The radius of the zero-age horizontal branch for a core of mass `mc`; `mhefl` is M_HeF.
+#must_use
+fn _tara_sse_rzahbf(c: *TaraSseCoeffs, m: f64, mc: f64, mhefl: f64): f64 {
+    var rx: f64 = _tara_sse_rzhef(mc);
+    var ry: f64 = _tara_sse_rgbf(c, m, _tara_sse_lzahbf(c, m, mc, mhefl));
+    var mm: f64 = _tara_max((m - mc) / (mhefl - mc), 0.0000000000010);
+    var p75: f64 = _tara_pow(mm, c.a_75);
+    var p77: f64 = _tara_pow(mm, c.a_77);
+    var f: f64 = (1.0 + c.a_76) * p75 / (1.0 + c.a_76 * p77);
+    return (1.0 - f) * rx + f * ry;
+}
+
+# ── the core-mass law ───────────────────────────────────────────────────────────────────────────────────────────────
+# A giant's core of mass Mc shines with L = D Mc^p up to M_x and B Mc^q above, and grows at a rate `a` times L, so each
+# half gives the mass, the light and the time from one another. `t` is the track whose `gb` holds D, p, B, q and M_x.
+
+# The core's mass at the end of the main sequence, over that at the giant branch's base.
+#must_use
+fn _tara_sse_mctmsf(m: f64): f64 {
+    var m525: f64 = _tara_pow(m, 21.0 / 4.0);
+    return (1.586 + m525) / (2.434 + 1.02 * m525);
+}
+
+# The core's mass at a time; `tinf1` and `tinf2` are when each half would reach infinity, and `tx` when they meet.
+#must_use
+fn _tara_sse_mcgbtf(time: f64, a: f64, t: *TaraSseTrack, tinf1: f64, tinf2: f64, tx: f64): f64 {
+    if (time <= tx) { return _tara_pow((t.gb_5 - 1.0) * a * t.gb_4 * (tinf1 - time), 1.0 / (1.0 - t.gb_5)); }
+    return _tara_pow((t.gb_6 - 1.0) * a * t.gb_3 * (tinf2 - time), 1.0 / (1.0 - t.gb_6));
+}
+
+# The luminosity at a time.
+#must_use
+fn _tara_sse_lgbtf(time: f64, a: f64, t: *TaraSseTrack, tinf1: f64, tinf2: f64, tx: f64): f64 {
+    var p: f64 = 1.0;
+    if (time <= tx) {
+        p = _tara_pow((t.gb_5 - 1.0) * a * t.gb_4 * (tinf1 - time), t.gb_5 / (1.0 - t.gb_5));
+        return t.gb_4 * p;
+    }
+    p = _tara_pow((t.gb_6 - 1.0) * a * t.gb_3 * (tinf2 - time), t.gb_6 / (1.0 - t.gb_6));
+    return t.gb_3 * p;
+}
+
+# The core's mass at a luminosity; `lx` is the luminosity at M_x.
+#must_use
+fn _tara_sse_mcgbf(lum: f64, t: *TaraSseTrack, lx: f64): f64 {
+    if (lum <= lx) { return _tara_pow(lum / t.gb_4, 1.0 / t.gb_5); }
+    return _tara_pow(lum / t.gb_3, 1.0 / t.gb_6);
+}
+
+# The luminosity at a core mass.
+#must_use
+fn _tara_sse_lmcgbf(mc: f64, t: *TaraSseTrack): f64 {
+    if (mc <= t.gb_7) {
+        var low: f64 = _tara_pow(mc, t.gb_5);
+        return t.gb_4 * low;
+    }
+    var high: f64 = _tara_pow(mc, t.gb_6);
+    return t.gb_3 * high;
+}
+
+# The time the core reaches a mass.
+#must_use
+fn _tara_sse_t_at_core_mass(mc: f64, a: f64, t: *TaraSseTrack, tinf1: f64, tinf2: f64): f64 {
+    var p: f64 = 1.0;
+    if (mc <= t.gb_7) {
+        p = _tara_pow(mc, 1.0 - t.gb_5);
+        return tinf1 - 1.0 / ((t.gb_5 - 1.0) * a * t.gb_4) * p;
+    }
+    p = _tara_pow(mc, 1.0 - t.gb_6);
+    return tinf2 - 1.0 / ((t.gb_6 - 1.0) * a * t.gb_3) * p;
+}
+
+# ── naked helium stars ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# The zero-age luminosity of a helium star.
+#must_use
+fn _tara_sse_lzhef(m: f64): f64 {
+    var root: f64 = f64_sqrt(m);
+    var m15: f64 = m * root;
+    var p: f64 = _tara_pow(m, 41.0 / 4.0);
+    var m6: f64 = _tara_powi(m, 6);
+    return 15262.0 * p / (0.0469 + m6 * (31.18 + m15 * (29.54 + m15)));
+}
+
+# Its zero-age radius.
+#must_use
+fn _tara_sse_rzhef(m: f64): f64 {
+    var p: f64 = _tara_pow(m, 4.6);
+    var m3: f64 = _tara_powi(m, 3);
+    return 0.2391 * p / (0.0065 + (0.162 + m) * m3);
+}
+
+# Its main-sequence lifetime.
+#must_use
+fn _tara_sse_themsf(m: f64): f64 {
+    var m4: f64 = _tara_powi(m, 4);
+    var m6: f64 = _tara_powi(m, 6);
+    var p: f64 = _tara_pow(m, 13.0 / 2.0);
+    return (0.4129 + 18.81 * m4 + 1.853 * m6) / p;
+}
+
+# Its radius in the Hertzsprung gap; `rx` and `lx` are those at the end of its main sequence.
+#must_use
+fn _tara_sse_rhehgf(m: f64, lum: f64, rx: f64, lx: f64): f64 {
+    var p: f64 = _tara_pow(m, 5.0 / 2.0);
+    var m5: f64 = _tara_powi(m, 5);
+    var cm: f64 = 0.0020 * p / (2.0 + m5);
+    var grown: f64 = _tara_pow(lum / lx, 0.2);
+    var e1: f64 = _tara_exp(cm * lum);
+    var e2: f64 = _tara_exp(cm * lx);
+    return rx * grown + 0.02 * (e1 - e2);
+}
+
+# Its radius on the giant branch.
+#must_use
+fn _tara_sse_rhegbf(lum: f64): f64 {
+    var p: f64 = _tara_pow(lum, 3.0 / 4.0);
+    return 0.08 * p;
+}
+
+# ── small envelopes ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The exponent that bends the luminosity towards the core's as the envelope runs out; `mew` measures what is left.
+#must_use
+fn _tara_sse_lpertf(m: f64, mew: f64): f64 {
+    var b: f64 = _tara_max(2.5 / m, 1.0);
+    b = 0.002 * b;
+    var b3: f64 = _tara_pow(b, 3.0);
+    var w3: f64 = _tara_pow(mew / b, 3.0);
+    return (1.0 + b3) * w3 / (1.0 + w3);
+}
+
+# The exponent that bends the radius `r` towards the core's, `rc`.
+#must_use
+fn _tara_sse_rpertf(m: f64, mew: f64, r: f64, rc: f64): f64 {
+    if (mew <= 0.0) { return 0.0; }
+    var b: f64 = _tara_max(2.5 / m, 1.0);
+    b = 0.006 * b;
+    var q: f64 = _tara_ln(r / rc);
+    var lg: f64 = _tara_log10(mew);
+    var fac: f64 = _tara_min(0.1 / q, -14.0 / lg);
+    var b3: f64 = _tara_pow(b, 3.0);
+    var w3: f64 = _tara_pow(mew / b, 3.0);
+    var pf: f64 = _tara_pow(mew, fac);
+    return (1.0 + b3) * w3 * pf / (1.0 + w3);
+}

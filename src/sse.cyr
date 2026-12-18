@@ -1,0 +1,75 @@
+# sse.cyr — SSE's public functions past the main sequence: the Hertzsprung gap and the giant branch. Those of the main
+# sequence are in sse_ms.cyr.
+#
+# spec: sse.rs
+
+# The core's mass at the end of the main sequence, over that at the giant branch's base (SSE's mctmsf), and not over the
+# star's: the mass at the gap's start is this times the mass at its end. 0 for a mass of 0 or below.
+#must_use
+fn tara_sse_mc_fraction_tms(mass: f64): f64 {
+    if (mass <= 0.0) { return 0.0; }
+    return _tara_sse_mctmsf(mass);
+}
+
+# The luminosity in the Hertzsprung gap at `tau_hg`, the share of the gap passed, held to 0 to 1 (SSE's hrdiag): it goes
+# from the end of the main sequence to the giant branch's base or, above M_FGB, to helium ignition, as a power. 0 for a
+# mass that is a NaN, 0 or below.
+#must_use
+fn tara_sse_hg_luminosity(mass: f64, z: f64, tau_hg: f64): f64 {
+    if (f64_is_nan(mass) == 1 || mass <= 0.0) { return 0.0; }
+    var c: TaraSseCoeffs;
+    var t: TaraSseTrack;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_star(&t, &c, 1, mass, mass);
+    var p: f64 = _tara_pow(t.lums_3 / t.lums_2, _tara_clamp(tau_hg, 0.0, 1.0));
+    return t.lums_2 * p;
+}
+
+# The radius in the Hertzsprung gap at `tau_hg` (SSE's hrdiag): from the end of the main sequence to the giant's at the
+# branch's base or, above M_FGB, to the least radius of core helium burning, drawn towards the giant's up to 12 solar
+# masses. It is the fit alone, without the correction for a small envelope. 0 for a mass that is a NaN, 0 or below.
+#must_use
+fn tara_sse_hg_radius(mass: f64, z: f64, tau_hg: f64): f64 {
+    if (f64_is_nan(mass) == 1 || mass <= 0.0) { return 0.0; }
+    var c: TaraSseCoeffs;
+    var t: TaraSseTrack;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_star(&t, &c, 1, mass, mass);
+    var rtms: f64 = tara_sse_tms_radius(mass, c.z);
+    var rg: f64 = _tara_sse_rgbf(&c, mass, t.lums_3);
+    var rx: f64 = rg;
+    var p: f64 = 1.0;
+    if (mass <= c.zp_3) {
+        rx = rg;
+    } else {
+        var rmin: f64 = _tara_sse_rminf(&c, mass);
+        var ry: f64 = _tara_sse_ragbf(&c, mass, t.lums_4, c.zp_2);
+        rx = _tara_min(rmin, ry);
+        if (mass <= 12.0) {
+            var up: f64 = _tara_ln(mass / 12.0);
+            var down: f64 = _tara_ln(c.zp_3 / 12.0);
+            p = _tara_pow(rg / rmin, up / down);
+            rx = rmin * p;
+        }
+        var blue: f64 = _tara_sse_tblf(&c, mass, c.zp_2, c.zp_3);
+        if (blue < 0.000000000000010) { rx = ry; }
+    }
+    p = _tara_pow(rx / rtms, _tara_clamp(tau_hg, 0.0, 1.0));
+    return rtms * p;
+}
+
+# The luminosity on the giant branch at `tau_rgb`, the share of the time from its base to helium ignition, held to 0 to
+# 1 (SSE's lgbtf): it follows the core as that grows. A star above M_FGB has no giant branch and one below 0.1 solar
+# masses no such core: for them it is the luminosity at helium ignition. 0 for a mass that is a NaN, 0 or below.
+#must_use
+fn tara_sse_rgb_luminosity(mass: f64, z: f64, tau_rgb: f64): f64 {
+    if (f64_is_nan(mass) == 1 || mass <= 0.0) { return 0.0; }
+    var c: TaraSseCoeffs;
+    var t: TaraSseTrack;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_star(&t, &c, 1, mass, mass);
+    if (t.tscls_2 <= t.tscls_1 || mass < 0.1) { return t.lums_4; }
+    var tau: f64 = _tara_clamp(tau_rgb, 0.0, 1.0);
+    var age: f64 = t.tscls_1 + tau * (t.tscls_2 - t.tscls_1);
+    return _tara_sse_lgbtf(age, t.gb_1, &t, t.tscls_4, t.tscls_5, t.tscls_6);
+}

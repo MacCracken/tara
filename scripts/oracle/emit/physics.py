@@ -1,4 +1,5 @@
-"""The golden modules of the physics, one for each landed Rust file (port plan §4.1); SSE's argument grids are sse.py's.
+"""The golden modules of the physics, one for each landed Rust file (port plan §4.1); SSE's argument grids are sse.py's
+and sse_giant.py's.
 
 Every public function of plain values (f64s, enums, a u8) is found in the spec's record and called on a grid made from its
 parameters' names: each one's special and edge values against ordinary ones, for two parameters every pair of those, and
@@ -14,11 +15,11 @@ import golden as G
 import milestones as MS
 import mpfr_ref as M
 import rustsrc as R
-from emit import sse
+from emit import sse, sse_giant
 from model import evolution, num, star
 
 FILES = ["star.rs", "classification.rs", "luminosity.rs", "atmosphere.rs", "spectral.rs", "nucleosynthesis.rs", "evolution.rs",
-         "bridge.rs", "sse.rs"]
+         "bridge.rs", "sse.rs", "sse/giant.rs", "sse/track.rs"]
 ENUMS = {e[0]: [v[0] for v in e[4]] for f in R.FILES for e in R.enums(f) if all(v[1] == "" for v in e[4])}
 # The public structs of plain fields, which a function can give: their fields' types, in order.
 RECORDS = {s[0]: [f[2] for f in s[4]] for f in R.FILES for s in R.structs(f)
@@ -104,6 +105,15 @@ def scalar_fns(file):
     among them, because a public result rounds their last bits away and the later modules build on them."""
     plain, out = {"f64", "u8", *ENUMS}, []
     for owner, trait, name, vis, params, ret, _ in R.fns(file):
+        if file.startswith("sse/"):                                  # private all, on f64s, a type, coefficients and a gb array
+            if name in sse_giant.NO_ROWS:
+                continue
+            params = [(p, {"&self": "GbCoeffs", "&GbCoeffs": "GbCoeffs"}.get(t, t)) for p, t in params]
+            ret = {"Self": owner}.get(ret, ret)
+            if {t for _, t in params} - {"f64", "u8", "GbCoeffs", "&[f64;10]"} or ret not in {"f64", *sse_giant.CELLS}:
+                raise ValueError(f"{file}::{name}: this emitter has no rows for {params} -> {ret}")
+            out.append((f"{owner}::{name}" if owner else name, params, ret))
+            continue
         if owner or trait or not MS.landed(file, name):
             continue
         params, ret = [(p, t.split("::")[-1]) for p, t in params], ret.split("::")[-1]
@@ -144,8 +154,18 @@ def token(ty, v):
     return G.f(v) if ty == "f64" else G.i(v) if ty == "u8" else G.e(ty, v) if ty in ENUMS else G.s(v)
 
 
+def inputs(params, a):
+    """The input tokens of a row's arguments: a `gb` array is its nine cells, and coefficients are their metallicity."""
+    out = []
+    for (_, t), x in zip(params, a, strict=True):
+        out += map(G.f, x) if isinstance(x, tuple) else [G.f(x) if t == "GbCoeffs" else token(t, x)]
+    return out
+
+
 def results(ret, v):
     """The output tokens of `v`: several values and a record come from the model as a tuple."""
+    if ret in sse_giant.CELLS:
+        return list(map(G.f, sse_giant.cells(v)))
     if ret in RECORDS:
         return [token(t, x) for t, x in zip(RECORDS[ret], v, strict=True)]
     return [G.f(x) for x in v] if ret.startswith("(") else [token(ret, v)]
@@ -155,6 +175,12 @@ def calls():
     """Every row to make: (file, function, parameters, result type, the model's function, its arguments)."""
     for file in FILES:
         if not MS.landed(file):
+            continue
+        if file.startswith("sse/"):
+            for name, params, ret in scalar_fns(file):
+                rest = tuple(p for p, t in params if t != "GbCoeffs")
+                rows = sse_giant.args(name, rest, sse_giant.rng_of(name))
+                yield file, name, params, ret, sse_giant.model(name), list({repr(a): a for a in rows}.values())
             continue
         model = importlib.import_module(f"model.{file.removesuffix('.rs')}")
         for name, params, ret in scalar_fns(file):
@@ -168,7 +194,7 @@ def calls():
 
 def kind(ret, fn, args):
     """The function's parity class: what the model calls over its whole grid decides between B and C."""
-    if ret != "f64" and ret not in RECORDS and not ret.startswith("("):
+    if ret != "f64" and ret not in RECORDS and ret not in sse_giant.CELLS and not ret.startswith("("):
         return "A"
     counts = {}
     num.count(num.CR, counts)
@@ -213,12 +239,12 @@ def star_rows(m):
 
 def emit():
     """{module name: Module} for the landed files."""
-    out = {f.removesuffix(".rs"): G.Module(f.removesuffix(".rs")) for f in FILES if MS.landed(f)}
+    golden = lambda f: f.removesuffix(".rs").replace("/", "_")
+    out = {golden(f): G.Module(golden(f)) for f in FILES if MS.landed(f)}
     if "star" in out:
         star_rows(out["star"])
     for file, name, params, ret, fn, args in calls():
         c = kind(ret, fn, args)
         for a in args:
-            ins = [token(t, x) for (_, t), x in zip(params, a)]
-            out[file.removesuffix(".rs")].row(f"{file}::{name}", c, ins, results(ret, fn(*a)))
+            out[golden(file)].row(f"{file}::{name}", c, inputs(params, a), results(ret, fn(*a)))
     return out

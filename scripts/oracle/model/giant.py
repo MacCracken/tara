@@ -4,7 +4,7 @@ Arrays keep the Fortran's 1-based numbering; index 0 is unused (D11)."""
 import rustsrc
 
 from . import sse
-from .num import clamp, exp, ln, log10, max_, min_, powf, powi, sqrt
+from .num import clamp, div, exp, ln, log10, max_, min_, powf, powi, sqrt
 
 _K = {n: v for n, _, _, v, _ in rustsrc.consts("sse/giant.rs") + rustsrc.consts("sse/tables.rs")}
 MCH, ZPARS7, XG, XH = _K["MCH"], _K["ZPARS7"], _K["XG"], _K["XH"]
@@ -84,7 +84,7 @@ class GbCoeffs:
     def thef(self, m, mc, mhefl):
         a = self.a
         if m <= mhefl:
-            mm = max_((mhefl - m) / (mhefl - mc), 1.0e-12)
+            mm = max_(div(mhefl - m, mhefl - mc), 1.0e-12)
             return (a[54] + (themsf(mc) - a[54]) * powf(mm, a[55])) * (1.0 + a[57] * exp(m * a[56]))
         mm = powi(m, 5)
         return (a[58] * powf(m, a[61]) + a[59] * mm) / (a[60] + mm)
@@ -106,7 +106,7 @@ class GbCoeffs:
         a = self.a
         a5 = lzhef(mc)
         a4 = (a[69] + a5 - a[74]) / ((a[74] - a5) * exp(a[71] * mhefl))
-        mm = max_((m - mc) / (mhefl - mc), 1.0e-12)
+        mm = max_(div(m - mc, mhefl - mc), 1.0e-12)
         return a5 + (1.0 + a[72]) * a[69] * powf(mm, a[70]) \
             / ((1.0 + a[72] * powf(mm, a[73])) * (1.0 + a4 * exp(m * a[71])))
 
@@ -114,7 +114,7 @@ class GbCoeffs:
         a = self.a
         rx = rzhef(mc)
         ry = self.rgbf(m, self.lzahbf(m, mc, mhefl))
-        mm = max_((m - mc) / (mhefl - mc), 1.0e-12)
+        mm = max_(div(m - mc, mhefl - mc), 1.0e-12)
         f = (1.0 + a[76]) * powf(mm, a[75]) / (1.0 + a[76] * powf(mm, a[77]))
         return (1.0 - f) * rx + f * ry
 
@@ -308,8 +308,8 @@ def lmcgbf(mc, gb):
 
 def t_at_core_mass(mc, a, gb, tinf1, tinf2):
     if mc <= gb[7]:
-        return tinf1 - (1.0 / ((gb[5] - 1.0) * a * gb[4])) * powf(mc, 1.0 - gb[5])
-    return tinf2 - (1.0 / ((gb[6] - 1.0) * a * gb[3])) * powf(mc, 1.0 - gb[6])
+        return tinf1 - div(1.0, (gb[5] - 1.0) * a * gb[4]) * powf(mc, 1.0 - gb[5])
+    return tinf2 - div(1.0, (gb[6] - 1.0) * a * gb[3]) * powf(mc, 1.0 - gb[6])
 
 
 def lzhef(m):
@@ -322,7 +322,7 @@ def rzhef(m):
 
 
 def themsf(m):
-    return (0.4129 + 18.81 * powi(m, 4) + 1.853 * powi(m, 6)) / powf(m, 13.0 / 2.0)
+    return div(0.4129 + 18.81 * powi(m, 4) + 1.853 * powi(m, 6), powf(m, 13.0 / 2.0))
 
 
 def rhehgf(m, lum, rx, lx):
@@ -347,6 +347,6 @@ def rpertf(m, mew, r, rc):
     b = 0.006 * max_(2.5 / m, 1.0)
     c = 3.0
     q = ln(r / rc)
-    facmax = -14.0 / log10(mew)
-    fac = min_(a / q, facmax)
+    facmax = div(-14.0, log10(mew))
+    fac = min_(div(a, q), facmax)
     return ((1.0 + powf(b, c)) * powf(mew / b, c) * powf(mew, fac)) / (1.0 + powf(mew / b, c))

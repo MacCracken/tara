@@ -24,11 +24,30 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18 (a3598a0) |
 | M2 part 2: `atmosphere`, `spectral`, `bridge` | done 2026-12-18 (77b2e1c) |
 | M2 part 3: `nucleosynthesis`, `evolution`. **M2 is complete** | done 2026-12-18 (8819fbc) |
-| M3: SSE's main sequence. **M3 is complete** | done 2026-12-18, awaiting the maintainer's commit |
-| M4: SSE's giant branch and timescales | next |
-| M5–M8 | — |
+| M3: SSE's main sequence. **M3 is complete** | done 2026-12-18 (9c09f6d) |
+| M4: SSE's giant branch and timescales. **M4 is complete** | done 2026-12-18, awaiting the maintainer's commit |
+| M5: `hrdiag` and constant-mass evolution | next |
+| M6–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M4, 2026-12-18
+
+- **`src/sse_giant.cyr`**, `zcnsts.f`'s giant-branch half and `zfuncs.f`; **`src/sse_track.cyr`**, `star.f`; and **`src/sse.cyr`**,
+  the four public functions on them. 35 Rust functions, 3 tests, 3 bench twins. The two records have named fields in the
+  Fortran's numbers (`c.a_16`, `t.tscls_4`), as P1 decided.
+- **Two readings of one text.** The Cyrius was written from the Rust, not from the Python model, so the golden rows compare two
+  independent transcriptions. Every row matched on the first replay.
+- **15,855 and 8,886 golden rows**: the 92 coefficients whole at 75 metallicities, each fit on them, and `star.f` whole for types 0 to
+  15. The masses at which `star.f` branches are bisected from the running model to neighbouring doubles.
+- **Planted faults**: 85. The first run missed 23. Four showed holes and have rows now: a join whose two sides differ at one
+  metallicity in five but at none of the grid's, the nuclear time at the core's mass at helium ignition, stars on M_FGB that
+  have lost most of their mass, and a radius close to the core's. The other 19 change nothing, by arithmetic or by comparing both
+  sides of the join at up to 1,500 metallicities; one needs two fits to land on the same double, and a search of 300
+  metallicities found no such star.
+- **The blue loop's share of helium burning steps at M_FGB** for Z of 0.004 and above, in the spec and the port alike. A new test
+  had assumed that it did not.
+- **The model** had twelve more divisions that Rust answers with an infinity, all on extreme input.
 
 ### M3, 2026-12-18
 
@@ -211,14 +230,14 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
 - **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`,
-  `nucleosynthesis`, `evolution`, `sse_ms`, and the generated constants and SSE tables; the scaffold
+  `nucleosynthesis`, `evolution`, `sse_ms`, `sse_giant`, `sse_track`, `sse`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Ten suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `logging`, and `parity`. The last two replay the golden corpus (446 and 61,343 rows). One
-fuzz harness. The Rust test ledger stands at 143 of 212 (200 unit, 11 integration, 1 doc).
+Eleven suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `logging`, and `parity`. The last two replay the golden corpus (446 and 89,376 rows). One
+fuzz harness. The Rust test ledger stands at 146 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -230,7 +249,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M4, SSE's giant branch and timescales: `sse/giant.rs` (the giant-branch part of `zcnsts.f` and its fits, `zfuncs`),
-`sse/track.rs` (`star.f`'s timescales and characteristic luminosities), and the four public functions that stand on them,
-`mc_fraction_tms`, `hg_luminosity`, `hg_radius` and `rgb_luminosity`. Their model has been checked against Hurley's Fortran
-since M0.
+M5, `sse/hrdiag.rs` (Hurley's `hrdiag.f` at constant mass) and the public types and functions that stand on it: `SsePhase`,
+`StellarType`, `SseOptions`, `StellarState`, `SseTimescales`, `timescales`, `evolve_with` and `evolve_helium_star_with` without
+winds. 79 public items and 12 tests. The plan sets its grid: 966 constant-mass rows and the 16 pinned ones.

@@ -1,7 +1,7 @@
 """sse/track.rs: SSE `star.f`. Arrays are 1-based (D11); like COSMIC, masses above 100 are not capped."""
 from . import sse
 from .giant import MCH, lmcgbf, lzhef, mcgbf, mcgbtf, t_at_core_mass, themsf
-from .num import abs_, max_, min_, powf, powi
+from .num import abs_, div, max_, min_, powf, powi
 
 
 class Track:
@@ -194,13 +194,13 @@ def helium_star(t, mass, mt):
     gb[4] = 5.5e4 / (1.0 + 0.4 * powi(mass, 4))
     gb[5] = 5.0
     gb[6] = 3.0
-    gb[7] = powf(gb[3] / gb[4], 1.0 / (gb[5] - gb[6]))
+    gb[7] = powf(div(gb[3], gb[4]), 1.0 / (gb[5] - gb[6]))
     t.lums[6] = gb[4] * powf(gb[7], gb[5])
     # Helium-star GB timescales
     mc1 = mcgbf(t.lums[2], gb, t.lums[6])
     ts = t.tscls
-    ts[4] = tm + (1.0 / ((gb[5] - 1.0) * gb[8] * gb[4])) * powf(mc1, 1.0 - gb[5])
-    ts[6] = ts[4] - (ts[4] - tm) * powf(gb[7] / mc1, 1.0 - gb[5])
+    ts[4] = tm + div(1.0, (gb[5] - 1.0) * gb[8] * gb[4]) * powf(mc1, 1.0 - gb[5])
+    ts[6] = ts[4] - (ts[4] - tm) * powf(div(gb[7], mc1), 1.0 - gb[5])
     ts[5] = ts[6] + (1.0 / ((gb[6] - 1.0) * gb[8] * gb[3])) * powf(gb[7], 1.0 - gb[6])
     # When Mc = min(Mt, Mc,C,max) on the GB
     mtc = min_(mt, 1.45 * mt - 0.31)

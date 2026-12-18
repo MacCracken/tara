@@ -10,60 +10,59 @@ Performance).
 **Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor
 (the same loop with no call).
 
-Figures are ns per call. "—" is a twin not yet landed. The 28 twins of M2 (2026-12-18, `tests/physics.bcyr`) are the least of three
-runs on one core, less the 3.8 ns of a call that only reads its argument, at a load average of 23 to 30 on 16 threads from
-another session's work, so read them as upper values. Most of each is its correctly rounded primitives, as the plan's §9
-expects: one `log10`, `pow` or `powi` is about 100 to 160 ns here, and `pseudo_voigt_profile` makes ten such calls, where Rust's
-`powi` is two to four multiplications. `star_new` and `star_builder` make none: theirs is validation, and records passed through
-memory.
-
-The ten twins of M3 (2026-12-18, `tests/sse.bcyr`) were timed the same way, less a floor of 6.2 ns, at a load average of 21 to 32.
-They are 6 to 32 times 1.1.0's, because nearly all of an SSE fit is `pow`: the main-sequence state of the Sun,
-`sse_ms_properties`, makes more than sixty correctly rounded calls (P5 put its floor at 8.8 µs).
+Figures are ns per call. "—" is a twin not yet landed. The 41 twins of M2, M3 and M4 (2026-12-18, `tests/physics.bcyr` and
+`tests/sse.bcyr`) are the least of three runs on one core, less the 3.4 and 3.3 ns of a call that only reads its argument, at
+a load average of 12 to 23 on 16 threads from another session's work, so read them as upper values. Most of each is its
+correctly rounded primitives, as the plan's §9 expects. One `log10`, `pow` or `powi` is about 100 to 160 ns here, where Rust's `powi`
+is two to four multiplications.
+- `pseudo_voigt_profile` makes ten such calls. `star_new` and `star_builder` make none: theirs is validation, and records passed
+  through memory.
+- The SSE twins take 5 to 23 times 1.1.0's time. The three that need the giant branch, `sse_hg_luminosity` among them, first make
+  the 92 coefficients of a metallicity, which is most of their 31 to 34 µs; `SseModel` (M6) keeps them.
 
 | Bench | Rust 1.1.0 | spread | Cyrius |
 |---|---:|---:|---:|
 | `star_new` | 34 | ± 6 | 81 |
-| `star_builder` | 35 | ± 3 | 85 |
+| `star_builder` | 35 | ± 3 | 87 |
 | `stellar_mass_to_mu` | 1 | ± 0 | 1 |
 | `temperature_to_peak_wavelength` | 1 | ± 0 | 2 |
-| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 7 |
+| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 6 |
 | `composition_to_lifetime_scale` | 1 | ± 0 | 6 |
-| `core_temp_to_cno_fraction` | 8 | ± 0 | 20 |
+| `core_temp_to_cno_fraction` | 8 | ± 0 | 22 |
 | `luminosity_class_to_abs_magnitude` | 0 | ± 0 | 3 |
-| `luminosity_from_radius_temp` | 1 | ± 0 | 163 |
-| `absolute_bolometric_magnitude` | 6 | ± 0 | 99 |
-| `distance_modulus` | 11 | ± 1 | 97 |
-| `bolometric_correction` | 12 | ± 1 | 129 |
-| `bolometric_correction_cool` | 14 | ± 1 | 122 |
-| `bolometric_correction_hot` | 14 | ± 1 | 133 |
-| `effective_temperature` | 18 | ± 1 | 171 |
-| `log_surface_gravity` | 12 | ± 1 | 101 |
-| `grey_atmosphere_temperature` | 15 | ± 1 | 331 |
-| `kramers_opacity` | 14 | ± 0 | 169 |
-| `mass_luminosity` | 10 | ± 1 | 159 |
-| `main_sequence_lifetime` | 11 | ± 0 | 169 |
-| `evolutionary_phase` | 15 | ± 1 | 184 |
-| `planck_radiance_nm` | 10 | ± 0 | 248 |
-| `doppler_shift` | 1 | ± 0 | 6 |
+| `luminosity_from_radius_temp` | 1 | ± 0 | 167 |
+| `absolute_bolometric_magnitude` | 6 | ± 0 | 100 |
+| `distance_modulus` | 11 | ± 1 | 99 |
+| `bolometric_correction` | 12 | ± 1 | 130 |
+| `bolometric_correction_cool` | 14 | ± 1 | 124 |
+| `bolometric_correction_hot` | 14 | ± 1 | 137 |
+| `effective_temperature` | 18 | ± 1 | 166 |
+| `log_surface_gravity` | 12 | ± 1 | 98 |
+| `grey_atmosphere_temperature` | 15 | ± 1 | 322 |
+| `kramers_opacity` | 14 | ± 0 | 167 |
+| `mass_luminosity` | 10 | ± 1 | 155 |
+| `main_sequence_lifetime` | 11 | ± 0 | 166 |
+| `evolutionary_phase` | 15 | ± 1 | 180 |
+| `planck_radiance_nm` | 10 | ± 0 | 249 |
+| `doppler_shift` | 1 | ± 0 | 7 |
 | `gaussian_profile` | 8 | ± 3 | 71 |
-| `pseudo_voigt_profile` | 45 | ± 5 | 1,502 |
-| `pp_chain_rate` | 2 | ± 0 | 169 |
+| `pseudo_voigt_profile` | 45 | ± 5 | 1,444 |
+| `pp_chain_rate` | 2 | ± 0 | 167 |
 | `cno_cycle_rate` | 17 | ± 1 | 166 |
-| `triple_alpha_rate` | 9 | ± 3 | 387 |
-| `sse_zams_luminosity` | 58 | ± 12 | 1,865 |
-| `sse_zams_radius` | 101 | ± 10 | 2,057 |
-| `sse_zams_properties` | 220 | ± 43 | 4,440 |
-| `sse_t_bgb` | 67 | ± 20 | 425 |
-| `sse_ms_lifetime` | 88 | ± 23 | 1,377 |
-| `sse_tms_luminosity` | 71 | ± 25 | 1,264 |
-| `sse_tms_radius` | 206 | ± 68 | 3,011 |
-| `sse_ms_properties` | 901 | ± 163 | 13,849 |
-| `sse_lbgb` | 109 | ± 5 | 1,555 |
-| `sse_hg_luminosity` | 3,710 | ± 160 | — |
-| `sse_hg_radius` | 3,989 | ± 154 | — |
-| `sse_rgb_luminosity` | 3,757 | ± 221 | — |
-| `sse_rgb_radius` | 183 | ± 15 | 2,347 |
+| `triple_alpha_rate` | 9 | ± 3 | 379 |
+| `sse_zams_luminosity` | 58 | ± 12 | 1,340 |
+| `sse_zams_radius` | 101 | ± 10 | 1,384 |
+| `sse_zams_properties` | 220 | ± 43 | 2,925 |
+| `sse_t_bgb` | 67 | ± 20 | 364 |
+| `sse_ms_lifetime` | 88 | ± 23 | 875 |
+| `sse_tms_luminosity` | 71 | ± 25 | 1,006 |
+| `sse_tms_radius` | 206 | ± 68 | 2,183 |
+| `sse_ms_properties` | 901 | ± 163 | 9,597 |
+| `sse_lbgb` | 109 | ± 5 | 957 |
+| `sse_hg_luminosity` | 3,710 | ± 160 | 30,869 |
+| `sse_hg_radius` | 3,989 | ± 154 | 33,749 |
+| `sse_rgb_luminosity` | 3,757 | ± 221 | 31,478 |
+| `sse_rgb_radius` | 183 | ± 15 | 1,600 |
 | `sse_evolve` | 19,456 | ± 912 | — |
 | `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | — |
 | `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | — |

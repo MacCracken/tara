@@ -237,3 +237,29 @@ The same comparison for the sixteen functions of M3, over M from 0.1 to 250, six
 
 Inside the fits' own range (0.1 to 100 solar masses, Z from 0.0001 to 0.03) the largest relative difference is 1.9e-15, in
 `tms_radius`. SSE's reference values in 1.1.0's tests hold at their 1e-9.
+
+## Class F (1) — SSE's giant branch on 1.1.0's primitives (M4, 2026-12-18, measured)
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `hg_luminosity` | 1,037 | 125 | 3 |
+| `hg_radius` | 1,037 | 85 | 3 |
+| `rgb_luminosity` | 1,037 | 3 | 11 |
+| `GbCoeffs::new` | 75 | 75 | 12 |
+| `GbCoeffs::lbgbf` | 506 | 1 | 1 |
+| `GbCoeffs::lbagbf` | 1,012 | 4 | 2 |
+| `GbCoeffs::mcheif` | 1,012 | 205 | 5 |
+| `GbCoeffs::mcagbf` | 506 | 70 | 1 |
+| `GbCoeffs::thef` | 2,046 | 275 | 18 |
+| `GbCoeffs::tblf` | 506 | 13 | 5 |
+| `GbCoeffs::lzahbf` | 1,540 | 374 | 88 |
+| `GbCoeffs::rzahbf` | 1,540 | 159 | 5 |
+| `lmcgbf` | 162 | 1 | 1 |
+| `lzhef` | 152 | 67 | 3 |
+| `rzhef` | 152 | 18 | 2 |
+| `themsf` | 152 | 56 | 2 |
+| `rhehgf` | 64 | 1 | 45 |
+
+`star`, the whole of `star.f`, has 8,886 rows of 33 cells. All but a handful agree to 1.3e-15. The exceptions are rows placed on a branch
+on purpose, such as a star whose current mass is exactly its core's: there the last bit of glibc's `pow` tips 1.1.0 into the other
+branch, and a time or a luminosity changes. Every such row was checked to sit on a branch.

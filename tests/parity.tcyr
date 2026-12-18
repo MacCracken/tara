@@ -21,6 +21,9 @@ include "src/nucleosynthesis.cyr"
 include "src/evolution.cyr"
 include "src/sse_data.cyr"
 include "src/sse_ms.cyr"
+include "src/sse_giant.cyr"
+include "src/sse_track.cyr"
+include "src/sse.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_fns.cyr"
@@ -61,6 +64,32 @@ fn _par_math(fp, n): i64 {
     if (_par_eq(fp, n, "f64::is_nan") == 1) { _par_got(105, f64_is_nan(x)); return 1; }
     if (_par_eq(fp, n, "f64::is_finite") == 1) { _par_got(105, f64_is_finite(x)); return 1; }
     return 0;
+}
+
+# Records the `count` f64s at `p`, a record's cells in order.
+fn _par_got_cells(p, count): i64 {
+    var k = 0;
+    while (k < count) {
+        _par_got(102, load64(p + 8 * k));
+        k = k + 1;
+    }
+    return 0;
+}
+
+# SSE's coefficients for the metallicity whose bits are `_par_sse_z`, once `_par_sse_made` is 1.
+var _par_sse_c: i64[92];
+var _par_sse_z = 0;
+var _par_sse_made = 0;
+
+# The coefficients for z, made again only when z is another than the row before's.
+#must_use
+fn _par_sse_coeffs(z: f64): *TaraSseCoeffs {
+    if (_par_sse_made == 0 || load64(&z) != _par_sse_z) {
+        _tara_sse_coeffs_new(&_par_sse_c, z);
+        _par_sse_z = load64(&z);
+        _par_sse_made = 1;
+    }
+    return &_par_sse_c;
 }
 
 # The TARA_ERR_* code an `e:TaraError.<Variant>` token names, or -1.

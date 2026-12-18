@@ -43,6 +43,9 @@ modules = [
     "src/evolution.cyr",
     "src/sse_data.cyr",
     "src/sse_ms.cyr",
+    "src/sse_giant.cyr",
+    "src/sse_track.cyr",
+    "src/sse.cyr",
 ]
 
 # [features]: none yet. A Cyrius feature must select an optional dependency, so `optics` (prakash), `thermal` (ushma)

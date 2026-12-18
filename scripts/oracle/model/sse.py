@@ -588,7 +588,7 @@ def hg_luminosity(mass, z, tau_hg):
     tau = clamp(tau_hg, 0.0, 1.0)
     c = giant.GbCoeffs(z)
     t = track.star(c, 1, mass, mass)
-    return t.lums[2] * powf(t.lums[3] / t.lums[2], tau)
+    return t.lums[2] * powf(div(t.lums[3], t.lums[2]), tau)
 
 
 def hg_radius(mass, z, tau_hg):

@@ -4,14 +4,14 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**143 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**146 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
 | M1 | 6 | 6 |
 | M2 | 98 | 98 |
 | M3 | 39 | 39 |
-| M4 | 3 | 0 |
+| M4 | 3 | 3 |
 | M5 | 12 | 0 |
 | M6 | 22 | 0 |
 | M7 | 20 | 0 |
@@ -165,9 +165,9 @@
 | `src/sse.rs` | `lbgb_increases_with_mass` | M3 | `tests/sse_ms.tcyr:197` |
 | `src/sse.rs` | `rgb_radius_solar` | M3 | `tests/sse_ms.tcyr:197` |
 | `src/sse.rs` | `rgb_radius_increases_with_luminosity` | M3 | `tests/sse_ms.tcyr:197` |
-| `src/sse.rs` | `mc_fraction_tms_solar` | M4 | — |
-| `src/sse.rs` | `hg_luminosity_boundaries` | M4 | — |
-| `src/sse.rs` | `hg_radius_increases` | M4 | — |
+| `src/sse.rs` | `mc_fraction_tms_solar` | M4 | `tests/sse.tcyr:21` |
+| `src/sse.rs` | `hg_luminosity_boundaries` | M4 | `tests/sse.tcyr:21` |
+| `src/sse.rs` | `hg_radius_increases` | M4 | `tests/sse.tcyr:21` |
 | `src/sse.rs` | `evolve_solar_ms` | M6 | — |
 | `src/sse.rs` | `evolve_solar_hg` | M6 | — |
 | `src/sse.rs` | `evolve_solar_rgb` | M6 | — |

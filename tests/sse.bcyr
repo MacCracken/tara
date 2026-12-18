@@ -10,6 +10,9 @@ include "src/json.cyr"
 include "src/luminosity.cyr"
 include "src/sse_data.cyr"
 include "src/sse_ms.cyr"
+include "src/sse_giant.cyr"
+include "src/sse_track.cyr"
+include "src/sse.cyr"
 
 const CALLS = 2048;       # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
@@ -19,6 +22,7 @@ var one: f64[1] = {1.0};
 var z_sun: f64[1] = {0.02};
 var age: f64[1] = {4600000000.0};
 var hundred: f64[1] = {100.0};
+var half: f64[1] = {0.5};
 var sink = 0;
 
 # The floor.
@@ -89,6 +93,24 @@ fn b_sse_rgb_radius(): i64 {
     return load64(&r);
 }
 
+# tara_sse_hg_luminosity.
+fn b_sse_hg_luminosity(): i64 {
+    var r: f64 = tara_sse_hg_luminosity(one[0], z_sun[0], half[0]);
+    return load64(&r);
+}
+
+# tara_sse_hg_radius.
+fn b_sse_hg_radius(): i64 {
+    var r: f64 = tara_sse_hg_radius(one[0], z_sun[0], half[0]);
+    return load64(&r);
+}
+
+# tara_sse_rgb_luminosity.
+fn b_sse_rgb_luminosity(): i64 {
+    var r: f64 = tara_sse_rgb_luminosity(one[0], z_sun[0], half[0]);
+    return load64(&r);
+}
+
 # Times WINDOWS windows of CALLS calls of the function at `f`.
 fn measure(name, f) {
     var b = bench_new(name);
@@ -120,6 +142,9 @@ fn main(): i64 {
     measure("sse_tms_radius", &b_sse_tms_radius);
     measure("sse_ms_properties", &b_sse_ms_properties);
     measure("sse_lbgb", &b_sse_lbgb);
+    measure("sse_hg_luminosity", &b_sse_hg_luminosity);
+    measure("sse_hg_radius", &b_sse_hg_radius);
+    measure("sse_rgb_luminosity", &b_sse_rgb_luminosity);
     measure("sse_rgb_radius", &b_sse_rgb_radius);
     return sink & 0;
 }

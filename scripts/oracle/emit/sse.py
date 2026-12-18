@@ -94,6 +94,14 @@ def args(name, params):
         out += [(m, 0.02, t) for m in (0.3, 1.0, 30.0) for t in SPECIAL + [4.6e9]]
     elif params == ["mass", "luminosity_solar", "z"]:
         out = [(m, ten(rng, -1.0, 5.5), z) for m, z in stars(rng)] + [(m, l, 0.02) for m in (1.0, 5.0) for l in SPECIAL]
+    elif params in (["mass", "z", "tau_hg"], ["mass", "z", "tau_rgb"]):
+        from emit import sse_giant as late
+        out = [(m, z, rng.random()) for z in ZS for m in late.masses(late.coeffs(z), *late.turns(z))]
+        out += [(m, z, t) for z in ZS for m in SOME for t in (0.0, 1.0, *near(1.0), -0.1, 1.5, NAN, INF, -INF)]
+        out += [(m, z, rng.random()) for z in Z_EDGES + late.Z_MORE for m in SOME]
+        out += [(m, z, 0.5) for m, z in itertools.product(SPECIAL, (0.02, NAN))] + [(1.05, z, 0.5) for z in SPECIAL]
+    elif params == ["mass"]:
+        out = [(m,) for m in SPECIAL + MASSES + [ten(rng, -1.5, 2.4) for _ in range(150)]]
     elif params in (["mass", "ze"], ["mass", "ze", "z"]):
         held = ((m, sse.clamp(z, 1e-4, 0.03)) for m, z in stars(rng))
         out = [(m, sse.zeta(z), z)[:len(params)] for m, z in held if m > 0 or m != m]
