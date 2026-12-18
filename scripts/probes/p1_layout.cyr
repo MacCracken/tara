@@ -1,0 +1,173 @@
+# P1's cost half (D19): four layouts of SSE's private blocks, timed in an hrdiag-shaped step that reads 20 cells of a
+# track and combines them. Every index in 1.1.0's SSE code is a constant, so all four can spell every access.
+# Run by scripts/probes/run.sh --timing, alone on one pinned core.
+
+# (1) Blocks in the record's allocation, reached through *f64 fields: t.tscls[1].
+struct P1Ptr { tm: f64; tn: f64; tscls: *f64; lums: *f64; gb: *f64; }
+# (2) Each cell a named field: t.tscls_1. (3) reads (2)'s bytes by raw offset, (4) through a fn per block.
+struct P1Named {
+    tm: f64; tn: f64;
+    tscls_0: f64; tscls_1: f64; tscls_2: f64; tscls_3: f64; tscls_4: f64; tscls_5: f64; tscls_6: f64; tscls_7: f64;
+    tscls_8: f64; tscls_9: f64; tscls_10: f64; tscls_11: f64; tscls_12: f64; tscls_13: f64; tscls_14: f64;
+    lums_0: f64; lums_1: f64; lums_2: f64; lums_3: f64; lums_4: f64; lums_5: f64; lums_6: f64; lums_7: f64; lums_8: f64;
+    gb_0: f64; gb_1: f64; gb_2: f64; gb_3: f64; gb_4: f64; gb_5: f64; gb_6: f64; gb_7: f64; gb_8: f64; gb_9: f64;
+}
+const TS = offsetof(P1Named, tscls_0);
+const LU = offsetof(P1Named, lums_0);
+const GB = offsetof(P1Named, gb_0);
+
+# Cell i of each block, by call: the accessor form.
+fn ts_at(p, i): f64 { return load64(p + TS + i * 8); }
+fn lu_at(p, i): f64 { return load64(p + LU + i * 8); }
+fn gb_at(p, i): f64 { return load64(p + GB + i * 8); }
+
+# The step through *f64 fields.
+fn step_ptr(t: *P1Ptr, x: f64): f64 {
+    var r: f64 = (x - t.tscls[1]) / (t.tscls[2] - t.tscls[1]);
+    r = r + (t.lums[3] + r * (t.lums[4] - t.lums[3])) * t.gb[4];
+    r = r + (t.tscls[4] - x) * t.gb[5] + (t.tscls[5] - x) * t.gb[6];
+    r = r + t.lums[6] * t.gb[3] - t.lums[5] * t.tscls[3];
+    r = r + (t.tscls[13] - t.tscls[7]) * t.gb[8] + (t.lums[7] - t.lums[8]) * t.gb[9];
+    return r * t.tm + t.tn;
+}
+
+# The step through named fields.
+fn step_named(t: *P1Named, x: f64): f64 {
+    var r: f64 = (x - t.tscls_1) / (t.tscls_2 - t.tscls_1);
+    r = r + (t.lums_3 + r * (t.lums_4 - t.lums_3)) * t.gb_4;
+    r = r + (t.tscls_4 - x) * t.gb_5 + (t.tscls_5 - x) * t.gb_6;
+    r = r + t.lums_6 * t.gb_3 - t.lums_5 * t.tscls_3;
+    r = r + (t.tscls_13 - t.tscls_7) * t.gb_8 + (t.lums_7 - t.lums_8) * t.gb_9;
+    return r * t.tm + t.tn;
+}
+
+# The step through one fn call a cell.
+fn step_call(t: *P1Named, x: f64): f64 {
+    var p = t;
+    var r: f64 = (x - ts_at(p, 1)) / (ts_at(p, 2) - ts_at(p, 1));
+    r = r + (lu_at(p, 3) + r * (lu_at(p, 4) - lu_at(p, 3))) * gb_at(p, 4);
+    r = r + (ts_at(p, 4) - x) * gb_at(p, 5) + (ts_at(p, 5) - x) * gb_at(p, 6);
+    r = r + lu_at(p, 6) * gb_at(p, 3) - lu_at(p, 5) * ts_at(p, 3);
+    r = r + (ts_at(p, 13) - ts_at(p, 7)) * gb_at(p, 8) + (lu_at(p, 7) - lu_at(p, 8)) * gb_at(p, 9);
+    return r * t.tm + t.tn;
+}
+
+# The step through block pointers held in locals, subscripted.
+fn step_local(t: *P1Ptr, x: f64): f64 {
+    var ts: *f64 = t.tscls;
+    var lu: *f64 = t.lums;
+    var gb: *f64 = t.gb;
+    var r: f64 = (x - ts[1]) / (ts[2] - ts[1]);
+    r = r + (lu[3] + r * (lu[4] - lu[3])) * gb[4];
+    r = r + (ts[4] - x) * gb[5] + (ts[5] - x) * gb[6];
+    r = r + lu[6] * gb[3] - lu[5] * ts[3];
+    r = r + (ts[13] - ts[7]) * gb[8] + (lu[7] - lu[8]) * gb[9];
+    return r * t.tm + t.tn;
+}
+
+# A raw address as the named-field record, and as a block of f64 cells.
+fn as_named(p): *P1Named { return p; }
+fn as_f64s(p): *f64 { return p; }
+
+# The harness's own cost: the same loop on an f64 fn that reads nothing.
+fn step_floor(t, x: f64): f64 { return x; }
+
+const ITERS = 50000;      # steps a round
+const ROUNDS = 101;       # rounds a layout; the layouts alternate within each round, so a busy host slows them alike
+const FORMS = 5;
+
+# One round of one layout: (nanoseconds, the sum's bits).
+fn round_of(form, h: *P1Ptr, n: *P1Named): (i64, i64) {
+    var sum: f64 = 0.0;
+    var r: f64 = 0.0;
+    var i = 0;
+    var t0 = clock_now_ns();
+    while (i < ITERS) {
+        var x: f64 = f64_from(i & 1023) * 0.0009765625;
+        if (form == 0) { r = step_floor(n, x); }
+        if (form == 1) { r = step_ptr(h, x); }
+        if (form == 2) { r = step_named(n, x); }
+        if (form == 3) { r = step_call(n, x); }
+        if (form == 4) { r = step_local(h, x); }
+        sum = sum + r;
+        i = i + 1;
+    }
+    var t1 = clock_now_ns();
+    return (t1 - t0, load64(&sum));
+}
+
+# The layout's name.
+fn form_name(form): i64 {
+    if (form == 0) { return "floor"; }
+    if (form == 1) { return "ptr_field"; }
+    if (form == 2) { return "named_field"; }
+    if (form == 3) { return "accessor_call"; }
+    return "ptr_local";
+}
+
+# Fills one track in each layout, runs the rounds, prints each layout's minimum and median in picoseconds a step.
+fn main(): i64 {
+    alloc_init();
+    var cells = 15 + 9 + 10;
+    var n = alloc(sizeof(P1Named));
+    var blocks = alloc(cells * 8);
+    var k = 0;
+    while (k < cells) {
+        var v: f64 = 0.75 + f64_from(k * k % 17) * 0.3125;
+        store64(n + TS + k * 8, load64(&v));
+        store64(blocks + k * 8, load64(&v));
+        k = k + 1;
+    }
+    var tn: *P1Named = as_named(n);
+    tn.tm = 1.25;
+    tn.tn = 0.5;
+    var h: P1Ptr;
+    h.tm = 1.25;
+    h.tn = 0.5;
+    h.tscls = as_f64s(blocks);
+    h.lums = as_f64s(blocks + 15 * 8);
+    h.gb = as_f64s(blocks + 24 * 8);
+
+    var times = alloc(FORMS * ROUNDS * 8);
+    var sums: i64[FORMS];
+    var round = 0;
+    var form = 0;
+    while (round < ROUNDS) {
+        form = 0;
+        while (form < FORMS) {
+            var ns, bits = round_of(form, &h, tn);
+            # Insert in order: the round's time into this layout's sorted row.
+            var row = times + form * ROUNDS * 8;
+            var j = round;
+            while (j > 0 && load64(row + (j - 1) * 8) > ns) {
+                store64(row + j * 8, load64(row + (j - 1) * 8));
+                j = j - 1;
+            }
+            store64(row + j * 8, ns);
+            sums[form] = bits;
+            form = form + 1;
+        }
+        round = round + 1;
+    }
+    form = 0;
+    while (form < FORMS) {
+        var r2 = times + form * ROUNDS * 8;
+        var name = form_name(form);
+        print(name, strlen(name));
+        print(" min_ps ", 8);
+        print_num(load64(r2) * 1000 / ITERS);
+        print(" median_ps ", 11);
+        print_num(load64(r2 + (ROUNDS / 2) * 8) * 1000 / ITERS);
+        println("");
+        form = form + 1;
+    }
+    if (sums[2] != sums[1] || sums[3] != sums[1] || sums[4] != sums[1]) {
+        println("p1_layout: the layouts give different sums");
+        return 1;
+    }
+    println("p1_layout: every layout gives the same bits");
+    return 0;
+}
+
+var p1_status = main();
+sys_exit_group(p1_status);

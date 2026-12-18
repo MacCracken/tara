@@ -1,0 +1,930 @@
+# chrono.cyr — time and duration utilities
+# Usage: include "lib/chrono.cyr"
+# Calendar (6.7.21): proleptic Gregorian for every year an i64 epoch reaches, before 1970 too.
+# iso8601 writes a year outside 0000-9999 in ISO 8601's expanded form ("+10000-...", "-0001-...");
+# iso8601_parse's -1 error is also 1969-12-31T23:59:59Z, so iso8601_parse_ok carries a flag.
+# Includes its own definers (6.6.9): syscalls.cyr (clock_gettime; the agnos uptime/sleep
+# wrappers), alloc.cyr + string.cyr (the formatters), atomic.cyr (the init fence).
+# v6.5.39: atomic.cyr, for the aarch64 release fence on the lazy-init publish below.
+# ⚠ MEASURED ZERO COST: alloc.cyr already pulls atomic.cyr and includes are once-only, so
+# adding this changed NOTHING — A/B on tests/tcyr/stdlib/chrono.tcyr is byte-identical on
+# x86-linux, PE and the bare-metal kernel fixture. The proposal listed the include cost as
+# part of the decision; it is not.
+include "lib/atomic.cyr"
+# 6.6.9: the syscall peer (sys_uptime_us / sys_time_unix / sys_sleep_ms on agnos), alloc and
+# string were all called and none included. CHANGELOG [6.6.9]
+include "lib/syscalls.cyr"
+include "lib/alloc.cyr"
+include "lib/string.cyr"
+
+var CLOCK_REALTIME = 0;
+var CLOCK_MONOTONIC = 1;
+
+# Windows monotonic nanoseconds from QueryPerformanceCounter.
+#
+# ⛔ v6.6.5 — THE TWO ROUTES ARE SPELLED RAW HERE ON PURPOSE. The first cut of this bite
+# called `sys_qpc_ns()` from lib/syscalls_windows.cyr, which made chrono.cyr STOP BEING
+# SELF-SUFFICIENT: this file includes only atomic.cyr, every other clock arm in it is a
+# bare `syscall(...)` builtin, and a consumer whose `[deps] stdlib` lists "chrono" without
+# "syscalls" therefore stopped building for PE with `undefined function 'sys_qpc_ns'`.
+# Nothing in-repo caught it (every in-repo consumer pulls lib/syscalls.cyr) and the
+# vendoring closure cannot rescue it either — it derives its edges from
+# literal `include "lib/X.cyr"` lines, and there is no chrono→syscalls edge. Pinned by
+# tests/gates/toolchain/bench_timer_floor_measured.sh axis E, which
+# cross-builds a chrono-only consumer for PE. CHANGELOG [6.6.5].
+#
+# 0xF038 = 61496 → kernel32!QueryPerformanceCounter(LARGE_INTEGER*)
+# 0xF039 = 61497 → kernel32!QueryPerformanceFrequency(LARGE_INTEGER*)
+# Both return the Win32 BOOL and write a 64-bit count at the pointer argument.
+#
+# The ns conversion is SPLIT so it cannot overflow: a raw `count * 1e9` wraps i64 after
+# ~29 years of uptime at a 10 MHz counter. A non-positive frequency (impossible on any
+# supported Windows) falls back to GetTickCount64 × 1e6 — coarse beats wrong-scaled and
+# silent. Mirrors lib/syscalls_windows.cyr's sys_qpc_ns; the two are pinned to agree by
+# the same gate axis.
+var _chrono_qpf_hz = 0;
+#ifdef CYRIUS_TARGET_AGNOS
+var _chrono_agnos_ms40 = 0;   # 1 once #95 has answered < 0 — see clock_now_ns
+#endif
+fn _chrono_qpc_ns(): i64 {
+    #ifdef CYRIUS_TARGET_WIN
+    var c[16];
+    if (_chrono_qpf_hz == 0) {
+        store64(&c, 0);
+        syscall(61497, &c);                  # QueryPerformanceFrequency(&hz)
+        _chrono_qpf_hz = load64(&c);
+    }
+    if (_chrono_qpf_hz <= 0) {
+        return syscall(228, 1, &c) * 1000000;    # GetTickCount64 ms -> ns
+    }
+    store64(&c, 0);
+    syscall(61496, &c);                      # QueryPerformanceCounter(&count)
+    var t = load64(&c);
+    return (t / _chrono_qpf_hz) * 1000000000 + ((t % _chrono_qpf_hz) * 1000000000) / _chrono_qpf_hz;
+    #endif
+    return 0;
+}
+
+# Get current time in nanoseconds (monotonic clock).
+#
+# ⛔ v6.6.1 — AGNOS NOW READS #95 (uptime_us, rdtsc), NOT #40 (uptime_ms, timer_ticks).
+# A foreground `run` program on AGNOS executes with IF CLEARED — only /bin/agnsh gets IF=1 —
+# so the 100 Hz timer ISR never fires, `timer_ticks` never advances, and #40 is FROZEN for
+# that program's entire run. Anything timing itself with it measured exactly zero, forever,
+# with no error. #95 is read via rdtsc and needs no interrupts, so it is the only correct
+# monotonic source on that path.
+#
+# ⚠ The trap was already documented TWO FILES AWAY, above the wrapper this function did not
+# call (`lib/syscalls_x86_64_agnos.cyr`, sys_uptime_us): "*#95 is the only correct clock
+# there*". AGNOS's own ABI note records that it cost two iron burns on the 3D arc's rung-10
+# gate before it was understood. The general-purpose clock still walked into it for four
+# minors. Filed 2026-09-07 from sakshi's 2.5.0 P(-1) audit.
+#
+# v6.2.6 bound it to #40 and that was correct WHEN WRITTEN — #95 did not exist yet.
+# Resolution improves as a side effect: µs rather than the 10 ms tick.
+#
+# ⛔ #95 ANSWERS -1 WHEN TSC CALIBRATION WAS REFUSED, and that is PERMANENT for the boot (and
+# ALWAYS under mirshi, which does not emulate #95). Multiplying the sentinel gave -1000 ns and
+# clock_now_ms truncated it to exactly 0 — a clock that stood still, so every
+# `while (clock_now_ms() - t0 < N)` wait on such a boot spun forever. So: #95 first, and on
+# the first negative answer LATCH to #40 (since agnos 1.57.7 #40 rides the calibrated TSC and
+# on a refused boot it is ticks x10, degraded but advancing). The latch, not a per-call retry:
+# one ENOSYS line under mirshi instead of one per read, one syscall per read instead of two,
+# and it cannot jump BACKWARDS from ms-since-boot to µs-since-calibration on a TSC_SELFTEST
+# kernel where #95 can turn valid mid-run. An idempotent scalar every thread computes the
+# same way, like _chrono_qpf_hz above. ⚠ On agnos <= 1.57.6 a foreground program on a
+# refused boot has NO working clock at all (#40 is frozen at IF=0). CHANGELOG [6.6.7]
+fn clock_now_ns(): i64 {
+    #ifdef CYRIUS_TARGET_AGNOS
+    if (_chrono_agnos_ms40 == 0) {
+        var us = sys_uptime_us();
+        if (us >= 0) { return us * 1000; }
+        _chrono_agnos_ms40 = 1;
+    }
+    return sys_uptime_ms() * 1000000;
+    #endif
+    #ifndef CYRIUS_TARGET_AGNOS
+    var ts[16];
+    #ifdef CYRIUS_TARGET_MACOS
+    # v6.2.13 (issue 2026-06-16): the **arm64** Mach-O backend routes syscall(228)
+    # to libSystem `_clock_gettime_nsec_np(clock_id)`, which RETURNS the ns count
+    # in the return register — it does NOT fill the `&ts` timespec. So take the
+    # return value (ns) with the Darwin id; `&ts` is just the 3rd-arg placeholder
+    # the route expects.
+    # x86-macOS takes this SAME arm and is not "dead": since v6.5.16 EMACHO_CLOCK_X86 issues
+    # BSD gettimeofday and returns ns in rax — the same return-value contract. For clock id 0
+    # it is the timeval composed to ns (wall time, µs resolution); for EVERY other id, since
+    # 6.6.12, it is the mach_absolute_time gettimeofday copies out through its third argument,
+    # which is ns at Intel's 1:1 timebase — so this id-4 read is monotonic there too (until
+    # 6.6.12 the id was ignored and it was the REALTIME clock). It ALSO writes a timeval into
+    # `&ts` for every id, which is why nothing may read the buffer. This line read "x86-macOS
+    # does not route 228 → clock stays dead there; HELD" until 6.6.8; lib/bench.cyr's twin was
+    # corrected at 6.6.5.
+    # ⚠ The raw-228 contract across the reroutes is "returns the value; the buffer is
+    # unspecified": ns in the return register on both Macs (ms on PE, GetTickCount64), with
+    # arm64-macOS and PE never touching the buffer and x86-macOS filling a timeval. Portable
+    # code calls clock_now_ns() rather than spelling 228. CHANGELOG [6.6.8]
+    #
+    # ⚠ v6.6.5: id **4** (CLOCK_MONOTONIC_RAW → mach_continuous_time), not 6. Darwin's
+    # CLOCK_MONOTONIC (6) is `gettimeofday - boottime` in Apple's Libc
+    # (gen/clock_gettime.c) and its `clock_getres` is NSEC_PER_USEC — MICROSECOND
+    # resolution, which is the 1,000 ns tick measured on ecb and ach. lib/sakshi.cyr and
+    # src/backend/common/runtime.cyr `_prof_clock_ns` already passed 4. CHANGELOG [6.6.5].
+    return syscall(228, 4, &ts);
+    #endif
+    #ifdef CYRIUS_TARGET_WIN
+    # v6.6.5: QueryPerformanceCounter (PE reroutes 0xF038/0xF039), ~100 ns tick.
+    # v6.2.13 bound this to syscall(228) → kernel32!GetTickCount64, whose counter
+    # advances in **15 ms** steps — so every duration under 15 ms measured as 0 or as
+    # one whole tick, on every cyrius program on Windows. QPC is the monotonic source
+    # (since system start; never wraps in practice). Spelled raw in `_chrono_qpc_ns`
+    # above so this module stays self-sufficient — see the note there.
+    return _chrono_qpc_ns();
+    #endif
+    #ifndef CYRIUS_TARGET_MACOS
+    #ifndef CYRIUS_TARGET_WIN
+    syscall(228, CLOCK_MONOTONIC, &ts);
+    return load64(&ts) * 1000000000 + load64(&ts + 8);
+    #endif
+    #endif
+    #endif
+}
+
+# Get current time in milliseconds (monotonic)
+fn clock_now_ms(): i64 {
+    return clock_now_ns() / 1000000;
+}
+
+# Get current epoch seconds (wall clock). v6.2.3: agnos now has a real
+# wall clock via time_unix(#46, RTC-derived) — returns whole Unix seconds
+# (no sub-second), or 0 if the RTC is mid-update/unreadable (callers treat
+# 0 as "unknown", not epoch; sigil's _x509_in_window skips the cert window
+# when now==0). This is what tls_native's cert-validity check binds to.
+fn clock_epoch_secs(): i64 {
+    #ifdef CYRIUS_TARGET_AGNOS
+    return sys_time_unix();
+    #endif
+    #ifndef CYRIUS_TARGET_AGNOS
+    var ts[16];
+    #ifdef CYRIUS_TARGET_MACOS
+    # v6.2.13: Darwin CLOCK_REALTIME=0; _clock_gettime_nsec_np RETURNS ns since
+    # epoch → /1e9 = whole seconds (see clock_now_ns for the return-vs-buffer note).
+    return syscall(228, 0, &ts) / 1000000000;
+    #endif
+    #ifdef CYRIUS_TARGET_WIN
+    # v6.2.13: Windows has no clock_gettime — GetSystemTimeAsFileTime (PE reroute
+    # 0xF01B) fills a FILETIME (100ns ticks since 1601-01-01 UTC) at &ts; convert
+    # to Unix epoch seconds: /1e7 (100ns→s) minus the 1601→1970 gap (11644473600 s).
+    syscall(0xF01B, &ts);
+    return load64(&ts) / 10000000 - 11644473600;
+    #endif
+    #ifndef CYRIUS_TARGET_MACOS
+    #ifndef CYRIUS_TARGET_WIN
+    syscall(228, CLOCK_REALTIME, &ts);
+    return load64(&ts);
+    #endif
+    #endif
+    #endif
+}
+
+# Get current epoch nanoseconds (wall clock). v6.2.3: agnos derives ns from
+# the whole-second time_unix(#46) — sub-second resolution is unavailable
+# (RTC granularity), so the low 9 digits are always zero. 0 stays "unknown".
+fn clock_epoch_ns(): i64 {
+    #ifdef CYRIUS_TARGET_AGNOS
+    return sys_time_unix() * 1000000000;
+    #endif
+    #ifndef CYRIUS_TARGET_AGNOS
+    var ts[16];
+    #ifdef CYRIUS_TARGET_MACOS
+    # v6.2.13: Darwin CLOCK_REALTIME=0; _clock_gettime_nsec_np RETURNS ns since
+    # epoch directly (see clock_now_ns for the return-vs-buffer note).
+    return syscall(228, 0, &ts);
+    #endif
+    #ifdef CYRIUS_TARGET_WIN
+    # v6.2.13: GetSystemTimeAsFileTime (0xF01B) fills a FILETIME (100ns ticks since
+    # 1601) at &ts; shift to the 1970 epoch (116444736000000000 ticks) and ×100 → ns.
+    syscall(0xF01B, &ts);
+    return (load64(&ts) - 116444736000000000) * 100;
+    #endif
+    #ifndef CYRIUS_TARGET_MACOS
+    #ifndef CYRIUS_TARGET_WIN
+    syscall(228, CLOCK_REALTIME, &ts);
+    return load64(&ts) * 1000000000 + load64(&ts + 8);
+    #endif
+    #endif
+    #endif
+}
+
+# Duration struct: {secs: i64, nsecs: i64} = 16 bytes
+fn dur_new(secs, nsecs): i64 {
+    var d = alloc(16);
+    if (d == 0) { return 0; }
+    store64(d, secs);
+    store64(d + 8, nsecs);
+    return d;
+}
+
+# Get seconds component of a duration
+fn dur_secs(d): i64 { return load64(d); }
+# Get nanoseconds component of a duration
+fn dur_nsecs(d): i64 { return load64(d + 8); }
+
+# Convert duration to total milliseconds
+fn dur_to_ms(d): i64 {
+    return load64(d) * 1000 + load64(d + 8) / 1000000;
+}
+
+# Convert duration to total nanoseconds
+fn dur_to_ns(d): i64 {
+    return load64(d) * 1000000000 + load64(d + 8);
+}
+
+# Measure elapsed time between two ns timestamps
+fn dur_between(start_ns, end_ns): i64 {
+    var diff = end_ns - start_ns;
+    return dur_new(diff / 1000000000, diff % 1000000000);
+}
+
+# Sleep for ms milliseconds (blocking). Portable across targets — v6.0.65
+# replaced the raw `syscall(35)` (Linux nanosleep) that faulted off Linux:
+# Darwin has NO plain `nanosleep` BSD syscall (XNU implements it over
+# semaphore primitives) and PE never routed 35, so on macOS/Windows the old
+# body emitted a bad `svc`/illegal-instruction. `poll(NULL, 0, ms)` is the
+# portable ms-granular sleep — `poll` (syscall 7 → Darwin 230) is already
+# rerouted on both Mach-O backends and works on Linux; Windows uses kernel32
+# `Sleep`. v6.2.6: agnos binds the real sleep_ms (#41, since kernel 1.43.x;
+# was a no-op fall-through through v6.2.5 under the obsolete "no sleep in the
+# frozen 0-33 surface" note, which made every agnos poll loop busy-spin).
+# See CHANGELOG [6.0.65]/[6.2.6], issues 2026-06-04-macos-nanosleep-syscall-35-not-in-esysxlat,
+# 2026-06-14-chrono-agnos-monotonic-sleep-stale-stubs.
+# `ms` < 0 sleeps 0 and `ms` > INT_MAX sleeps INT_MAX (~24.8 days), on EVERY arm. ⛔ Until 6.6.20
+# only agnos guarded it: poll's timeout is a C int where a negative value means "no limit", and
+# Sleep's is a DWORD, so a computed `sleep_ms(deadline - now)` that had gone negative hung for
+# ever on Linux and macOS (~49.7 days on Windows), and 2^32 + 5 slept 5 ms. CHANGELOG [6.6.20]
+fn sleep_ms(ms): i64 {
+    var t = ms;
+    if (t < 0) { t = 0; }
+    if (t > 0x7FFFFFFF) { t = 0x7FFFFFFF; }
+    #ifdef CYRIUS_TARGET_AGNOS
+    if (t <= 0) { return 0; }
+    sys_sleep_ms(t);                # sleep_ms(ms) — #41, blocks ~ms
+    return 0;
+    #endif
+    #ifdef CYRIUS_TARGET_WIN
+    # Sleep(ms) via kernel32 (PE reroute 0xF00F). nanosleep(35) was never routed
+    # on PE, and WaitForSingleObject on the current process/thread pseudo-handle
+    # returns immediately (doesn't block) — verified on cass — so a real Sleep
+    # reroute is the correct path.
+    syscall(0xF00F, t);             # Sleep(ms)
+    return 0;
+    #endif
+    #ifdef CYRIUS_TARGET_MACOS
+    syscall(7, 0, 0, t);            # poll(NULL, 0, ms) — 7→230 on Darwin
+    return 0;
+    #endif
+    #ifdef CYRIUS_TARGET_LINUX
+    syscall(7, 0, 0, t);            # poll(NULL, 0, ms)
+    return 0;
+    #endif
+    # cx: the same poll(NULL, 0, ms), which cxvm serves as a sleep on every host (the host's poll,
+    # or Sleep on Windows). It was a no-op here until 6.7.16, so a cx wait loop that slept between
+    # tries ended at once (audit_walk_fifo.tcyr's 5 s window was ~0). CHANGELOG [6.7.16]
+    #ifdef CYRIUS_TARGET_CX
+    syscall(7, 0, 0, t);            # poll(NULL, 0, ms)
+    return 0;
+    #endif
+    # any other target: no-op (agnos handled above)
+    return 0;
+}
+
+# ================================================================
+# ISO-8601 formatting and parsing
+#
+# The calendar is the PROLEPTIC GREGORIAN one, for every year an i64 epoch reaches: a negative
+# epoch is a date before 1970-01-01 (-1 is 1969-12-31T23:59:59Z), year 0 is 1 BC and a leap
+# year, and the conversions are Howard Hinnant's days_from_civil / civil_from_days, O(1) in
+# the year. Until 6.7.21 every routine here counted forward from 1970 and had no backward
+# path: a date before 1970 parsed as a 1970 date, a negative epoch decoded to 1970-01 with a
+# day of 0 or less, and the writers printed those fields as non-digit bytes (a NUL among them),
+# all without an error (tanmatra's TAI epoch, 1958-01-01, parsed to 0). CHANGELOG [6.7.21]
+# ================================================================
+
+# Days in each month (non-leap)
+var _chrono_mdays = 0;
+fn _chrono_init_mdays(): i64 {
+    if (_chrono_mdays != 0) { return 0; }
+    # ⛔ v6.5.37 — FILL A LOCAL, PUBLISH LAST. The global used to be assigned the
+    # alloc() result on the FIRST statement, so between that assignment and the twelfth
+    # store64 the table was reachable by another thread and READ AS ZEROS. A concurrent
+    # `epoch_to_date` then divided by a zero month length and returned **month 13** —
+    # silent, wrong, and only under threads. Found by a samay v1.0.4 concurrency audit
+    # (docs/development/proposals/2026-08-30-lazy-init-publish-before-fill.md).
+    #
+    # ⚠ This is a CLASS, not an incident: the same audit found the identical shape in
+    # patra's own `src/pcache.cyr` (fixed upstream at patra 1.13.11, folded here at
+    # v6.5.37). ⚠ The proposal originally also named `lib/patra.cyr:453` — that was
+    # misfiled: patra.cyr is a GENERATED bundle and a fix there evaporates on the next
+    # `cyrius distlib`. Fix the source repo, never the fold.
+    #
+    # A tree-wide sweep for `if (_g != 0) { return }` followed by `_g = alloc(...)` with
+    # stores after the publish found this as the ONLY remaining site in lib/, cbt/ and
+    # src/ at 6.5.37.
+    #
+    # Single-threaded callers see no behaviour change: the table is fully built before
+    # anything can observe a non-zero pointer, which is what the guard already promised.
+    var t = alloc(96);
+    if (t == 0) { return 0 - 1; }
+    store64(t, 31);       # Jan
+    store64(t + 8, 28);   # Feb
+    store64(t + 16, 31);  # Mar
+    store64(t + 24, 30);  # Apr
+    store64(t + 32, 31);  # May
+    store64(t + 40, 30);  # Jun
+    store64(t + 48, 31);  # Jul
+    store64(t + 56, 31);  # Aug
+    store64(t + 64, 30);  # Sep
+    store64(t + 72, 31);  # Oct
+    store64(t + 80, 30);  # Nov
+    store64(t + 88, 31);  # Dec
+    # v6.5.39 — RELEASE FENCE before the publishing store. Filling a local and publishing
+    # last (v6.5.37) fixes the PROGRAM-ORDER race and is mutation-proven on x86: 0 of 400
+    # threaded runs go wrong on the live tree, against 29 of 400 with the pre-.37
+    # publish-first shape restored. It does NOT fix the MEMORY-ORDER race. cyrius emits no
+    # ordering whatsoever for ordinary global access on aarch64 — disassembling a threaded
+    # aarch64 binary built from this file shows the guard read as a plain `ldr`, this
+    # publish as a plain `str`, and the whole binary containing zero `stlr`, zero `ldar`
+    # and exactly one `dmb` (inside atomic_fence's own body). So on a weak model another
+    # thread can observe `_chrono_mdays` non-null before the twelve `store64`s that filled
+    # it — the same month-13 bug, one level down.
+    #
+    # ⚠ AARCH64 ONLY, and the precedent matters. The proposal said to copy
+    # `lib/alloc.cyr:89-98`, which fences on BOTH arches. That is the OLD shape: x86-TSO
+    # already orders store-store, so the fence there is pure tax — measured ~22 ns, 83 % of
+    # the lock cost — and the project deliberately removed it in `lib/freelist.cyr:128-134`
+    # (CHANGELOG [6.5.x]: "a correction, not an omission... the aarch64 release fence is
+    # REQUIRED and is kept"). This copies freelist, not alloc.
+    #
+    # ⚠ The reader is safe with a writer-side fence ONLY because it has an address
+    # dependency on the published pointer (it loads `_chrono_mdays`, then loads through
+    # it), which aarch64 honours. A flag publish with no such dependency needs an acquire
+    # on the reader too — which is why `lib/regex.cyr` is deliberately NOT fenced here.
+    #ifdef CYRIUS_ARCH_AARCH64
+    atomic_fence();
+    #endif
+    _chrono_mdays = t;    # publish only once the table is complete
+
+    return 0;
+}
+
+# Check leap year (proleptic Gregorian: any year, 0 and the negative ones included).
+fn is_leap_year(y): i64 {
+    if (y % 4 != 0) { return 0; }
+    if (y % 100 != 0) { return 1; }
+    if (y % 400 != 0) { return 0; }
+    return 1;
+}
+
+# Days in month m (1-12) of year y. Reads no table, so a parser never touches the lazily
+# allocated _chrono_mdays (dt_strptime's %j loaded through its 0 pointer when that allocation
+# had been refused, a SIGSEGV until 6.7.21). CHANGELOG [6.7.21]
+fn _chrono_mlen(y, m): i64 {
+    if (m == 2) { return 28 + is_leap_year(y); }
+    if (m == 4 || m == 6 || m == 9 || m == 11) { return 30; }
+    return 31;
+}
+
+# Days from 1970-01-01 to the civil date y-m-d (Hinnant's days_from_civil): negative before
+# 1970. m is 1-12; d counts linearly from the month's first day (the callers range-check it).
+# The year is March-based inside, so February's leap day is the last day of the year.
+fn _chrono_days_from_civil(y, m, d): i64 {
+    var yy = y;
+    if (m <= 2) { yy = yy - 1; }
+    var era = (yy - 399) / 400;               # floor(yy / 400), for a negative yy too
+    if (yy >= 0) { era = yy / 400; }
+    var yoe = yy - era * 400;                 # year of era, [0, 399]
+    var mp = m + 9;                           # March = 0 ... February = 11
+    if (m > 2) { mp = m - 3; }
+    var doy = (153 * mp + 2) / 5 + d - 1;     # day of the March-based year, [0, 365]
+    var doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;    # day of era, [0, 146096]
+    return era * 146097 + doe - 719468;       # 719468 = days from 0000-03-01 to 1970-01-01
+}
+
+# The civil date of day z (days from 1970-01-01, any i64 a floor(epoch / 86400) gives; Hinnant's
+# civil_from_days): writes year, month 1-12 and day 1-31 at r, r + 8 and r + 16.
+fn _chrono_civil_from_days(z, r): i64 {
+    var zz = z + 719468;
+    var era = (zz - 146096) / 146097;         # floor(zz / 146097), for a negative zz too
+    if (zz >= 0) { era = zz / 146097; }
+    var doe = zz - era * 146097;              # [0, 146096]
+    var yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;   # [0, 399]
+    var doy = doe - (365 * yoe + yoe / 4 - yoe / 100);                 # [0, 365]
+    var mp = (5 * doy + 2) / 153;             # March = 0 ... February = 11
+    var m = mp + 3;
+    if (mp >= 10) { m = mp - 9; }
+    var y = yoe + era * 400;
+    if (m <= 2) { y = y + 1; }
+    store64(r, y);
+    store64(r + 8, m);
+    store64(r + 16, doy - (153 * mp + 2) / 5 + 1);
+    return r;
+}
+
+# Decode epoch seconds into the 48-byte {year, month, day, hour, min, sec} at `r`, which
+# the caller owns (a stack buffer is fine). Allocates nothing once the month table exists.
+# Returns r, or 0 when the month table could not be allocated (its first use, under a
+# refused alloc). CHANGELOG [6.6.12]
+# Any epoch: the day is floor(epoch / 86400) and the time of day is in [0, 86400), so -1 is
+# 1969-12-31T23:59:59 (truncating division made it 1970-01-01, second -1). The table is no
+# longer read here; its first-use allocation and this 0 are kept so the accessors' documented
+# -1 and epoch_to_date's 0 still mean what they said. CHANGELOG [6.7.21]
+fn _epoch_to_date_into(epoch, r): i64 {
+    _chrono_init_mdays();
+    if (_chrono_mdays == 0) { return 0; }     # 6.6.10: the month table could not be allocated
+    var days = epoch / 86400;
+    var rem = epoch % 86400;
+    if (rem < 0) {                            # before 1970: borrow a day, as a floor does
+        rem = rem + 86400;
+        days = days - 1;
+    }
+    store64(r + 24, rem / 3600);          # hour
+    rem = rem % 3600;
+    store64(r + 32, rem / 60);            # min
+    store64(r + 40, rem % 60);            # sec
+    _chrono_civil_from_days(days, r);     # year, month (1-indexed), day (1-indexed)
+    return r;
+}
+
+# Convert epoch seconds to date components {year, month, day, hour, min, sec}
+# Returns alloc'd 48-byte struct, or 0 when an allocation is refused.
+fn epoch_to_date(epoch): i64 {
+    _chrono_init_mdays();
+    if (_chrono_mdays == 0) { return 0; }     # 6.6.10: the month table could not be allocated
+    var r = alloc(48);
+    if (r == 0) { return 0; }
+    return _epoch_to_date_into(epoch, r);
+}
+
+# Write 2-digit zero-padded number to buffer. val must be 0-99: each digit is `48 + ...` with
+# no range check, so a negative field wrote '/' and a NUL (6.7.21: every decoded field is now
+# in range).
+fn _chrono_w2(buf, pos, val): i64 {
+    store8(buf + pos, 48 + val / 10);
+    store8(buf + pos + 1, 48 + val % 10);
+    return 0;
+}
+
+# Write 4-digit year to buffer. val must be 0-9999 (iso8601 writes any other year through
+# _chrono_wyear's expanded form; a dt_* year is 1677-2262).
+fn _chrono_w4(buf, pos, val): i64 {
+    store8(buf + pos, 48 + val / 1000);
+    store8(buf + pos + 1, 48 + (val / 100) % 10);
+    store8(buf + pos + 2, 48 + (val / 10) % 10);
+    store8(buf + pos + 3, 48 + val % 10);
+    return 0;
+}
+
+# Write year y at buf; returns the bytes written. 0000-9999 is four digits; any other year is
+# ISO 8601's EXPANDED form, a sign and at least four digits: "+10000", "-0001" (1 BC is year
+# 0, so 2 BC is -0001), the bytes Rust's chrono writes. An i64 epoch's year has at most 12
+# digits, so the form is at most 13 bytes. Until 6.7.21 the year 10000 printed as ":000".
+fn _chrono_wyear(buf, y): i64 {
+    if (y >= 0) {
+        if (y <= 9999) {
+            _chrono_w4(buf, 0, y);
+            return 4;
+        }
+    }
+    var a = y;
+    store8(buf, 43);                          # '+'
+    if (y < 0) {
+        a = 0 - y;
+        store8(buf, 45);                      # '-'
+    }
+    var n = 4;                                # digits: at least four
+    var t = a / 10000;
+    while (t > 0) {
+        n = n + 1;
+        t = t / 10;
+    }
+    var i = n;
+    while (i > 0) {
+        store8(buf + i, 48 + a % 10);
+        a = a / 10;
+        i = i - 1;
+    }
+    return n + 1;
+}
+
+# Write the decoded date at d ({year, month, day, hour, min, sec}) at buf as ISO-8601,
+# NUL-terminated; returns its length (20 for 0000-9999, up to 29). buf holds 32 bytes.
+fn _chrono_iso_write(buf, d): i64 {
+    var p = _chrono_wyear(buf, load64(d));    # year
+    store8(buf + p, 45);                      # -
+    _chrono_w2(buf, p + 1, load64(d + 8));    # month
+    store8(buf + p + 3, 45);                  # -
+    _chrono_w2(buf, p + 4, load64(d + 16));   # day
+    store8(buf + p + 6, 84);                  # T
+    _chrono_w2(buf, p + 7, load64(d + 24));   # hour
+    store8(buf + p + 9, 58);                  # :
+    _chrono_w2(buf, p + 10, load64(d + 32));  # min
+    store8(buf + p + 12, 58);                 # :
+    _chrono_w2(buf, p + 13, load64(d + 40));  # sec
+    store8(buf + p + 15, 90);                 # Z
+    store8(buf + p + 16, 0);
+    return p + 16;
+}
+
+# Format epoch seconds as ISO-8601: "2026-04-09T15:30:00Z"; any epoch (a year outside
+# 0000-9999 in the expanded form: "+10000-01-01T00:00:00Z", "-0001-12-31T23:59:59Z").
+# Returns null-terminated string (alloc'd, 32 bytes), or 0 when an allocation is refused.
+# The date decodes into a stack buffer, so the one allocation is the result: through 6.7.20 it
+# went through epoch_to_date, whose alloc(48) was never freed (48 B leaked per call, as the
+# dt_* accessors leaked until 6.6.12). CHANGELOG [6.7.21]
+fn iso8601(epoch): i64 {
+    var d[48];
+    if (_epoch_to_date_into(epoch, &d) == 0) { return 0; }
+    var buf = alloc(32);
+    if (buf == 0) { return 0; }
+    _chrono_iso_write(buf, &d);
+    return buf;
+}
+
+# Format current time as ISO-8601
+fn iso8601_now(): i64 {
+    return iso8601(clock_epoch_secs());
+}
+
+# Parse ISO-8601 "YYYY-MM-DDTHH:MM:SSZ" (bytes past the 19th are not read): stores its epoch
+# seconds at out and returns 1, or returns 0 when it does not parse (out unchanged). Any year
+# 0000-9999, before 1970 too. The form to use when -1 is a possible answer: -1 is
+# 1969-12-31T23:59:59Z, and also iso8601_parse's error. CHANGELOG [6.7.21]
+# A day the month does not have (2023-02-29, 2023-04-31) does not parse (day 00 never did): until
+# 6.7.21 the day was counted on from the month's first, so 2023-02-29 read as 2023-03-01 (a25).
+# Every digit field must hold digits (_chrono_rd answers -1 for any other byte): until 6.7.21
+# each byte was read as `byte - 48`, so a non-digit counted as a digit. That matters now that
+# iso8601 writes a year outside 0000-9999 with a sign: "+100001-01-01T00:00:00Z" would read as
+# the year -4900 at 01:00 instead of being refused. The separators are not checked, as before.
+fn iso8601_parse_ok(s, out): i64 {
+    var len = strlen(s);
+    if (len < 19) { return 0; }
+    # Parse digits
+    var yr = _chrono_rd(s, 0, 4);
+    var mo = _chrono_rd(s, 5, 2);
+    var dy = _chrono_rd(s, 8, 2);
+    var hr = _chrono_rd(s, 11, 2);
+    var mn = _chrono_rd(s, 14, 2);
+    var sc = _chrono_rd(s, 17, 2);
+    # Validate ranges (-1 is a field that held a non-digit)
+    if (yr < 0) { return 0; }
+    if (mo < 1) { return 0; }
+    if (mo > 12) { return 0; }
+    if (dy < 1) { return 0; }
+    if (dy > _chrono_mlen(yr, mo)) { return 0; }
+    if (hr < 0) { return 0; }
+    if (hr > 23) { return 0; }
+    if (mn < 0) { return 0; }
+    if (mn > 59) { return 0; }
+    if (sc < 0) { return 0; }
+    if (sc > 59) { return 0; }
+    store64(out, _chrono_ymd_to_epoch_secs(yr, mo, dy, hr, mn, sc));
+    return 1;
+}
+
+# Parse ISO-8601 string "YYYY-MM-DDTHH:MM:SSZ" to epoch seconds
+# Returns epoch seconds or -1 on parse error. ⚠ -1 is also 1969-12-31T23:59:59Z, a date this
+# parser reads since 6.7.21: iso8601_parse_ok tells the two apart. O(1) in the year (it walked
+# a year at a time from 1970, so a date before 1970 parsed as 1970's). CHANGELOG [6.7.21]
+fn iso8601_parse(s): i64 {
+    var e[8];
+    if (iso8601_parse_ok(s, &e) == 0) { return 0 - 1; }
+    return load64(&e);
+}
+
+# ================================================================
+# DateTime / Duration / strftime format() — the 2026-07-18 proposal
+# (docs/development/proposals/2026-07-18-chrono-datetime-duration-format.md).
+# All additive, UTC only, all i64 math. A DateTime is a bare epoch-NANOSECOND
+# i64 handle (consistent with clock_epoch_ns; i64 ns overflows ~year 2262).
+# ================================================================
+
+# --- DateTime: a wall-clock instant (epoch nanoseconds) ---
+# Current wall-clock instant (Utc::now()).
+fn dt_now(): i64 { return clock_epoch_ns(); }
+# Build a DateTime from epoch seconds.
+fn dt_from_epoch_secs(s): i64 { return s * 1000000000; }
+# Build a DateTime from epoch nanoseconds.
+fn dt_from_epoch_ns(ns): i64 { return ns; }
+# The dt_* calendar fields and dt_format take floor(dt / 1e9), so a DateTime of -1 ns is
+# 1969-12-31T23:59:59 there; this keeps truncation. CHANGELOG [6.7.21]
+# Epoch seconds of a DateTime, truncated toward zero: -1 ns gives 0 (the dt_* fields and dt_format floor).
+fn dt_epoch_secs(dt): i64 { return dt / 1000000000; }
+# Epoch nanoseconds of a DateTime.
+fn dt_epoch_ns(dt): i64 { return dt; }
+
+# The epoch second a DateTime falls in: floor(dt / 1e9), so a nanosecond before 1970 is in
+# second -1, 1969-12-31T23:59:59 (truncating division put it at 1970-01-01T00:00:00). The
+# calendar fields and dt_format read it; dt_epoch_secs keeps its truncation. CHANGELOG [6.7.21]
+fn _chrono_dt_secs(dt): i64 {
+    var s = dt / 1000000000;
+    if (dt % 1000000000 < 0) { s = s - 1; }
+    return s;
+}
+
+# One field of a DateTime, decoded into a STACK buffer. -1 only when the month table could
+# never be allocated (0 cannot be the sentinel: it is a valid hour, minute and second).
+#
+# ⛔ Through 6.6.11 each accessor was `load64(epoch_to_date(..) + off)`: an alloc(48) per
+# call that was never freed (48 B leaked per field read), and a SIGSEGV once 6.6.10 taught
+# epoch_to_date to return 0 on a refused allocation. CHANGELOG [6.6.12]
+fn _dt_field(dt, off): i64 {
+    var d[48];
+    if (_epoch_to_date_into(_chrono_dt_secs(dt), &d) == 0) { return 0 - 1; }
+    return load64(&d + off);
+}
+
+# Year (UTC), or -1 when the month table could not be allocated.
+fn dt_year(dt): i64   { return _dt_field(dt, 0); }
+# Month 1-12 (UTC), or -1 when the month table could not be allocated.
+fn dt_month(dt): i64  { return _dt_field(dt, 8); }
+# Day of month 1-31 (UTC), or -1 when the month table could not be allocated.
+fn dt_day(dt): i64    { return _dt_field(dt, 16); }
+# Hour 0-23 (UTC), or -1 when the month table could not be allocated.
+fn dt_hour(dt): i64   { return _dt_field(dt, 24); }
+# Minute 0-59 (UTC), or -1 when the month table could not be allocated.
+fn dt_minute(dt): i64 { return _dt_field(dt, 32); }
+# Second 0-59 (UTC), or -1 when the month table could not be allocated.
+fn dt_second(dt): i64 { return _dt_field(dt, 40); }
+
+# --- Duration: Rust-chrono-style unit constructors (reuse the {secs,nsecs} dur_new) ---
+# Duration of n seconds (Duration::seconds).
+fn dur_seconds(n): i64 { return dur_new(n, 0); }
+# Duration of n minutes (Duration::minutes).
+fn dur_minutes(n): i64 { return dur_new(n * 60, 0); }
+# Duration of n hours (Duration::hours).
+fn dur_hours(n): i64   { return dur_new(n * 3600, 0); }
+# Duration of n days (Duration::days).
+fn dur_days(n): i64    { return dur_new(n * 86400, 0); }
+# Duration of n weeks.
+fn dur_weeks(n): i64   { return dur_new(n * 604800, 0); }
+# Duration of n milliseconds.
+fn dur_millis(n): i64  { return dur_new(n / 1000, (n % 1000) * 1000000); }
+# Duration of n nanoseconds.
+fn dur_nanos(n): i64   { return dur_new(n / 1000000000, n % 1000000000); }
+
+# Whole seconds in a Duration (Rust num_seconds()).
+fn dur_num_seconds(d): i64 { return dur_secs(d); }
+# Whole minutes in a Duration.
+fn dur_num_minutes(d): i64 { return dur_secs(d) / 60; }
+# Whole hours in a Duration.
+fn dur_num_hours(d): i64   { return dur_secs(d) / 3600; }
+# Whole days in a Duration.
+fn dur_num_days(d): i64    { return dur_secs(d) / 86400; }
+# Total milliseconds in a Duration.
+fn dur_num_millis(d): i64  { return dur_to_ms(d); }
+# Total nanoseconds in a Duration.
+fn dur_num_nanos(d): i64   { return dur_to_ns(d); }
+
+# Sum of two Durations.
+fn dur_add(a, b): i64 { return dur_nanos(dur_to_ns(a) + dur_to_ns(b)); }
+# Difference of two Durations (a - b).
+fn dur_sub(a, b): i64 { return dur_nanos(dur_to_ns(a) - dur_to_ns(b)); }
+
+# --- DateTime +/- Duration ---
+# DateTime shifted forward by a Duration.
+fn dt_add(dt, dur): i64 { return dt + dur_to_ns(dur); }
+# DateTime shifted backward by a Duration.
+fn dt_sub(dt, dur): i64 { return dt - dur_to_ns(dur); }
+# Duration between two DateTimes (a - b).
+fn dt_diff(a, b): i64   { return dur_nanos(a - b); }
+
+# --- strftime-style format() ---
+
+# Day-of-year (1-366) for a civil date. Month lengths come from _chrono_mlen, never the lazily
+# allocated table (an unchecked load through its 0 pointer when that allocation was refused,
+# dt_strptime's %j shape). CHANGELOG [6.7.21]
+fn _chrono_day_of_year(year, month, day): i64 {
+    var doy = day;
+    var m = 1;
+    while (m < month) {
+        doy = doy + _chrono_mlen(year, m);
+        m = m + 1;
+    }
+    return doy;
+}
+
+# Emit one strftime specifier `s` at out+op; returns chars written. Numeric subset
+# (%% %Y %y %m %d %e %H %M %S %j); names (%A %a %B %b %p) are a documented Tier-2
+# extension. An unknown specifier is emitted verbatim as "%<c>".
+fn _chrono_emit_spec(out, op, s, year, month, day, hour, minute, second): i64 {
+    if (s == 89)   { _chrono_w4(out, op, year); return 4; }            # %Y
+    elif (s == 121) { _chrono_w2(out, op, year % 100); return 2; }     # %y
+    elif (s == 109) { _chrono_w2(out, op, month); return 2; }          # %m
+    elif (s == 100) { _chrono_w2(out, op, day); return 2; }            # %d
+    elif (s == 101) {                                                  # %e (space-padded day)
+        var tens = 32;                                                 # ' '
+        if (day >= 10) { tens = 48 + day / 10; }
+        store8(out + op, tens);
+        store8(out + op + 1, 48 + day % 10);
+        return 2;
+    }
+    elif (s == 72)  { _chrono_w2(out, op, hour); return 2; }           # %H
+    elif (s == 77)  { _chrono_w2(out, op, minute); return 2; }         # %M
+    elif (s == 83)  { _chrono_w2(out, op, second); return 2; }         # %S
+    elif (s == 106) {                                                  # %j (day-of-year 001-366)
+        var doy = _chrono_day_of_year(year, month, day);
+        store8(out + op, 48 + doy / 100);
+        store8(out + op + 1, 48 + (doy / 10) % 10);
+        store8(out + op + 2, 48 + doy % 10);
+        return 3;
+    }
+    elif (s == 37)  { store8(out + op, 37); return 1; }               # %%
+    store8(out + op, 37);                                              # unknown -> "%<c>"
+    store8(out + op + 1, s);
+    return 2;
+}
+
+# Format a DateTime with a strftime string -> alloc'd null-terminated Str, or 0 when an
+# allocation is refused. Generalizes iso8601(); iso8601() is kept as the fast fixed-form path.
+# Decodes into a stack buffer, as iso8601 does: the one allocation is the result. CHANGELOG [6.7.21]
+fn dt_format(dt, fmt): i64 {
+    var d[48];
+    if (_epoch_to_date_into(_chrono_dt_secs(dt), &d) == 0) { return 0; }
+    var year = load64(&d);
+    var month = load64(&d + 8);
+    var day = load64(&d + 16);
+    var hour = load64(&d + 24);
+    var minute = load64(&d + 32);
+    var second = load64(&d + 40);
+    var flen = strlen(fmt);
+    var out = alloc(flen * 4 + 16);              # each spec expands to <= 4 chars
+    if (out == 0) { return 0; }
+    var op = 0;
+    var i = 0;
+    while (i < flen) {
+        var c = load8(fmt + i);
+        if (c == 37) {                            # '%'
+            if (i + 1 < flen) {
+                op = op + _chrono_emit_spec(out, op, load8(fmt + i + 1), year, month, day, hour, minute, second);
+                i = i + 2;
+            } else {
+                store8(out + op, 37);             # trailing '%'
+                op = op + 1;
+                i = i + 1;
+            }
+        } else {
+            store8(out + op, c);
+            op = op + 1;
+            i = i + 1;
+        }
+    }
+    store8(out + op, 0);
+    return out;
+}
+
+# Read `n` decimal digits from s+pos as an integer, or -1 if any char is not a digit.
+fn _chrono_rd(s, pos, n): i64 {
+    var v = 0;
+    var k = 0;
+    while (k < n) {
+        var ch = load8(s + pos + k);
+        if (ch < 48) { return 0 - 1; }
+        if (ch > 57) { return 0 - 1; }
+        v = v * 10 + (ch - 48);
+        k = k + 1;
+    }
+    return v;
+}
+
+# Civil {y,mo,dy,hr,mn,sc} -> epoch SECONDS (UTC), any year (negative before 1970). The one
+# conversion iso8601_parse_ok and dt_strptime share. CHANGELOG [6.7.21]
+fn _chrono_ymd_to_epoch_secs(yr, mo, dy, hr, mn, sc): i64 {
+    return _chrono_days_from_civil(yr, mo, dy) * 86400 + hr * 3600 + mn * 60 + sc;
+}
+
+# Parse a string per a strftime format -> epoch NANOSECONDS, or -1 on mismatch.
+# Numeric specifiers read a fixed-width field (%Y=4; %y/%m/%d/%e/%H/%M/%S=2; %j=3);
+# non-`%` format chars must match the input literally. Mirrors iso8601_parse's contract.
+# A day the month does not have, or a %j of 000 or past the year's last day, is -1 (a25: the
+# day rolled into the next month until 6.7.21, and %j 000 read as no %j). CHANGELOG [6.7.21]
+# Any date a DateTime holds (1677-09-21T00:12:44Z - 2262-04-11T23:47:16Z); -1 outside it.
+fn dt_strptime(s, fmt): i64 {
+    var slen = strlen(s);
+    var flen = strlen(fmt);
+    var year = 1970;
+    var month = 1;
+    var day = 1;
+    var hour = 0;
+    var minute = 0;
+    var second = 0;
+    var doy = 0;
+    var fi = 0;
+    var si = 0;
+    while (fi < flen) {
+        var c = load8(fmt + fi);
+        if (c == 37) {                            # '%'
+            if (fi + 1 >= flen) { return 0 - 1; }
+            var spec = load8(fmt + fi + 1);
+            fi = fi + 2;
+            if (spec == 37) {                     # %% -> literal '%'
+                if (si >= slen) { return 0 - 1; }
+                if (load8(s + si) != 37) { return 0 - 1; }
+                si = si + 1;
+            } elif (spec == 89) {                 # %Y
+                if (si + 4 > slen) { return 0 - 1; }
+                year = _chrono_rd(s, si, 4);
+                if (year < 0) { return 0 - 1; }
+                si = si + 4;
+            } elif (spec == 121) {                # %y (2-digit -> 2000+)
+                if (si + 2 > slen) { return 0 - 1; }
+                var gy = _chrono_rd(s, si, 2);
+                if (gy < 0) { return 0 - 1; }
+                year = 2000 + gy;
+                si = si + 2;
+            } elif (spec == 109) {                # %m
+                if (si + 2 > slen) { return 0 - 1; }
+                month = _chrono_rd(s, si, 2);
+                if (month < 0) { return 0 - 1; }
+                si = si + 2;
+            } elif (spec == 100) {                # %d
+                if (si + 2 > slen) { return 0 - 1; }
+                day = _chrono_rd(s, si, 2);
+                if (day < 0) { return 0 - 1; }
+                si = si + 2;
+            } elif (spec == 101) {                # %e (space- or zero-padded day)
+                if (si + 2 > slen) { return 0 - 1; }
+                var c1 = load8(s + si + 1);
+                if (c1 < 48) { return 0 - 1; }
+                if (c1 > 57) { return 0 - 1; }
+                var tens = 0;
+                if (load8(s + si) != 32) {
+                    if (load8(s + si) < 48) { return 0 - 1; }
+                    if (load8(s + si) > 57) { return 0 - 1; }
+                    tens = (load8(s + si) - 48) * 10;
+                }
+                day = tens + (c1 - 48);
+                si = si + 2;
+            } elif (spec == 72) {                 # %H
+                if (si + 2 > slen) { return 0 - 1; }
+                hour = _chrono_rd(s, si, 2);
+                if (hour < 0) { return 0 - 1; }
+                si = si + 2;
+            } elif (spec == 77) {                 # %M
+                if (si + 2 > slen) { return 0 - 1; }
+                minute = _chrono_rd(s, si, 2);
+                if (minute < 0) { return 0 - 1; }
+                si = si + 2;
+            } elif (spec == 83) {                 # %S
+                if (si + 2 > slen) { return 0 - 1; }
+                second = _chrono_rd(s, si, 2);
+                if (second < 0) { return 0 - 1; }
+                si = si + 2;
+            } elif (spec == 106) {                # %j (day-of-year; resolved below)
+                if (si + 3 > slen) { return 0 - 1; }
+                doy = _chrono_rd(s, si, 3);
+                if (doy < 1) { return 0 - 1; }   # a non-digit, or 000 (no day 0 of a year)
+                si = si + 3;
+            } else {                              # unknown spec: require literal "%<c>"
+                if (si + 2 > slen) { return 0 - 1; }
+                if (load8(s + si) != 37) { return 0 - 1; }
+                if (load8(s + si + 1) != spec) { return 0 - 1; }
+                si = si + 2;
+            }
+        } else {
+            if (si >= slen) { return 0 - 1; }
+            if (load8(s + si) != c) { return 0 - 1; }
+            si = si + 1;
+            fi = fi + 1;
+        }
+    }
+    # Resolve %j (day-of-year) to month/day if it was the source of the date.
+    if (doy > 0) {
+        var rem = doy;
+        var mm = 1;
+        while (mm <= 12) {
+            var md = _chrono_mlen(year, mm);
+            if (rem <= md) { break; }
+            rem = rem - md;
+            mm = mm + 1;
+        }
+        month = mm;                               # 13: past the year's last day, refused below
+        day = rem;
+    }
+    # Range validation (same guards as iso8601_parse).
+    if (month < 1) { return 0 - 1; }
+    if (month > 12) { return 0 - 1; }
+    if (day < 1) { return 0 - 1; }
+    if (day > _chrono_mlen(year, month)) { return 0 - 1; }   # the year is final here
+    if (hour > 23) { return 0 - 1; }
+    if (minute > 59) { return 0 - 1; }
+    if (second > 59) { return 0 - 1; }
+    var secs = _chrono_ymd_to_epoch_secs(year, month, day, hour, minute, second);
+    # A DateTime is i64 nanoseconds: whole seconds from 1677-09-21T00:12:44Z to
+    # 2262-04-11T23:47:16Z. Outside them -1, never a wrapped product: a date after
+    # 2262-04-11T23:47:16Z wrapped until 6.7.21, and one before 1677-09-21T00:12:44Z would now
+    # that the years before 1970 count back. -1 is never a whole second's ns, so it cannot be
+    # mistaken for a date. CHANGELOG [6.7.21]
+    if (secs < 0 - 9223372036) { return 0 - 1; }
+    if (secs > 9223372036) { return 0 - 1; }
+    return secs * 1000000000;
+}

@@ -41,6 +41,20 @@ jobs:
           mkdir -p build
           cyrius build src/main.cyr build/${{ github.event.repository.name }}
 
+      - name: The reference (Python and MPFR; no Rust)
+        # The golden corpus is generated, never committed (port plan D2), so the tests need it written first. The
+        # three-target gates (scripts/gates.sh) replace these steps at M0 part 4.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libmpfr6 >/dev/null
+          python3 -I -B scripts/oracle/mpfr_ref.py
+          python3 -I -B scripts/oracle/spec_facts.py --check .
+          python3 -I -B scripts/oracle/gen.py --write .
+          python3 -I -B scripts/oracle/gen.py --digests .
+          git diff --exit-code -- src tests
+          python3 -I -B scripts/literals.py --self-test
+          python3 -I -B scripts/literals.py --check .
+
       - name: Test
         # v5.6.28: bare `cyrius test` picks up the [build].test entry
         # AND auto-discovers tests/*.tcyr — avoids the previous

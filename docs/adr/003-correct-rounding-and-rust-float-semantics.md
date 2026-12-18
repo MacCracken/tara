@@ -1,6 +1,6 @@
 # 003 — Correct rounding, and Rust's float semantics
 
-**Status**: Accepted (D10). P2 verifies the tier over tara's arguments before M1; its result is appended here.
+**Status**: Accepted (D10), verified by P2
 **Date**: 2026-12-18
 
 ## Context
@@ -27,6 +27,14 @@ difference can move a step boundary.
 - **Negative** — a `pow` costs about 133 ns in kimiya's record, and 1.1.0 has 230 `powf` and 64 `powi` sites. P5
   predicts the cost; it is measured, never gated.
 - **Neutral** — values differ from 1.1.0's in the last place on some rows. Class F (1) lists them (ADR 002 rows 10, 11).
+
+## P2's result (2026-12-18)
+
+ganita 1.5.0's `exp`, `expm1`, `ln`, `log10` and `pow`, and `powi` as defined above, gave the correctly rounded value at
+all 2,690,357 arguments tried on each of x86_64 ELF, aarch64 (qemu) and x86_64 PE (wine), with identical bits
+([port-parity.md](../development/port-parity.md), P2). The arguments the SSE model passes are added when the model
+exists (M0 part 3). One difference from IEEE 754-2019 is known and harmless here: `pow(sNaN, ±0)` and `pow(1, sNaN)` give
+1 until ganita 1.5.1 reaches the pin.
 
 ## Alternatives considered
 

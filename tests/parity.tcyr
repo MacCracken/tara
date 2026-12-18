@@ -1,0 +1,49 @@
+# parity.tcyr — replays the golden corpus (tests/golden/*.tsv) against the port, every class at 0 ulp.
+#
+# The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
+# the accurate ones (ADR 001). The reader and the comparison are tests/parity_core.cyr; this file holds the
+# dispatchers, one golden module each, and a new module joins both lists below.
+
+include "src/constants.cyr"
+include "src/sse_data.cyr"
+include "tests/parity_const.cyr"
+include "tests/parity_core.cyr"
+
+# The golden module being replayed: its index in main's list.
+var _par_module = 0;
+
+# constants: `<file>::<NAME>`, with a table's cell index as its input.
+fn _par_constants(fp, n): i64 {
+    var k = 0 - 1;
+    if (_par_in_n == 1) { k = load64(&_par_in_val); }
+    var ok, v = _par_const(fp, n, k);
+    if (ok == 0) { return 0; }
+    _par_got(load64(&_par_want_kind), v);
+    return 1;
+}
+
+# Runs one row's function: 1, or 0 for a function this suite does not know.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_module == 0) { return _par_constants(fp, n); }
+    return 0;
+}
+
+# Replays every module; a missing or empty golden file fails.
+fn main() {
+    alloc_init();
+    test_group("golden corpus");
+    _par_module = 0;
+    assert_eq(_par_file("tests/golden/constants.tsv") > 0, 1, "tests/golden/constants.tsv has rows (gen.py --write .)");
+    # The corpus names exactly the modules replayed above.
+    var size = 0;
+    var list = file_read_whole("tests/golden/modules.txt", &size);
+    assert_eq(list > 0 && size == 10 && memeq(list, "constants\n", 10), 1, "modules.txt lists what this suite replays");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

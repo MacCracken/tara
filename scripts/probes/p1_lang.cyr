@@ -1,0 +1,188 @@
+# P1 (port plan §5 step 5): the language forms tara needs, on every target. Each check compares raw bits, so the output
+# is the same text everywhere; scripts/probes/run.sh runs it on x86_64 ELF, aarch64 (qemu) and PE (wine).
+
+include "lib/result.cyr"
+
+var p1_checks = 0;
+var p1_failed = 0;
+
+# Counts one check; names it when it fails.
+fn p1_eq(got, want, what): i64 {
+    p1_checks = p1_checks + 1;
+    if (got == want) { return 0; }
+    p1_failed = p1_failed + 1;
+    print("FAIL ", 5);
+    print(what, strlen(what));
+    print(": got ", 6);
+    fmt_hex(got);
+    print(", want ", 7);
+    fmt_hex(want);
+    println("");
+    return 0;
+}
+
+# p1_eq on an f64's bits.
+fn p1_bits(x: f64, want, what): i64 {
+    return p1_eq(load64(&x), want, what);
+}
+
+# The public record shapes of D19: an inline f32 triple, an inline f64 triple, and records that hold them.
+struct P1F32x3 { x: f32; y: f32; z: f32; }
+struct P1F64x3 { x: f64; y: f64; z: f64; }
+struct P1Viz { temperature: f64; color: P1F32x3; magnitude: f32; }
+# The private SSE shape: scalars beside blocks reached through *f64 fields, 1-based.
+struct P1Track { tm: f64; tn: f64; tscls: *f64; lums: *f64; }
+# More than three values: an out-record (rgamma_coeffs returns seven).
+struct P1Seven { a: f64; b: f64; c: f64; d: f64; e: f64; f: f64; g: f64; }
+
+# An append-only enum with explicit values, matched with a `_ =>` arm.
+enum P1Class { P1_CLASS_W = 0; P1_CLASS_O = 1; P1_CLASS_B = 2; }
+
+# A generated-table shape: constants in the image, negative cells included.
+var P1_TABLE: f64[4] = {95.11033, -10.45625, 0.0, -0.06850581};
+
+# The class's letter, or '?' for a value this build does not know.
+fn p1_letter(c): i64 {
+    match c {
+        P1_CLASS_W => { return 87; }
+        P1_CLASS_O => { return 79; }
+        P1_CLASS_B => { return 66; }
+        _ => { return 63; }
+    }
+    return 63;
+}
+
+# f64 parameters and an f64 result.
+fn p1_mul_add(a: f64, b: f64, c: f64): f64 {
+    return a * b + c;
+}
+
+# Three f64 values (pp_branch_fractions' shape).
+fn p1_three(x: f64): (f64, f64, f64) {
+    return (x * 0.5, x * 0.25, -x);
+}
+
+# Seven values through the caller's record.
+fn p1_seven(x: f64, out: *P1Seven): i64 {
+    out.a = x;
+    out.b = x * 2.0;
+    out.c = x * 3.0;
+    out.d = x * 4.0;
+    out.e = x * 5.0;
+    out.f = x * 6.0;
+    out.g = x * 7.0;
+    return 0;
+}
+
+# A raw address as a typed pointer: assigning one directly warns, and a fn's typed return is the silent form.
+fn p1_as_track(p): *P1Track { return p; }
+fn p1_as_f64s(p): *f64 { return p; }
+
+# A Result whose payload is a record's address, or an error code.
+fn p1_track(buf, ok): Result {
+    if (ok == 0) { return Err(7); }
+    var t: *P1Track = p1_as_track(buf);
+    var blocks: *f64 = p1_as_f64s(buf + sizeof(P1Track));
+    t.tm = 1.5;
+    t.tn = 2.5;
+    t.tscls = blocks;
+    t.lums = blocks + 15;
+    t.tscls[1] = 0.1;
+    t.tscls[14] = 0.2;
+    t.lums[8] = 0.3;
+    return Ok(buf);
+}
+
+# Runs every check; the failure count is the exit status.
+fn main(): i64 {
+    alloc_init();
+    var x: f64 = 0.0;
+
+    # Positional literals at the exponents the spec reaches (D19).
+    x = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005;
+    p1_bits(x, 0x0000000000000001, "literal: the smallest subnormal, 5e-324");
+    x = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000022250738585072014;
+    p1_bits(x, 0x0010000000000000, "literal: the smallest normal, 2.2250738585072014e-308");
+    x = 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0;
+    p1_bits(x, 0x7fefffffffffffff, "literal: the largest finite, 1.7976931348623157e308");
+    x = 1988409870000000000000000000000.0;
+    p1_bits(x, 0x463918e6182247ee, "literal: M_SUN, 1.988_409_87e30");
+    x = 0.000000000000000000000000000000000662607015;
+    p1_bits(x, 0x390b860bde023111, "literal: H, 6.626_070_15e-34");
+    x = -19053.7291496456;
+    p1_bits(x, 0xc0d29b6eaa63466f, "literal: BC_COOL[0], -0.190_537_291_496_456e5");
+    x = -0.0;
+    p1_bits(x, 0x8000000000000000, "literal: -0.0");
+    p1_bits(-x, 0, "unary minus flips a zero's sign");
+
+    # f64 parameters, results, fields and typed operators.
+    p1_bits(p1_mul_add(0.1, 0.2, 0.3), 0x3fd47ae147ae147b, "0.1 * 0.2 + 0.3");
+    var a, b, c = p1_three(0.1);
+    p1_bits(a + b, 0x3fb3333333333334, "a three-value return's first two, added as f64");
+    p1_bits(c, 0xbfb999999999999a, "a three-value return's third");
+    var s: P1Seven;
+    p1_seven(0.1, &s);
+    p1_bits(s.a + s.g, 0x3fe999999999999a, "an out-record's first and last of seven");
+
+    # Inline f32 records: narrowed once, ties to even, packed with no padding.
+    p1_eq(sizeof(P1Viz), 24, "sizeof(P1Viz)");
+    var v: P1Viz;
+    v.temperature = 5772.0;
+    x = 1.000000059604644775390625;              # 1 + 2^-24, halfway: rounds to even, down
+    v.color.x = f32_from(x);
+    x = 1.000000178813934326171875;              # 1 + 3 * 2^-24, halfway: rounds to even, up
+    v.color.y = f32_from(x);
+    v.color.z = f32_from(0.1);
+    v.magnitude = f32_from(-26.83);
+    p1_eq(load32(&v + offsetof(P1Viz, color.x)), 0x3f800000, "f32 narrowing, a tie down to even");
+    p1_eq(load32(&v + offsetof(P1Viz, color.y)), 0x3f800002, "f32 narrowing, a tie up to even");
+    p1_eq(load32(&v + offsetof(P1Viz, color.z)), 0x3dcccccd, "f32 narrowing of 0.1");
+    p1_eq(load32(&v + offsetof(P1Viz, magnitude)), 0xc1d6a3d7, "a field after an inline record");
+    var w: P1Viz = v;
+    w.color.z = f32_from(0.5);
+    p1_eq(load32(&v + offsetof(P1Viz, color.z)), 0x3dcccccd, "a struct copy is its own bytes");
+
+    # A record's address as a Result payload, and its blocks subscripted 1-based through *f64 fields.
+    var buf = alloc(sizeof(P1Track) + 8 * (15 + 9));
+    var tag, p = p1_track(buf, 1);
+    p1_eq(is_ok(tag), 1, "Ok is ok");
+    var t: *P1Track = p1_as_track(p);
+    p1_bits(t.tscls[1] + t.tscls[14] * t.lums[8], 0x3fc47ae147ae147b, "typed reads through *f64 fields");
+    p1_bits(t.tm * t.tn, 0x400e000000000000, "scalars beside the blocks");
+    var etag, code = p1_track(buf, 0);
+    p1_eq(is_ok(etag), 0, "Err is not ok");
+    p1_eq(code, 7, "Err carries its code");
+
+    # Tables and enums.
+    p1_bits(P1_TABLE[1] * 2.0, 0xc034e9999999999a, "a table cell, typed");
+    p1_bits(P1_TABLE[3], 0xbfb18998c58936a0, "a negative table cell");
+    p1_eq(p1_letter(P1_CLASS_O), 79, "an enum arm");
+    p1_eq(p1_letter(11), 63, "an unknown member takes the _ arm");
+
+    # Rust's min, max and clamp (D10). Both-NaN and equal-zero operands return the second.
+    var nan: f64 = 0x7ff8000000000000;
+    var two: f64 = 2.0;
+    var nz: f64 = -0.0;
+    var pz: f64 = 0.0;
+    p1_eq(f64_max(nan, two), load64(&two), "max ignores a NaN on the left");
+    p1_eq(f64_max(two, nan), load64(&two), "max ignores a NaN on the right");
+    p1_eq(f64_min(nan, two), load64(&two), "min ignores a NaN on the left");
+    p1_eq(f64_min(two, nan), load64(&two), "min ignores a NaN on the right");
+    p1_eq(f64_is_nan(f64_max(nan, nan)), 1, "max of two NaNs is a NaN");
+    p1_eq(f64_is_nan(f64_clamp(nan, pz, two)), 1, "clamp passes a NaN through");
+    p1_eq(f64_max(nz, pz), 0, "max(-0, +0) is the second operand");
+    p1_eq(f64_max(pz, nz), load64(&nz), "max(+0, -0) is the second operand");
+    p1_eq(f64_clamp(nz, pz, two), load64(&nz), "clamp keeps -0 at a +0 bound");
+    p1_eq(f64_is_finite(nan) + f64_is_finite(two), 1, "is_finite");
+
+    print("p1_lang: ", 9);
+    print_num(p1_checks);
+    print(" checks, ", 9);
+    print_num(p1_failed);
+    println(" failed");
+    if (p1_failed > 0) { return 1; }
+    return 0;
+}
+
+var p1_status = main();
+sys_exit_group(p1_status);

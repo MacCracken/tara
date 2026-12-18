@@ -15,13 +15,28 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 
 | Part | Status |
 |---|---|
-| M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18, awaiting the maintainer's commit |
-| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | next |
-| M0 part 3: the SSE model, `libm_model`, the Fortran build; P3–P6 | — |
+| M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18 (a62d326) |
+| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18, awaiting the maintainer's commit |
+| M0 part 3: the SSE model, `libm_model`, the Fortran build; P3–P6 | next |
 | M0 part 4: `gates.sh`, the ledgers, upstream drafts; CI runs the gates | — |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M0 part 2, 2026-12-18
+
+- **The spec's record** (D12): 164 facts read from `rust-old/` by a tokenizer and item parser (`rustsrc.py`). Its counts
+  equal the plan's separate `grep` survey: 147 consts (31 public), 108 public functions, 14 public structs, 13 public
+  enums, 26 serde types, 230 `powf`, 64 `powi`, 16 events, 211 `#[test]`s and 57 benches. The record also holds each Rust
+  file's sha256, so an edit to `rust-old/` fails `spec_facts.py --check`.
+- **Generated code**: `src/constants.cyr` and `src/sse_data.cyr` (every const of the spec but thirteen, which
+  `gen.py` names with a reason), and the first `[lib]`, `dist/tara.cyr`.
+- **The golden corpus**: `constants`, 630 rows, replayed bit for bit by `tests/parity.tcyr`. CI writes the corpus before
+  it runs the tests.
+- **Literals** (D19): `scripts/literals.py` holds every float literal in `src/` to the spec's values. No hand-written
+  module exists yet, so its per-function check has run only on its self-test.
+- **P1, P2 and P7 pass** ([port-parity.md](port-parity.md)). P1 settled D19's layout: named fields. P2 still needs the
+  arguments the SSE model passes (part 3).
 
 ### M0 part 1, 2026-12-18
 
@@ -45,7 +60,8 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
   - vidya's `ecosystem.cyml` lists tara among the ports in progress. Uncommitted in that repo.
 - **Step 3, the manifest**
   - `[deps] stdlib` holds only what the scaffold calls. The leaves the plan names join with their first caller.
-  - `[lib]` is added with the first module (M1), so the plan's step 6 build of an empty `[lib]` does not apply.
+  - `[lib]` is added with the first module (part 2's generated constants), so the plan's step 6 build of an empty `[lib]`
+    does not apply.
 - **An early look at the pin** (a scratch project, not kept; it does not replace P2): all the plan's stdlib leaves build
   together at 6.7.21, and six values of ganita's correctly rounded tier (`exp`, `expm1`, `ln`, `log10`, two `pow`) equal
   MPFR's bits on x86_64 ELF, aarch64 (qemu) and PE (wine).
@@ -53,20 +69,20 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Toolchain
 
 - **Cyrius pin**: 6.7.21 (`cyrius.cyml` `[package].cyrius`)
-- **Reference tooling** (from M0 part 2): Python 3 and MPFR 4.2.2 through ctypes; gfortran 16.2.1 for SSE. No Rust.
+- **Reference tooling** (`scripts/oracle/`): Python 3 and MPFR 4.2.2 through ctypes; gfortran 16.2.1 for SSE. No Rust.
 
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: the scaffold only (`src/main.cyr` and the test, bench and fuzz stubs).
+- **Cyrius port**: the generated constants and SSE tables; the scaffold binary and its bench and fuzz stubs.
 
 ## Tests
 
-The smoke suite has 2 assertions. The Rust test ledger stands at 0 of 212 (200 unit, 11 integration, 1 doc).
+Two suites: the scaffold's smoke test, and the golden corpus (630 rows). The Rust test ledger stands at 0 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io; for tests, assert and bench.
+stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan; for tests, assert and bench.
 
 ## Consumers
 
@@ -74,5 +90,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M0 part 2: the oracle core, then P1 (language forms and array layouts), P2 (ganita's tier over tara's arguments) and P7
-(Rust's `{}` text).
+M0 part 3: the Python model of SSE, transcribed from the Rust text (the largest piece of M0); `libm_model.py`; Hurley's
+Fortran at a pinned AMUSE commit; then P4 (how far correct rounding moves SSE), P5 (its cost), P6 (the Fortran against the
+32 pinned rows) and P3 (the 1.x JSON forms).

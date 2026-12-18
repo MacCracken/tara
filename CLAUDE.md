@@ -39,8 +39,17 @@ cyrius bench                                  # run benchmarks
 cyrius audit                                  # fmt, lint, docs, tests, bench
 ```
 
-The reference tooling lands in M0 (`scripts/oracle/`): Python 3 standard library plus MPFR through ctypes, run with
-`python3 -I -B`; gfortran for the SSE cross-check alone. Generated files are never edited by hand.
+The reference tooling is `scripts/oracle/` (its [README](scripts/oracle/README.md) lists every command): Python 3 standard
+library plus MPFR through ctypes, run with `python3 -I -B`; gfortran for the SSE cross-check alone. Write the golden corpus
+before `cyrius test`:
+
+```sh
+python3 -I -B scripts/oracle/gen.py --write .
+```
+
+Generated files are never edited by hand: `src/constants.cyr`, `src/sse_data.cyr`, `tests/parity_const.cyr`,
+`scripts/oracle/spec_facts.txt`, `scripts/oracle/digests.txt` and `dist/`. Tools read the Rust spec only through
+`rustsrc.py`'s recorded facts, never directly.
 
 ## Development Process
 
@@ -72,8 +81,8 @@ cyrius deps --locked
 cyrius audit                    # never pipe it: you would read the last command's exit status
 ```
 
-When they land: `cyrius distlib --check` (from the first `[lib]` module), `cyrius coverage --exec` at 80 % or more, and
-`bash scripts/gates.sh`, which runs everything on three targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu),
+Also `cyrius distlib` then `cyrius distlib --check`, `scripts/literals.py --check .` and `bash scripts/probes/run.sh`. When
+they land: `cyrius coverage --exec` at 80 % or more, and `bash scripts/gates.sh`, which runs everything on three targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu),
 one at a time. Wine can truncate output and still exit 0, so read the summary lines, not only the status.
 
 Every f64 type diagnostic is a warning, not an error, and each one is a bug.
@@ -117,7 +126,7 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - **Where 1.1.0 is wrong, the port does it right**, and an ADR 002 row records the difference
 - **The model comes first.** The Python model is transcribed from the Rust text *before* its Cyrius twin
 - **Transcribe stateful and iterative code exactly**: same operation order, caps and termination tests. An algebraically
-  equal rewrite is not a transcription. SSE keeps the Fortran's 1-based numbering (D11)
+  equal rewrite is not a transcription. SSE keeps the Fortran's 1-based numbering (D11), as named fields: `t.tscls_1`
 - **Never widen a parity class** to make a row pass
 - **Constants and tables are generated**, never typed by hand
 - Own the stack — tara IS the stellar astrophysics vocabulary
@@ -144,7 +153,9 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - Bind every call result to a `: f64` local before using it in an operator or comparison
 - Wherever Rust writes `-x`, write unary minus on a typed f64, never `0.0 - x`: the two differ in a zero's sign
 - Never test an f64 for truth (`if (x)`): it tests bits, so −0.0 is true
-- No exponent form in literals; write them positionally (D19)
+- No exponent form in literals; write them positionally (D19). A hand-written module names its Rust files in a `# spec:`
+  line, and `scripts/literals.py` holds its literals to them
+- A raw address becomes a `*T` through a fn declared `: *T`; assigning it directly warns
 - Transcendentals go through the `_tara_*` wrappers on ganita's correctly rounded tier, never the builtins (ADR 003)
 
 ## DO NOT

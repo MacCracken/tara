@@ -13,6 +13,10 @@ until the release milestone.
 
 - **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.21): `cyrius.cyml` and its lock, the vendored stdlib leaves in
   `lib/`, the scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
+- **M0 part 2, the oracle core** (`scripts/oracle/`, Python and MPFR): the spec's recorded facts, the generator of the
+  golden corpus and of `src/constants.cyr` and `src/sse_data.cyr`, the literal checker, and the verifier of ganita's
+  correctly rounded tier (2,690,357 arguments on each of three targets, all correctly rounded). `tests/parity.tcyr`
+  replays the corpus, and `dist/tara.cyr` is the first bundle.
 - ADRs 001–005: the port and its decisions, the divergence register, correct rounding, JSON compatibility, and SSE's
   references.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 57 benchmarks as the Rust column.
