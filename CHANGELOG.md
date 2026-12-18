@@ -32,6 +32,9 @@ until the release milestone.
   `nucleosynthesis` and `evolution`, each bit-identical to the accurate model over 21,748 golden rows in all, with their log
   events and JSON. 104 of 1.1.0's 212 tests are accounted for, and 28 of its 57 benches have their twins in
   `docs/benchmarks-rust-v-cyrius.md`.
+- **M3, SSE's main sequence**: `src/sse_ms.cyr`, the sixteen public functions of the fits by Tout et al. (1996) and Hurley, Pols
+  & Tout (2000) from the zero-age main sequence to the base of the giant branch, bit-identical to the accurate model over
+  30,791 golden rows. 143 of 1.1.0's 212 tests are accounted for, and 38 of its 57 benches have their twins.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

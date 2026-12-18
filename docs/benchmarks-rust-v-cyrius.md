@@ -17,6 +17,10 @@ expects: one `log10`, `pow` or `powi` is about 100 to 160 ns here, and `pseudo_v
 `powi` is two to four multiplications. `star_new` and `star_builder` make none: theirs is validation, and records passed through
 memory.
 
+The ten twins of M3 (2026-12-18, `tests/sse.bcyr`) were timed the same way, less a floor of 6.2 ns, at a load average of 21 to 32.
+They are 6 to 32 times 1.1.0's, because nearly all of an SSE fit is `pow`: the main-sequence state of the Sun,
+`sse_ms_properties`, makes more than sixty correctly rounded calls (P5 put its floor at 8.8 µs).
+
 | Bench | Rust 1.1.0 | spread | Cyrius |
 |---|---:|---:|---:|
 | `star_new` | 34 | ± 6 | 81 |
@@ -47,19 +51,19 @@ memory.
 | `pp_chain_rate` | 2 | ± 0 | 169 |
 | `cno_cycle_rate` | 17 | ± 1 | 166 |
 | `triple_alpha_rate` | 9 | ± 3 | 387 |
-| `sse_zams_luminosity` | 58 | ± 12 | — |
-| `sse_zams_radius` | 101 | ± 10 | — |
-| `sse_zams_properties` | 220 | ± 43 | — |
-| `sse_t_bgb` | 67 | ± 20 | — |
-| `sse_ms_lifetime` | 88 | ± 23 | — |
-| `sse_tms_luminosity` | 71 | ± 25 | — |
-| `sse_tms_radius` | 206 | ± 68 | — |
-| `sse_ms_properties` | 901 | ± 163 | — |
-| `sse_lbgb` | 109 | ± 5 | — |
+| `sse_zams_luminosity` | 58 | ± 12 | 1,865 |
+| `sse_zams_radius` | 101 | ± 10 | 2,057 |
+| `sse_zams_properties` | 220 | ± 43 | 4,440 |
+| `sse_t_bgb` | 67 | ± 20 | 425 |
+| `sse_ms_lifetime` | 88 | ± 23 | 1,377 |
+| `sse_tms_luminosity` | 71 | ± 25 | 1,264 |
+| `sse_tms_radius` | 206 | ± 68 | 3,011 |
+| `sse_ms_properties` | 901 | ± 163 | 13,849 |
+| `sse_lbgb` | 109 | ± 5 | 1,555 |
 | `sse_hg_luminosity` | 3,710 | ± 160 | — |
 | `sse_hg_radius` | 3,989 | ± 154 | — |
 | `sse_rgb_luminosity` | 3,757 | ± 221 | — |
-| `sse_rgb_radius` | 183 | ± 15 | — |
+| `sse_rgb_radius` | 183 | ± 15 | 2,347 |
 | `sse_evolve` | 19,456 | ± 912 | — |
 | `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | — |
 | `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | — |

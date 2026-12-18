@@ -4,7 +4,7 @@ import math
 
 import rustsrc
 
-from .num import abs_, clamp, ln, log10, max_, min_, powf, powi, sqrt
+from .num import abs_, clamp, div, ln, log10, max_, min_, powf, powi, sqrt
 
 # The file's consts, by their Rust names, from the spec record: A1 … A26_CONST, XL_*, XR_*, XR84 …, XG1 …, Z_SUN, MS_TAU_MIN.
 globals().update({n: v for n, _, _, v, _ in rustsrc.consts("sse.rs")})
@@ -114,8 +114,8 @@ def thook_fraction(mass, ze):
     a22 = coeff(A22, ze)
     a24 = coeff(A24, ze)
     a25 = coeff(A25, ze)
-    x1 = a22 / powf(mass, A23_CONST)
-    x2 = a24 + a25 / powf(mass, A26_CONST)
+    x1 = div(a22, powf(mass, A23_CONST))
+    x2 = a24 + div(a25, powf(mass, A26_CONST))
     return max_(1.0 - 0.01 * max_(x1, x2), 0.5)
 
 

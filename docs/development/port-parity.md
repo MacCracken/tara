@@ -211,3 +211,29 @@ Part 3 (2026-12-18, `nucleosynthesis`, `evolution`):
 
 The first and third are `powi` again. Every phase, remnant and dominant process is the same, at ages placed on each phase's own
 boundary included.
+
+## Class F (1) — SSE's main sequence on 1.1.0's primitives (M3, 2026-12-18, measured)
+
+The same comparison for the sixteen functions of M3, over M from 0.1 to 250, six metallicities and every break point of the fits:
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `zams_luminosity` | 1,016 | 378 | 5 |
+| `zams_radius` | 1,016 | 390 | 6 |
+| `zams_temperature` | 1,016 | 304 | 4 |
+| `zams_properties` | 1,016 | 538 | 5 |
+| `t_bgb` | 1,016 | 12 | 7 |
+| `ms_lifetime_myr` | 1,016 | 12 | 2 |
+| `ms_lifetime` | 1,016 | 13 | 2 |
+| `tms_luminosity` | 1,016 | 190 | 4 |
+| `tms_radius` | 1,016 | 90 | 14 |
+| `tms_temperature` | 1,016 | 95 | 4 |
+| `ms_luminosity` | 1,889 | 627 | 8 |
+| `ms_radius` | 1,889 | 612 | 6 |
+| `ms_temperature` | 1,889 | 491 | 7 |
+| `ms_properties` | 1,884 | 956 | 8 |
+| `lbgb` | 1,016 | 10 | 8 |
+| `rgb_radius` | 1,051 | 6 | 1 |
+
+Inside the fits' own range (0.1 to 100 solar masses, Z from 0.0001 to 0.03) the largest relative difference is 1.9e-15, in
+`tms_radius`. SSE's reference values in 1.1.0's tests hold at their 1e-9.

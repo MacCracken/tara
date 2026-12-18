@@ -140,32 +140,17 @@ fn tara_hr_region(temperature_k: f64, luminosity_solar: f64): i64 {
 # 1 when both fields are equal, as Rust's `==` compares them: a NaN equals nothing, and 0.0 is -0.0.
 #must_use
 fn tara_hr_position_eq(a: *TaraHrPosition, b: *TaraHrPosition): i64 {
-    return a.temperature_k == b.temperature_k && a.absolute_magnitude == b.absolute_magnitude;
+    return _tara_same_f64s(a, b, 2);
 }
 
 # Appends the position as JSON to `out`.
 fn tara_hr_position_to_json(h: *TaraHrPosition, out: *TaraBuf): i64 {
-    var before = out.len;
-    var e = _tara_buf_cstr(out, "{");
-    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, h.temperature_k);
-    e = e | _tara_json_put_key(out, "absolute_magnitude") | _tara_json_put_f64(out, h.absolute_magnitude);
-    e = e | _tara_buf_cstr(out, "}");
-    if (e != TARA_ERR_NONE) { out.len = before; }
-    return e;
+    return _tara_json_write_f64s(h, "temperature_k\0absolute_magnitude", 2, out);
 }
 
 # Reads the `n` bytes at `p` as the JSON of a position into `out`, which a refused document leaves as it was.
 fn tara_hr_position_from_json(out: *TaraHrPosition, p, n, err: *TaraError): i64 {
-    var r: TaraJson;
-    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 2);
-    var temperature: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "temperature_k"));
-    var magnitude: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "absolute_magnitude"));
-    var e = _tara_json_close(&r);
-    if (e == TARA_ERR_NONE) {
-        out.temperature_k = temperature;
-        out.absolute_magnitude = magnitude;
-    }
-    return e;
+    return _tara_json_read_f64s(out, "temperature_k\0absolute_magnitude", 2, p, n, err);
 }
 
 # ── the enums' own functions ────────────────────────────────────────────────────────────────────────────────────────

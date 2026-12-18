@@ -44,6 +44,19 @@ fn _tara_powi(x: f64, n): f64 {
     return ganita_f64_pow_cr(x, f64_from(n));
 }
 
+# 1 when the `n` f64s at `a` and `b` are equal one by one, as Rust's `==` compares them: a NaN equals nothing, and 0.0
+# is -0.0.
+#must_use
+fn _tara_same_f64s(a, b, n): i64 {
+    while (n > 0) {
+        n = n - 1;
+        var x: f64 = load64(a + 8 * n);
+        var y: f64 = load64(b + 8 * n);
+        if (x != y) { return 0; }
+    }
+    return 1;
+}
+
 # The larger of a and b: Rust's `a.max(b)`. A NaN operand is ignored, so the result is a NaN only when both are. Equal
 # operands, zeros of either sign included, give b. These three are lib/math.cyr's f64_max, f64_min and f64_clamp with
 # typed operands and results, so they can stand in an expression.

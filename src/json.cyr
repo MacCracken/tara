@@ -252,6 +252,43 @@ fn _tara_json_read_variant(out, p, n, err: *TaraError, name, count): i64 {
     return e;
 }
 
+# ── records of f64s ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The most fields such a record of 1.1.0's has: SseTimescales' thirteen.
+const _TARA_JSON_F64S = 13;
+
+# Appends the record of `count` f64s at `rec` as a JSON object. `names` is its fields' names in order, a NUL after each.
+fn _tara_json_write_f64s(rec, names, count, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{");
+    var k = 0;
+    while (k < count) {
+        e = e | _tara_json_put_key(out, names) | _tara_json_put_f64(out, load64(rec + 8 * k));
+        names = names + strlen(names) + 1;
+        k = k + 1;
+    }
+    e = e | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of such a record, of at most _TARA_JSON_F64S fields, into `rec`, as a
+# `_from_json` does.
+fn _tara_json_read_f64s(rec, names, count, p, n, err: *TaraError): i64 {
+    var read: f64[_TARA_JSON_F64S];
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), count);
+    var k = 0;
+    while (k < count) {
+        read[k] = _tara_json_f64(&r, _tara_json_field(&r, v, k, names));
+        names = names + strlen(names) + 1;
+        k = k + 1;
+    }
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(rec, &read, 8 * count); }
+    return e;
+}
+
 # ── TaraError ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Appends the error as JSON to `out`: serde's tagged form, `{"MathError":"overflow"}`. The port's own codes are written

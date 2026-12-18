@@ -36,7 +36,7 @@ def main():
         num.use(num.libm())
         got = [flat(fn(*a)) for a in args]
         num.use(num.CR)
-        if ret == "f64" or ret.startswith("("):
+        if ret == "f64" or ret.startswith("(") or set(physics.RECORDS.get(ret, "-")) == {"f64"}:
             d = [max(map(ulps, w, g)) for w, g in zip(want, got)]
             if any(d):
                 print(f"| `{name}` | {len(d)} | {sum(x > 0 for x in d)} | {max(d)} |")

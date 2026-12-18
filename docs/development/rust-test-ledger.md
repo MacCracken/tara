@@ -4,13 +4,13 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**104 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**143 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
 | M1 | 6 | 6 |
 | M2 | 98 | 98 |
-| M3 | 39 | 0 |
+| M3 | 39 | 39 |
 | M4 | 3 | 0 |
 | M5 | 12 | 0 |
 | M6 | 22 | 0 |
@@ -133,38 +133,38 @@
 | `src/spectral.rs` | `gaussian_normalized` | M2 | `tests/spectral.tcyr:62` |
 | `src/spectral.rs` | `lorentzian_normalized` | M2 | `tests/spectral.tcyr:62` |
 | `src/spectral.rs` | `voigt_between_gaussian_and_lorentzian` | M2 | `tests/spectral.tcyr:62` |
-| `src/sse.rs` | `zams_luminosity_solar` | M3 | — |
-| `src/sse.rs` | `zams_luminosity_increases_with_mass` | M3 | — |
-| `src/sse.rs` | `zams_luminosity_low_mass` | M3 | — |
-| `src/sse.rs` | `zams_radius_solar` | M3 | — |
-| `src/sse.rs` | `zams_radius_increases_with_mass` | M3 | — |
-| `src/sse.rs` | `zams_temperature_solar` | M3 | — |
-| `src/sse.rs` | `zams_temperature_hot_for_massive` | M3 | — |
-| `src/sse.rs` | `zams_metallicity_effect` | M3 | — |
-| `src/sse.rs` | `zams_properties_roundtrip` | M3 | — |
-| `src/sse.rs` | `t_bgb_solar` | M3 | — |
-| `src/sse.rs` | `t_bgb_massive_shorter` | M3 | — |
-| `src/sse.rs` | `t_bgb_low_mass_longer` | M3 | — |
-| `src/sse.rs` | `ms_lifetime_solar` | M3 | — |
-| `src/sse.rs` | `ms_lifetime_less_than_tbgb` | M3 | — |
-| `src/sse.rs` | `ms_lifetime_massive_short` | M3 | — |
-| `src/sse.rs` | `ms_lifetime_metallicity_effect` | M3 | — |
-| `src/sse.rs` | `tms_luminosity_brighter_than_zams` | M3 | — |
-| `src/sse.rs` | `tms_luminosity_solar` | M3 | — |
-| `src/sse.rs` | `tms_radius_at_least_zams` | M3 | — |
-| `src/sse.rs` | `tms_radius_low_mass_uses_floor` | M3 | — |
-| `src/sse.rs` | `tms_radius_continuous_across_threshold` | M3 | — |
-| `src/sse.rs` | `tms_temperature_solar` | M3 | — |
-| `src/sse.rs` | `ms_luminosity_at_tau_0_is_zams` | M3 | — |
-| `src/sse.rs` | `ms_luminosity_at_tau_1_is_tms` | M3 | — |
-| `src/sse.rs` | `ms_luminosity_monotonically_increases` | M3 | — |
-| `src/sse.rs` | `ms_radius_at_tau_0_is_zams` | M3 | — |
-| `src/sse.rs` | `ms_properties_solar_midlife` | M3 | — |
-| `src/sse.rs` | `ms_properties_serde_roundtrip` | M3 | — |
-| `src/sse.rs` | `lbgb_solar` | M3 | — |
-| `src/sse.rs` | `lbgb_increases_with_mass` | M3 | — |
-| `src/sse.rs` | `rgb_radius_solar` | M3 | — |
-| `src/sse.rs` | `rgb_radius_increases_with_luminosity` | M3 | — |
+| `src/sse.rs` | `zams_luminosity_solar` | M3 | `tests/sse_ms.tcyr:21` |
+| `src/sse.rs` | `zams_luminosity_increases_with_mass` | M3 | `tests/sse_ms.tcyr:21` |
+| `src/sse.rs` | `zams_luminosity_low_mass` | M3 | `tests/sse_ms.tcyr:21` |
+| `src/sse.rs` | `zams_radius_solar` | M3 | `tests/sse_ms.tcyr:22` |
+| `src/sse.rs` | `zams_radius_increases_with_mass` | M3 | `tests/sse_ms.tcyr:22` |
+| `src/sse.rs` | `zams_temperature_solar` | M3 | `tests/sse_ms.tcyr:22` |
+| `src/sse.rs` | `zams_temperature_hot_for_massive` | M3 | `tests/sse_ms.tcyr:23` |
+| `src/sse.rs` | `zams_metallicity_effect` | M3 | `tests/sse_ms.tcyr:23` |
+| `src/sse.rs` | `zams_properties_roundtrip` | M3 | `tests/sse_ms.tcyr:227` |
+| `src/sse.rs` | `t_bgb_solar` | M3 | `tests/sse_ms.tcyr:51` |
+| `src/sse.rs` | `t_bgb_massive_shorter` | M3 | `tests/sse_ms.tcyr:51` |
+| `src/sse.rs` | `t_bgb_low_mass_longer` | M3 | `tests/sse_ms.tcyr:51` |
+| `src/sse.rs` | `ms_lifetime_solar` | M3 | `tests/sse_ms.tcyr:51` |
+| `src/sse.rs` | `ms_lifetime_less_than_tbgb` | M3 | `tests/sse_ms.tcyr:52` |
+| `src/sse.rs` | `ms_lifetime_massive_short` | M3 | `tests/sse_ms.tcyr:52` |
+| `src/sse.rs` | `ms_lifetime_metallicity_effect` | M3 | `tests/sse_ms.tcyr:52` |
+| `src/sse.rs` | `tms_luminosity_brighter_than_zams` | M3 | `tests/sse_ms.tcyr:85` |
+| `src/sse.rs` | `tms_luminosity_solar` | M3 | `tests/sse_ms.tcyr:85` |
+| `src/sse.rs` | `tms_radius_at_least_zams` | M3 | `tests/sse_ms.tcyr:85` |
+| `src/sse.rs` | `tms_radius_low_mass_uses_floor` | M3 | `tests/sse_ms.tcyr:86` |
+| `src/sse.rs` | `tms_radius_continuous_across_threshold` | M3 | `tests/sse_ms.tcyr:86` |
+| `src/sse.rs` | `tms_temperature_solar` | M3 | `tests/sse_ms.tcyr:86` |
+| `src/sse.rs` | `ms_luminosity_at_tau_0_is_zams` | M3 | `tests/sse_ms.tcyr:127` |
+| `src/sse.rs` | `ms_luminosity_at_tau_1_is_tms` | M3 | `tests/sse_ms.tcyr:127` |
+| `src/sse.rs` | `ms_luminosity_monotonically_increases` | M3 | `tests/sse_ms.tcyr:128` |
+| `src/sse.rs` | `ms_radius_at_tau_0_is_zams` | M3 | `tests/sse_ms.tcyr:127` |
+| `src/sse.rs` | `ms_properties_solar_midlife` | M3 | `tests/sse_ms.tcyr:227` |
+| `src/sse.rs` | `ms_properties_serde_roundtrip` | M3 | `tests/sse_ms.tcyr:227` |
+| `src/sse.rs` | `lbgb_solar` | M3 | `tests/sse_ms.tcyr:197` |
+| `src/sse.rs` | `lbgb_increases_with_mass` | M3 | `tests/sse_ms.tcyr:197` |
+| `src/sse.rs` | `rgb_radius_solar` | M3 | `tests/sse_ms.tcyr:197` |
+| `src/sse.rs` | `rgb_radius_increases_with_luminosity` | M3 | `tests/sse_ms.tcyr:197` |
 | `src/sse.rs` | `mc_fraction_tms_solar` | M4 | — |
 | `src/sse.rs` | `hg_luminosity_boundaries` | M4 | — |
 | `src/sse.rs` | `hg_radius_increases` | M4 | — |
@@ -176,12 +176,12 @@
 | `src/sse.rs` | `evolve_phase_ordering` | M6 | — |
 | `src/sse.rs` | `sse_phase_serde_roundtrip` | M5 | — |
 | `src/sse.rs` | `stellar_state_serde_roundtrip` | M6 | — |
-| `src/sse.rs` | `ms_lifetime_has_x_floor` | M3 | — |
-| `src/sse.rs` | `lbgb_matches_sse_off_solar_mass` | M3 | — |
-| `src/sse.rs` | `rgb_radius_matches_sse_off_solar_mass` | M3 | — |
-| `src/sse.rs` | `rgb_radius_stays_positive_for_supersolar_z` | M3 | — |
-| `src/sse.rs` | `ms_track_matches_sse_hrdiag` | M3 | — |
-| `src/sse.rs` | `ms_track_has_no_jumps_before_hook` | M3 | — |
+| `src/sse.rs` | `ms_lifetime_has_x_floor` | M3 | `tests/sse_ms.tcyr:53` |
+| `src/sse.rs` | `lbgb_matches_sse_off_solar_mass` | M3 | `tests/sse_ms.tcyr:198` |
+| `src/sse.rs` | `rgb_radius_matches_sse_off_solar_mass` | M3 | `tests/sse_ms.tcyr:198` |
+| `src/sse.rs` | `rgb_radius_stays_positive_for_supersolar_z` | M3 | `tests/sse_ms.tcyr:199` |
+| `src/sse.rs` | `ms_track_matches_sse_hrdiag` | M3 | `tests/sse_ms.tcyr:128` |
+| `src/sse.rs` | `ms_track_has_no_jumps_before_hook` | M3 | `tests/sse_ms.tcyr:164` |
 | `src/sse.rs` | `evolve_core_mass_follows_sse` | M5 | — |
 | `src/sse.rs` | `evolve_core_mass_fraction_bounded` | M6 | — |
 | `src/sse.rs` | `evolve_rejects_non_physical_input` | M6 | — |
@@ -208,7 +208,7 @@
 | `src/sse.rs` | `wind_options` | M6 | — |
 | `src/sse.rs` | `helium_star_loses_mass_with_winds` | M6 | — |
 | `src/sse.rs` | `winds_below_minimum_mass_hold_tms_state` | M6 | — |
-| `src/sse.rs` | `zams_zero_mass` | M3 | — |
+| `src/sse.rs` | `zams_zero_mass` | M3 | `tests/sse_ms.tcyr:23` |
 | `src/star.rs` | `star_serde_roundtrip` | M2 | `tests/star.tcyr:129` |
 | `src/star.rs` | `spectral_class_serde_roundtrip` | M2 | `tests/star.tcyr:253` |
 | `src/star.rs` | `star_rejects_negative_mass` | M2 | `tests/star.tcyr:29` |

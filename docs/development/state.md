@@ -23,11 +23,28 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18 (13b0657, whose title says M2) |
 | M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18 (a3598a0) |
 | M2 part 2: `atmosphere`, `spectral`, `bridge` | done 2026-12-18 (77b2e1c) |
-| M2 part 3: `nucleosynthesis`, `evolution`. **M2 is complete** | done 2026-12-18, awaiting the maintainer's commit |
-| M3: SSE's main sequence | next |
-| M4–M8 | — |
+| M2 part 3: `nucleosynthesis`, `evolution`. **M2 is complete** | done 2026-12-18 (8819fbc) |
+| M3: SSE's main sequence. **M3 is complete** | done 2026-12-18, awaiting the maintainer's commit |
+| M4: SSE's giant branch and timescales | next |
+| M5–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M3, 2026-12-18
+
+- **`src/sse_ms.cyr`**: the zero-age and terminal-age anchors, t_BGB and the lifetime, luminosity and radius along the main
+  sequence with their hook, L_BGB and the giant's radius. 43 Rust functions, 24 public items, 39 tests, 10 bench twins. The
+  coefficients keep the numbers SSE's `zcnsts.f` gives them.
+- **30,791 golden rows.** The fits change formula at masses that depend on the metallicity. The emitter reads those masses from
+  the running model (20 to 31 at each of six metallicities) and puts a row on each and one ulp to either side.
+- **The private fits have rows too.** The first fault run missed 27 of 73. Most moved a boundary by one value, and a public result
+  ends in `10^x`, which rounds such a last bit away. With rows of their own, five more are caught. The other 22 change nothing:
+  fourteen by arithmetic, and eight that depend on the metallicity were compared bit by bit at 5,000 metallicities.
+- **The model had two divisions that Rust answers with an infinity** and Python refuses, in the hook's time at a mass of 0. Only
+  bad input reaches them.
+- **1.1.0 against the accurate values** ([port-parity.md](port-parity.md)): within 1.9e-15 everywhere in the fits' range.
+- **A record of f64s** has one shared codec now (`_tara_json_write_f64s`), which `HrPosition` uses as well.
+- **Speed**: 6 to 32 times 1.1.0's, as P5 foresaw, at a load of 21 to 32 from another session's work.
 
 ### M2 part 3, 2026-12-18
 
@@ -194,14 +211,14 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
 - **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`,
-  `nucleosynthesis`, `evolution`, and the generated constants and SSE tables; the scaffold
+  `nucleosynthesis`, `evolution`, `sse_ms`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Nine suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `logging`, and `parity`. The last two replay the golden corpus (446 and 30,376 rows). One fuzz harness.
-The Rust test ledger stands at 104 of 212 (200 unit, 11 integration, 1 doc).
+Ten suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `logging`, and `parity`. The last two replay the golden corpus (446 and 61,343 rows). One
+fuzz harness. The Rust test ledger stands at 143 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -213,6 +230,7 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M3, SSE's main sequence (Tout et al. 1996; Hurley, Pols & Tout 2000): the zero-age and terminal-age anchors, the base of the
-giant branch and the main-sequence lifetime, and luminosity and radius along the main sequence with their hook. 24 public items
-and 39 tests. Its model and coefficient tables exist since M0.
+M4, SSE's giant branch and timescales: `sse/giant.rs` (the giant-branch part of `zcnsts.f` and its fits, `zfuncs`),
+`sse/track.rs` (`star.f`'s timescales and characteristic luminosities), and the four public functions that stand on them,
+`mc_fraction_tms`, `hg_luminosity`, `hg_radius` and `rgb_luminosity`. Their model has been checked against Hurley's Fortran
+since M0.

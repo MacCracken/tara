@@ -1,0 +1,128 @@
+# sse.bcyr — SSE: the twins of 1.1.0's criterion benches, under their names and on their arguments, as physics.bcyr's
+# are.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/luminosity.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+# The arguments, in memory as criterion's black_box keeps them, so that no call is folded.
+var one: f64[1] = {1.0};
+var z_sun: f64[1] = {0.02};
+var age: f64[1] = {4600000000.0};
+var hundred: f64[1] = {100.0};
+var sink = 0;
+
+# The floor.
+fn b_floor(): i64 {
+    var r: f64 = one[0];
+    return load64(&r);
+}
+
+# tara_sse_zams_properties.
+fn b_sse_zams_properties(): i64 {
+    var p: TaraZamsProperties;
+    tara_sse_zams_properties(&p, one[0], z_sun[0]);
+    return load64(&p);
+}
+
+# tara_sse_ms_properties, of the Sun today.
+fn b_sse_ms_properties(): i64 {
+    var p: TaraMsProperties;
+    tara_sse_ms_properties(&p, one[0], z_sun[0], age[0]);
+    return load64(&p);
+}
+
+# tara_sse_zams_luminosity.
+fn b_sse_zams_luminosity(): i64 {
+    var r: f64 = tara_sse_zams_luminosity(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_zams_radius.
+fn b_sse_zams_radius(): i64 {
+    var r: f64 = tara_sse_zams_radius(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_t_bgb.
+fn b_sse_t_bgb(): i64 {
+    var r: f64 = tara_sse_t_bgb(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_ms_lifetime.
+fn b_sse_ms_lifetime(): i64 {
+    var r: f64 = tara_sse_ms_lifetime(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_tms_luminosity.
+fn b_sse_tms_luminosity(): i64 {
+    var r: f64 = tara_sse_tms_luminosity(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_tms_radius.
+fn b_sse_tms_radius(): i64 {
+    var r: f64 = tara_sse_tms_radius(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_lbgb.
+fn b_sse_lbgb(): i64 {
+    var r: f64 = tara_sse_lbgb(one[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_sse_rgb_radius.
+fn b_sse_rgb_radius(): i64 {
+    var r: f64 = tara_sse_rgb_radius(one[0], hundred[0], z_sun[0]);
+    return load64(&r);
+}
+
+# Times WINDOWS windows of CALLS calls of the function at `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink ^ fncall0(f);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs every twin, in 1.1.0's order.
+fn main(): i64 {
+    alloc_init();
+    measure("sse_floor", &b_floor);
+    measure("sse_zams_luminosity", &b_sse_zams_luminosity);
+    measure("sse_zams_radius", &b_sse_zams_radius);
+    measure("sse_zams_properties", &b_sse_zams_properties);
+    measure("sse_t_bgb", &b_sse_t_bgb);
+    measure("sse_ms_lifetime", &b_sse_ms_lifetime);
+    measure("sse_tms_luminosity", &b_sse_tms_luminosity);
+    measure("sse_tms_radius", &b_sse_tms_radius);
+    measure("sse_ms_properties", &b_sse_ms_properties);
+    measure("sse_lbgb", &b_sse_lbgb);
+    measure("sse_rgb_radius", &b_sse_rgb_radius);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

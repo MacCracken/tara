@@ -194,13 +194,14 @@ def parity_fns():
     """tests/parity_fns.cyr: each landed function on plain values, and each landed type's JSON codec, by its Rust name."""
     fns = [(f, *fn) for f in physics.FILES if MS.landed(f) for fn in physics.scalar_fns(f)]
     most = max(len(params) for _, _, params, _ in fns)
+    public = {(f, x[2]) for f in physics.FILES for x in R.fns(f) if x[3] == "pub"}
     lines = [MARK, "#", "# The parity harness's dispatcher for the functions that take and give plain values, and for the JSON codecs",
              "# (tests/parity.tcyr). A module joins when scripts/oracle/milestones.py says it has landed.", "",
              "# Calls the function `p[0..n)` names on the row's inputs and records its outputs: 1, or 0 for no such function.",
              "fn _par_fn(p, n): i64 {",
              *(f"    var x{k}: f64 = load64(&_par_in_val + {8 * k});" for k in range(most))]
     for file, name, params, ret in fns:
-        call = MS.PREFIX.get(file, "tara_") + name + "("
+        call = ("" if (file, name) in public else "_") + MS.PREFIX.get(file, "tara_") + name + "("
         args = ", ".join(in_arg(k, t) for k, (_, t) in enumerate(params))
         lines.append(f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{')
         if ret == "f64":
@@ -209,6 +210,12 @@ def parity_fns():
             lines.append(f"        _par_got(105, {call}{args}));")
         elif ret in physics.ENUMS:
             lines += [f"        var k = {call}{args});", f'        _par_got_enum("{ret}.", _tara_{snake(ret)}_name(k));']
+        elif ret in physics.RECORDS:
+            lines += [f"        var rec: Tara{ret};", f"        {call}&rec, {args});"]
+            for k, t in enumerate(physics.RECORDS[ret]):
+                word = f"load64(&rec + {8 * k})"
+                lines.append(f"        _par_got_f({word});" if t == "f64" else f"        _par_got(105, {word});" if t == "u8" else
+                             f'        _par_got_enum("{t}.", _tara_{snake(t)}_name({word}));')
         elif ret == "String":
             lines += ["        var text: TaraBuf;", "        tara_buf_init(&text, 0);",
                       f"        var e = {call}&text, {args});", "        if (e == TARA_ERR_NONE) { _par_got_buf(&text); }",

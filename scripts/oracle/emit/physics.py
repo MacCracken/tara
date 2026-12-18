@@ -1,4 +1,4 @@
-"""The golden modules of the closed-form physics, one for each landed Rust file (port plan §4.1).
+"""The golden modules of the physics, one for each landed Rust file (port plan §4.1); SSE's argument grids are sse.py's.
 
 Every public function of plain values (f64s, enums, a u8) is found in the spec's record and called on a grid made from its
 parameters' names: each one's special and edge values against ordinary ones, for two parameters every pair of those, and
@@ -14,11 +14,15 @@ import golden as G
 import milestones as MS
 import mpfr_ref as M
 import rustsrc as R
+from emit import sse
 from model import evolution, num, star
 
 FILES = ["star.rs", "classification.rs", "luminosity.rs", "atmosphere.rs", "spectral.rs", "nucleosynthesis.rs", "evolution.rs",
-         "bridge.rs"]
+         "bridge.rs", "sse.rs"]
 ENUMS = {e[0]: [v[0] for v in e[4]] for f in R.FILES for e in R.enums(f) if all(v[1] == "" for v in e[4])}
+# The public structs of plain fields, which a function can give: their fields' types, in order.
+RECORDS = {s[0]: [f[2] for f in s[4]] for f in R.FILES for s in R.structs(f)
+           if s[1] == "pub" and all(f[2] in {"f64", "u8", *ENUMS} for f in s[4])}
 CONST = {n: v for n, _, _, v, _ in R.consts("constants.rs")}
 NAN, INF = math.nan, math.inf
 CONST_WD = next(v for n, _, _, v, _ in R.consts("evolution.rs") if n == "CHANDRASEKHAR_LIMIT")
@@ -95,14 +99,19 @@ EXTRA = {
 
 
 def scalar_fns(file):
-    """[(name, its parameters, its result)] of the file's public functions, which all take and give plain values: one that does
-    not is an error, so that none goes without rows."""
+    """[(name, its parameters, its result)] of the file's landed public functions, which all take plain values and give one,
+    several or a record of them: one that does not is an error, so that none goes without rows. SSE's private fits on f64s are
+    among them, because a public result rounds their last bits away and the later modules build on them."""
     plain, out = {"f64", "u8", *ENUMS}, []
     for owner, trait, name, vis, params, ret, _ in R.fns(file):
-        if vis != "pub" or owner or trait:
+        if owner or trait or not MS.landed(file, name):
             continue
         params, ret = [(p, t.split("::")[-1]) for p, t in params], ret.split("::")[-1]
-        if not (all(t in plain for _, t in params) and (ret in plain | {"String"} or ret.startswith("(f64"))):
+        if vis != "pub":
+            if file == "sse.rs" and {t for _, t in params} == {"f64"} and ret in ("f64", "(f64,f64)"):
+                out.append((name, params, ret))
+            continue
+        if not (all(t in plain for _, t in params) and (ret in plain | {"String", *RECORDS} or ret.startswith("(f64"))):
             raise ValueError(f"{file}::{name}: this emitter has no rows for {params} -> {ret}")
         out.append((name, params, ret))
     return out
@@ -136,6 +145,9 @@ def token(ty, v):
 
 
 def results(ret, v):
+    """The output tokens of `v`: several values and a record come from the model as a tuple."""
+    if ret in RECORDS:
+        return [token(t, x) for t, x in zip(RECORDS[ret], v, strict=True)]
     return [G.f(x) for x in v] if ret.startswith("(") else [token(ret, v)]
 
 
@@ -146,6 +158,9 @@ def calls():
             continue
         model = importlib.import_module(f"model.{file.removesuffix('.rs')}")
         for name, params, ret in scalar_fns(file):
+            if file == "sse.rs":
+                yield file, name, params, ret, getattr(model, name), sse.args(name, [p for p, _ in params])
+                continue
             rng = random.Random(f"{file}::{name}")
             named = [(MEANS.get(file, {}).get(p, p), t) for p, t in params]
             yield file, name, params, ret, getattr(model, name), grid(named, rng) + EXTRA.get(f"{file}::{name}", [])
@@ -153,12 +168,14 @@ def calls():
 
 def kind(ret, fn, args):
     """The function's parity class: what the model calls over its whole grid decides between B and C."""
-    if ret != "f64" and not ret.startswith("("):
+    if ret != "f64" and ret not in RECORDS and not ret.startswith("("):
         return "A"
     counts = {}
     num.count(num.CR, counts)
     for a in args:
         fn(*a)
+        if counts:
+            break
     num.use(num.CR)
     return "C" if counts else "B"
 

@@ -206,6 +206,149 @@ fn _par_fn(p, n): i64 {
         _par_got_f(tara_core_temp_to_cno_fraction(x0));
         return 1;
     }
+    if (_par_eq(p, n, "sse.rs::zeta") == 1) {
+        _par_got_f(_tara_sse_zeta(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::zams_luminosity") == 1) {
+        _par_got_f(tara_sse_zams_luminosity(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::zams_radius") == 1) {
+        _par_got_f(tara_sse_zams_radius(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::zams_temperature") == 1) {
+        _par_got_f(tara_sse_zams_temperature(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::zams_properties") == 1) {
+        var rec: TaraZamsProperties;
+        tara_sse_zams_properties(&rec, x0, x1);
+        _par_got_f(load64(&rec + 0));
+        _par_got_f(load64(&rec + 8));
+        _par_got_f(load64(&rec + 16));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::t_bgb") == 1) {
+        _par_got_f(tara_sse_t_bgb(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::thook_fraction") == 1) {
+        _par_got_f(_tara_sse_thook_fraction(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::tms_floor_fraction") == 1) {
+        _par_got_f(_tara_sse_tms_floor_fraction(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_lifetime_myr") == 1) {
+        _par_got_f(tara_sse_ms_lifetime_myr(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_lifetime") == 1) {
+        _par_got_f(tara_sse_ms_lifetime(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::tms_luminosity") == 1) {
+        _par_got_f(tara_sse_tms_luminosity(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rtms_mass_threshold") == 1) {
+        _par_got_f(_tara_sse_rtms_mass_threshold(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rtms_low_mass") == 1) {
+        _par_got_f(_tara_sse_rtms_low_mass(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rtms_high_mass") == 1) {
+        _par_got_f(_tara_sse_rtms_high_mass(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::tms_radius") == 1) {
+        _par_got_f(tara_sse_tms_radius(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::tms_radius_sse") == 1) {
+        _par_got_f(_tara_sse_tms_radius_sse(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::tms_temperature") == 1) {
+        _par_got_f(tara_sse_tms_temperature(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::lalpha") == 1) {
+        _par_got_f(_tara_sse_lalpha(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::lbeta") == 1) {
+        _par_got_f(_tara_sse_lbeta(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::leta") == 1) {
+        _par_got_f(_tara_sse_leta(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::lhook") == 1) {
+        _par_got_f(_tara_sse_lhook(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ralpha") == 1) {
+        _par_got_f(_tara_sse_ralpha(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rbeta") == 1) {
+        _par_got_f(_tara_sse_rbeta(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rgamma") == 1) {
+        _par_got_f(_tara_sse_rgamma(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rhook") == 1) {
+        _par_got_f(_tara_sse_rhook(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::mhook") == 1) {
+        _par_got_f(_tara_sse_mhook(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::hook_taus") == 1) {
+        var y0, y1 = _tara_sse_hook_taus(x0, x1, x2);
+        _par_got_f(y0);
+        _par_got_f(y1);
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_luminosity") == 1) {
+        _par_got_f(tara_sse_ms_luminosity(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_radius") == 1) {
+        _par_got_f(tara_sse_ms_radius(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_temperature") == 1) {
+        _par_got_f(tara_sse_ms_temperature(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::ms_properties") == 1) {
+        var rec: TaraMsProperties;
+        tara_sse_ms_properties(&rec, x0, x1, x2);
+        _par_got_f(load64(&rec + 0));
+        _par_got_f(load64(&rec + 8));
+        _par_got_f(load64(&rec + 16));
+        _par_got_f(load64(&rec + 24));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::lbgb") == 1) {
+        _par_got_f(tara_sse_lbgb(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::rgb_radius") == 1) {
+        _par_got_f(tara_sse_rgb_radius(x0, x1, x2));
+        return 1;
+    }
     return 0;
 }
 
@@ -262,6 +405,18 @@ fn _par_codec(p, n, doc, len, err: *TaraError, out: *TaraBuf): (i64, i64) {
         var v_pp_branch = 0;
         e = tara_pp_branch_from_json(&v_pp_branch, doc, len, err);
         if (e == TARA_ERR_NONE) { w = tara_pp_branch_to_json(v_pp_branch, out); }
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "ZamsProperties") == 1) {
+        var v_zams_properties: TaraZamsProperties;
+        e = tara_zams_properties_from_json(&v_zams_properties, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_zams_properties_to_json(&v_zams_properties, out); }
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "MsProperties") == 1) {
+        var v_ms_properties: TaraMsProperties;
+        e = tara_ms_properties_from_json(&v_ms_properties, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_ms_properties_to_json(&v_ms_properties, out); }
         return (1, e | w);
     }
     if (_par_eq(p, n, "Star") == 1) {
