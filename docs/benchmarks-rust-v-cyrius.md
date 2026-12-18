@@ -10,43 +10,43 @@ Performance).
 **Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor
 (the same loop with no call).
 
-Figures are ns per call. "—" is a twin not yet landed. The 22 twins of M2's first two parts (2026-12-18, `tests/physics.bcyr`)
-are the least of three runs on one core, less the 6.0 ns of a call that only reads its argument, at a load average of 28 to 34
-on 16 threads from another session's work, so read them as upper values. Most of each is its correctly rounded primitives, as the
-plan's §9 expects: one `log10`, `pow` or `powi` is 100 to 200 ns here, and `pseudo_voigt_profile` makes ten such calls, where
-Rust's `powi` is two to four multiplications. `star_new` and `star_builder` make none: theirs is validation, and records passed
-through memory.
+Figures are ns per call. "—" is a twin not yet landed. The 28 twins of M2 (2026-12-18, `tests/physics.bcyr`) are the least of three
+runs on one core, less the 3.8 ns of a call that only reads its argument, at a load average of 23 to 30 on 16 threads from
+another session's work, so read them as upper values. Most of each is its correctly rounded primitives, as the plan's §9
+expects: one `log10`, `pow` or `powi` is about 100 to 160 ns here, and `pseudo_voigt_profile` makes ten such calls, where Rust's
+`powi` is two to four multiplications. `star_new` and `star_builder` make none: theirs is validation, and records passed through
+memory.
 
 | Bench | Rust 1.1.0 | spread | Cyrius |
 |---|---:|---:|---:|
-| `star_new` | 34 | ± 6 | 137 |
-| `star_builder` | 35 | ± 3 | 139 |
-| `stellar_mass_to_mu` | 1 | ± 0 | 2 |
-| `temperature_to_peak_wavelength` | 1 | ± 0 | 5 |
-| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 12 |
-| `composition_to_lifetime_scale` | 1 | ± 0 | 10 |
-| `core_temp_to_cno_fraction` | 8 | ± 0 | 34 |
-| `luminosity_class_to_abs_magnitude` | 0 | ± 0 | 5 |
-| `luminosity_from_radius_temp` | 1 | ± 0 | 228 |
-| `absolute_bolometric_magnitude` | 6 | ± 0 | 139 |
-| `distance_modulus` | 11 | ± 1 | 132 |
-| `bolometric_correction` | 12 | ± 1 | 176 |
-| `bolometric_correction_cool` | 14 | ± 1 | 165 |
-| `bolometric_correction_hot` | 14 | ± 1 | 178 |
-| `effective_temperature` | 18 | ± 1 | 236 |
-| `log_surface_gravity` | 12 | ± 1 | 149 |
-| `grey_atmosphere_temperature` | 15 | ± 1 | 447 |
-| `kramers_opacity` | 14 | ± 0 | 239 |
-| `mass_luminosity` | 10 | ± 1 | — |
-| `main_sequence_lifetime` | 11 | ± 0 | — |
-| `evolutionary_phase` | 15 | ± 1 | — |
-| `planck_radiance_nm` | 10 | ± 0 | 346 |
-| `doppler_shift` | 1 | ± 0 | 9 |
-| `gaussian_profile` | 8 | ± 3 | 105 |
-| `pseudo_voigt_profile` | 45 | ± 5 | 2,201 |
-| `pp_chain_rate` | 2 | ± 0 | — |
-| `cno_cycle_rate` | 17 | ± 1 | — |
-| `triple_alpha_rate` | 9 | ± 3 | — |
+| `star_new` | 34 | ± 6 | 81 |
+| `star_builder` | 35 | ± 3 | 85 |
+| `stellar_mass_to_mu` | 1 | ± 0 | 1 |
+| `temperature_to_peak_wavelength` | 1 | ± 0 | 2 |
+| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 7 |
+| `composition_to_lifetime_scale` | 1 | ± 0 | 6 |
+| `core_temp_to_cno_fraction` | 8 | ± 0 | 20 |
+| `luminosity_class_to_abs_magnitude` | 0 | ± 0 | 3 |
+| `luminosity_from_radius_temp` | 1 | ± 0 | 163 |
+| `absolute_bolometric_magnitude` | 6 | ± 0 | 99 |
+| `distance_modulus` | 11 | ± 1 | 97 |
+| `bolometric_correction` | 12 | ± 1 | 129 |
+| `bolometric_correction_cool` | 14 | ± 1 | 122 |
+| `bolometric_correction_hot` | 14 | ± 1 | 133 |
+| `effective_temperature` | 18 | ± 1 | 171 |
+| `log_surface_gravity` | 12 | ± 1 | 101 |
+| `grey_atmosphere_temperature` | 15 | ± 1 | 331 |
+| `kramers_opacity` | 14 | ± 0 | 169 |
+| `mass_luminosity` | 10 | ± 1 | 159 |
+| `main_sequence_lifetime` | 11 | ± 0 | 169 |
+| `evolutionary_phase` | 15 | ± 1 | 184 |
+| `planck_radiance_nm` | 10 | ± 0 | 248 |
+| `doppler_shift` | 1 | ± 0 | 6 |
+| `gaussian_profile` | 8 | ± 3 | 71 |
+| `pseudo_voigt_profile` | 45 | ± 5 | 1,502 |
+| `pp_chain_rate` | 2 | ± 0 | 169 |
+| `cno_cycle_rate` | 17 | ± 1 | 166 |
+| `triple_alpha_rate` | 9 | ± 3 | 387 |
 | `sse_zams_luminosity` | 58 | ± 12 | — |
 | `sse_zams_radius` | 101 | ± 10 | — |
 | `sse_zams_properties` | 220 | ± 43 | — |

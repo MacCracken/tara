@@ -191,7 +191,7 @@ Part 2 (2026-12-18, `atmosphere`, `spectral`, `bridge`):
 
 | Function | Rows | differ | largest, ulp |
 |---|---:|---:|---:|
-| `log_surface_gravity` | 387 | 10 | 1 |
+| `log_surface_gravity` | 597 | 11 | 1 |
 | `grey_atmosphere_temperature` | 401 | 23 | 1 |
 | `planck_radiance` | 1,113 | 202 | 3 |
 | `planck_radiance_nm` | 1,059 | 212 | 3 |
@@ -199,3 +199,15 @@ Part 2 (2026-12-18, `atmosphere`, `spectral`, `bridge`):
 | `pseudo_voigt_profile` | 450 | 20 | 2 |
 
 The Planck function's are `powi(5)`.
+
+Part 3 (2026-12-18, `nucleosynthesis`, `evolution`):
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `pp_chain_rate` | 359 | 123 | 2 |
+| `cno_cycle_rate` | 392 | 1 | 1 |
+| `triple_alpha_rate` | 344 | 72 | 3 |
+| `main_sequence_lifetime` | 226 | 1 | 1 |
+
+The first and third are `powi` again. Every phase, remnant and dominant process is the same, at ages placed on each phase's own
+boundary included.

@@ -33,7 +33,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `emit/` | the emitters of the golden rows. `physics.py` finds every public function on plain values in the spec's record and calls it on a grid made from its parameters' names, so a landed function cannot be left out, and one it has no grid for is an error |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
-| `model/` | the accurate models, one module per Rust module: the closed-form physics (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`); SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`); `jsontext` and `jsonread`, how serde_json writes and reads the 26 types; `logfilter`, the level a `TARA_LOG` list gives. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
+| `model/` | the accurate models, one module per Rust module: the closed-form physics (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, `nucleosynthesis`, `evolution`); SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`); `jsontext` and `jsonread`, how serde_json writes and reads the 26 types; `logfilter`, the level a `TARA_LOG` list gives. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
 | `model_check.py` | each model function against its Rust twin's literals and calls |
 | `fortran/`, `sse_ref.py` | Hurley's SSE at pinned hashes (fetched, never committed), its driver, and the comparison (P4, P6) |
 
@@ -47,14 +47,16 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `constants` | 630 | A | every const of the spec, table cells one by one, and pi |
 | `math` | 5,025 | A, B, C | `exp`, `exp_m1`, `ln`, `log10`, `powf`, `powi`, `sqrt`, and Rust's `max` / `min` / `clamp` / `is_nan` / `is_finite`: specials, hard cases, ties, tara's ranges and a sample of what the SSE model passes |
 | `error` | 279 | A | `TaraError`'s Display text, and the message of a rejected value |
-| `json` | 2,546 | A | what serde_json writes, and what it reads: scalars, `TaraError`, `StarBuilder` for the struct forms at length, and documents of every other landed type |
+| `json` | 2,694 | A | what serde_json writes, and what it reads: scalars, `TaraError`, `StarBuilder` for the struct forms at length, and documents of every other landed type |
 | `logging` | 446 | A | the level each `TARA_LOG` value gives |
 | `star` | 1,041 | A | `Star::new`, `Star::sun` and `StarBuilder::build`: the star, or the message of what is refused |
 | `classification` | 3,853 | A | spectral class and subclass, luminosity class, HR region, the MK string |
 | `luminosity` | 4,070 | C | the nine functions |
-| `atmosphere` | 3,039 | B, C | the eight functions |
+| `atmosphere` | 3,249 | B, C | the eight functions |
 | `spectral` | 4,661 | B, C | the eight functions, the Planck function at its two branch points among them |
-| `bridge` | 1,149 | B, C | the six conversions |
+| `bridge` | 1,164 | B, C | the six conversions |
+| `nucleosynthesis` | 1,547 | A, B, C | the rates, the dominant process and the pp chain's shares |
+| `evolution` | 2,163 | A, B, C | mass-luminosity, lifetime, remnants, and the phase at each fraction of a star's own lifetime where it changes |
 
 `tests/parity.tcyr` replays the modules at 0 ulp, all but `logging`, which is `tests/logging.tcyr`'s. The thirteen consts with no row are named in `gen.py`'s `SKIP`: twelve
 views of `XG`, and `StellarType`'s variant list, which the enum carries.

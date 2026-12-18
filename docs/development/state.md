@@ -22,11 +22,24 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18 (bde5c68) |
 | M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18 (13b0657, whose title says M2) |
 | M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18 (a3598a0) |
-| M2 part 2: `atmosphere`, `spectral`, `bridge` | done 2026-12-18, awaiting the maintainer's commit |
-| M2 part 3: `nucleosynthesis`, `evolution` | next |
-| M3–M8 | — |
+| M2 part 2: `atmosphere`, `spectral`, `bridge` | done 2026-12-18 (77b2e1c) |
+| M2 part 3: `nucleosynthesis`, `evolution`. **M2 is complete** | done 2026-12-18, awaiting the maintainer's commit |
+| M3: SSE's main sequence | next |
+| M4–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M2 part 3, 2026-12-18
+
+- **The last two closed-form modules**: ten functions, four enums with their JSON, two log events, and 30 tests. M2's 150 public
+  items and 98 tests are all in.
+- **3,710 golden rows.** A star's phase changes at fractions of its own main-sequence lifetime, so the rows put ages on those
+  very boundaries, and one ulp to each side, for 15 masses.
+- **1.1.0 against the accurate values**: four of the ten functions differ, by at most 3 units in the last place, and no phase,
+  remnant or process does.
+- **M2's range-edge sweep** (plan §6.1) is in the grids: every branch point of the eight modules on both sides, and NaN, the
+  infinities, zeros and the extremes in every argument.
+- **Planted faults**: 41. Two were missed, and neither changes a result.
 
 ### M2 part 2, 2026-12-18
 
@@ -180,14 +193,15 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, and the generated constants and SSE tables; the scaffold
+- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`,
+  `nucleosynthesis`, `evolution`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Eight suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `logging`, and
-`parity`. The last two replay the golden corpus (446 and 26,293 rows). One fuzz harness. The Rust test ledger stands at 74 of 212
-(200 unit, 11 integration, 1 doc).
+Nine suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `logging`, and `parity`. The last two replay the golden corpus (446 and 30,376 rows). One fuzz harness.
+The Rust test ledger stands at 104 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -199,5 +213,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M2 part 3, the last of the closed-form physics: `nucleosynthesis` and `evolution`, with their four enums. M3, SSE's main
-sequence, follows.
+M3, SSE's main sequence (Tout et al. 1996; Hurley, Pols & Tout 2000): the zero-age and terminal-age anchors, the base of the
+giant branch and the main-sequence lifetime, and luminosity and radius along the main sequence with their hook. 24 public items
+and 39 tests. Its model and coefficient tables exist since M0.

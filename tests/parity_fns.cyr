@@ -136,6 +136,52 @@ fn _par_fn(p, n): i64 {
         _par_got_f(tara_pseudo_voigt_profile(x0, x1, x2, x3));
         return 1;
     }
+    if (_par_eq(p, n, "nucleosynthesis.rs::pp_chain_rate") == 1) {
+        _par_got_f(tara_pp_chain_rate(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "nucleosynthesis.rs::cno_cycle_rate") == 1) {
+        _par_got_f(tara_cno_cycle_rate(x0, x1, x2, x3));
+        return 1;
+    }
+    if (_par_eq(p, n, "nucleosynthesis.rs::triple_alpha_rate") == 1) {
+        _par_got_f(tara_triple_alpha_rate(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "nucleosynthesis.rs::dominant_process") == 1) {
+        var k = tara_dominant_process(x0);
+        _par_got_enum("FusionProcess.", _tara_fusion_process_name(k));
+        return 1;
+    }
+    if (_par_eq(p, n, "nucleosynthesis.rs::pp_branch_fractions") == 1) {
+        var y0, y1, y2 = tara_pp_branch_fractions(x0);
+        _par_got_f(y0);
+        _par_got_f(y1);
+        _par_got_f(y2);
+        return 1;
+    }
+    if (_par_eq(p, n, "evolution.rs::mass_luminosity") == 1) {
+        _par_got_f(tara_mass_luminosity(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "evolution.rs::main_sequence_lifetime") == 1) {
+        _par_got_f(tara_main_sequence_lifetime(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "evolution.rs::remnant_type") == 1) {
+        var k = tara_remnant_type(x0);
+        _par_got_enum("RemnantType.", _tara_remnant_type_name(k));
+        return 1;
+    }
+    if (_par_eq(p, n, "evolution.rs::white_dwarf_mass") == 1) {
+        _par_got_f(tara_white_dwarf_mass(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "evolution.rs::evolutionary_phase") == 1) {
+        var k = tara_evolutionary_phase(x0, x1);
+        _par_got_enum("EvolutionaryPhase.", _tara_evolutionary_phase_name(k));
+        return 1;
+    }
     if (_par_eq(p, n, "bridge.rs::stellar_mass_solar_to_mu") == 1) {
         _par_got_f(tara_stellar_mass_solar_to_mu(x0));
         return 1;
@@ -192,6 +238,30 @@ fn _par_codec(p, n, doc, len, err: *TaraError, out: *TaraBuf): (i64, i64) {
         e = tara_error_from_json(&v_error, doc, len, err);
         if (e == TARA_ERR_NONE) { w = tara_error_to_json(&v_error, out); }
         tara_error_drop(&v_error);
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "EvolutionaryPhase") == 1) {
+        var v_evolutionary_phase = 0;
+        e = tara_evolutionary_phase_from_json(&v_evolutionary_phase, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_evolutionary_phase_to_json(v_evolutionary_phase, out); }
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "RemnantType") == 1) {
+        var v_remnant_type = 0;
+        e = tara_remnant_type_from_json(&v_remnant_type, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_remnant_type_to_json(v_remnant_type, out); }
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "FusionProcess") == 1) {
+        var v_fusion_process = 0;
+        e = tara_fusion_process_from_json(&v_fusion_process, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_fusion_process_to_json(v_fusion_process, out); }
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "PpBranch") == 1) {
+        var v_pp_branch = 0;
+        e = tara_pp_branch_from_json(&v_pp_branch, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_pp_branch_to_json(v_pp_branch, out); }
         return (1, e | w);
     }
     if (_par_eq(p, n, "Star") == 1) {

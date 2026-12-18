@@ -18,6 +18,7 @@ include "src/classification.cyr"
 include "src/luminosity.cyr"
 include "src/atmosphere.cyr"
 include "src/spectral.cyr"
+include "src/evolution.cyr"
 include "tests/parity_core.cyr"
 
 # The last event sakshi passed on: its level and text, and how many there were.
@@ -131,15 +132,23 @@ fn refused_input() {
     x = tara_doppler_shift_relativistic(500.0, 599584916.0);
     assert_eq(said("tara::spectral: superluminal velocity in relativistic Doppler — returning 0",
         " radial_velocity_ms=599584916 beta=2"), 1, "doppler_shift_relativistic");
+    x = tara_mass_luminosity(-2.5);
+    assert_eq(said("tara::evolution: non-positive mass in mass_luminosity — returning 0",
+        " mass_solar=-2.5"), 1, "mass_luminosity");
+    var phase = tara_evolutionary_phase(1.0, -2.5);
+    assert_eq(said("tara::evolution: non-physical input to evolutionary_phase — defaulting to PreMainSequence",
+        " mass_solar=1 age_years=-2.5"), 1, "evolutionary_phase");
     assert_eq(seen_level, SK_WARN, "a warning each");
     x = tara_planck_radiance(0.000001, 10.0);
     assert_eq(said("tara::spectral: Planck exponent overflow guard — returning 0",
         " wavelength_m=0.000001 temperature_k=10 exponent=1438.7768775039337"), 1, "planck_radiance");
     assert_eq(seen_level, SK_TRACE, "... at trace");
-    assert_eq(seen, 4, "one event each");
+    assert_eq(seen, 6, "one event each");
     sakshi_set_level(SK_ERROR);
     x = tara_effective_temperature(0.0, 2.5);
-    assert_eq(seen, 4, "filtered out, they are not sent");
+    phase = tara_evolutionary_phase(0.0, 1.0);
+    x = tara_main_sequence_lifetime(0.0);
+    assert_eq(seen, 6, "filtered out, they are not sent");
     assert_eq(fl_live_count(), live, "every event was freed");
     return 0;
 }

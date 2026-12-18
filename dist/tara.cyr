@@ -566,7 +566,15 @@ fn _tara_event_f64(ev: *TaraBuf, key: cstring, x: f64): i64 {
     return _tara_event_text(ev, key, "") | _tara_buf_display(ev, x);
 }
 
-# The event of two numbers at `level`, from the call that a formula refusing its input makes.
+# The event of one number at `level`, from the call that a formula refusing its input makes.
+fn _tara_log1(level, target: cstring, message: cstring, k1: cstring, x1: f64): i64 {
+    var ev: TaraBuf;
+    if (_tara_event(&ev, level, target, message) == 0) { return 0; }
+    _tara_event_f64(&ev, k1, x1);
+    return _tara_event_send(&ev, level);
+}
+
+# The event of two numbers.
 fn _tara_log2(level, target: cstring, message: cstring, k1: cstring, x1: f64, k2: cstring, x2: f64): i64 {
     var ev: TaraBuf;
     if (_tara_event(&ev, level, target, message) == 0) { return 0; }
@@ -1973,6 +1981,363 @@ fn tara_core_temp_to_cno_fraction(core_temperature_k: f64): f64 {
     var x: f64 = (t_mk - 17.0) / 3.0;
     var e: f64 = _tara_exp(-x);
     return 1.0 / (1.0 + e);
+}
+
+# --- nucleosynthesis.cyr ---
+
+# nucleosynthesis.cyr — hydrogen and helium burning: the energy each process gives, which one dominates, and the pp
+# chain's branches.
+#
+# spec: nucleosynthesis.rs
+#
+# The pp and CNO rates are power laws about the Sun's core (150 g/cm^3, 15.7 million K, X = 0.34), after Hansen, Kawaler
+# & Trimble (2004) and Kippenhahn, Weigert & Weiss (2012): good near 10 to 20 million K, and worse away from it.
+
+# Nuclear burning processes.
+enum TaraFusionProcess {
+    # The proton-proton chain, below about 17 million K.
+    TARA_FUSION_PROCESS_PP_CHAIN = 0;
+    # The carbon-nitrogen-oxygen cycle, above it.
+    TARA_FUSION_PROCESS_CNO_CYCLE = 1;
+    # Helium burning by the triple-alpha process, from about 100 million K.
+    TARA_FUSION_PROCESS_TRIPLE_ALPHA = 2;
+}
+
+# Branches of the pp chain.
+enum TaraPpBranch {
+    # Four protons to helium-4, the main branch at lower temperatures.
+    TARA_PP_BRANCH_PP_I = 0;
+    # Through beryllium-7 and lithium-7.
+    TARA_PP_BRANCH_PP_II = 1;
+    # Through boron-8: rare, with high-energy neutrinos.
+    TARA_PP_BRANCH_PP_III = 2;
+}
+
+# The pp chain's energy generation (erg/g/s) at a density (g/cm^3), hydrogen mass fraction and temperature (K):
+# 17 (rho / 150) (X / 0.34)^2 (T / 15.7 million K)^4. 0 when any of them is not above 0.
+#must_use
+fn tara_pp_chain_rate(density_gcc: f64, hydrogen_fraction: f64, temperature_k: f64): f64 {
+    if (density_gcc > 0.0 && hydrogen_fraction > 0.0 && temperature_k > 0.0) {
+        var x: f64 = hydrogen_fraction / _TARA_RATE_REF_X;
+        var t4: f64 = _tara_powi(temperature_k / _TARA_RATE_REF_T_K, 4);
+        return _TARA_PP_REF_RATE * (density_gcc / _TARA_RATE_REF_DENSITY_GCC) * x * x * t4;
+    }
+    return 0.0;
+}
+
+# The CNO cycle's energy generation (erg/g/s), with `cno_fraction` the mass fraction of carbon, nitrogen and oxygen
+# (the Sun's is about 0.01): 1.12 (rho / 150) (X / 0.34) (X_CNO / 0.01) (T / 15.7 million K)^16.7. It passes the pp
+# chain near 16 million K at X = 0.34 and 20.6 at X = 0.70. 0 when any argument is not above 0.
+#must_use
+fn tara_cno_cycle_rate(density_gcc: f64, hydrogen_fraction: f64, cno_fraction: f64, temperature_k: f64): f64 {
+    if (density_gcc > 0.0 && hydrogen_fraction > 0.0 && cno_fraction > 0.0 && temperature_k > 0.0) {
+        var t: f64 = _tara_pow(temperature_k / _TARA_RATE_REF_T_K, _TARA_CNO_T_EXPONENT);
+        return _TARA_CNO_REF_RATE * (density_gcc / _TARA_RATE_REF_DENSITY_GCC)
+        * (hydrogen_fraction / _TARA_RATE_REF_X) * (cno_fraction / _TARA_RATE_REF_X_CNO) * t;
+    }
+    return 0.0;
+}
+
+# The triple-alpha process's energy generation (erg/g/s) at a density (g/cm^3), helium mass fraction and temperature
+# (K): 3.86e11 rho^2 Y^3 T8^-3 exp(-44.027 / T8), where T8 is the temperature in hundreds of millions of K. 0 when any
+# of them is not above 0.
+#must_use
+fn tara_triple_alpha_rate(density_gcc: f64, helium_fraction: f64, temperature_k: f64): f64 {
+    if (density_gcc > 0.0 && helium_fraction > 0.0 && temperature_k > 0.0) {
+        var t8: f64 = temperature_k / 100000000.0;
+        var y3: f64 = _tara_powi(helium_fraction, 3);
+        var t3: f64 = _tara_powi(t8, -3);
+        var e: f64 = _tara_exp(-44.027 / t8);
+        return 386000000000.0 * density_gcc * density_gcc * y3 * t3 * e;
+    }
+    return 0.0;
+}
+
+# The process, a TARA_FUSION_PROCESS_*, that dominates at a core temperature (K): pp below 17 million, CNO below 100
+# million, triple-alpha from there. A NaN is triple-alpha.
+#must_use
+fn tara_dominant_process(core_temperature_k: f64): i64 {
+    var t_mk: f64 = core_temperature_k / 1000000.0;
+    if (t_mk < 17.0) { return TARA_FUSION_PROCESS_PP_CHAIN; }
+    if (t_mk < 100.0) { return TARA_FUSION_PROCESS_CNO_CYCLE; }
+    return TARA_FUSION_PROCESS_TRIPLE_ALPHA;
+}
+
+# The shares of the ppI, ppII and ppIII branches at a core temperature (K), by a simple model: ppI leads below 14
+# million K, ppII to 23, and ppIII grows from 14.
+#must_use
+fn tara_pp_branch_fractions(core_temperature_k: f64): (f64, f64, f64) {
+    var t_mk: f64 = core_temperature_k / 1000000.0;
+    var f: f64 = 0.0;
+    if (t_mk < 10.0) { return (0.98, 0.02, 0.0); }
+    if (t_mk < 14.0) {
+        f = (t_mk - 10.0) / 4.0;
+        return (0.98 - 0.65 * f, 0.02 + 0.65 * f, 0.0);
+    }
+    if (t_mk < 23.0) {
+        f = (t_mk - 14.0) / 9.0;
+        return (0.33 - 0.30 * f, 0.67 - 0.17 * f, 0.0 + 0.47 * f);
+    }
+    return (0.03, 0.50, 0.47);
+}
+
+# ── the enums' own functions ────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_FUSION_PROCESS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_fusion_process_name(process): cstring {
+    match process {
+        TARA_FUSION_PROCESS_PP_CHAIN => { return "PpChain"; }
+        TARA_FUSION_PROCESS_CNO_CYCLE => { return "CnoCycle"; }
+        TARA_FUSION_PROCESS_TRIPLE_ALPHA => { return "TripleAlpha"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two processes are the same.
+#must_use
+#pure
+fn tara_fusion_process_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the process as JSON to `out`: `"PpChain"`. TARA_ERR_INVALID_PARAMETER for no TARA_FUSION_PROCESS_*.
+fn tara_fusion_process_to_json(process, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(process, &_tara_fusion_process_name, TARA_FUSION_PROCESS_TRIPLE_ALPHA + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a process into the word at `out`, which a refused document leaves as it was.
+fn tara_fusion_process_from_json(out, p, n, err: *TaraError): i64 {
+    var count = TARA_FUSION_PROCESS_TRIPLE_ALPHA + 1;
+    return _tara_json_read_variant(out, p, n, err, &_tara_fusion_process_name, count);
+}
+
+# The name of a TARA_PP_BRANCH_*, or "Unknown".
+#must_use
+#pure
+fn _tara_pp_branch_name(branch): cstring {
+    match branch {
+        TARA_PP_BRANCH_PP_I => { return "PpI"; }
+        TARA_PP_BRANCH_PP_II => { return "PpII"; }
+        TARA_PP_BRANCH_PP_III => { return "PpIII"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two branches are the same.
+#must_use
+#pure
+fn tara_pp_branch_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the branch as JSON to `out`: `"PpI"`. TARA_ERR_INVALID_PARAMETER for no TARA_PP_BRANCH_*.
+fn tara_pp_branch_to_json(branch, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(branch, &_tara_pp_branch_name, TARA_PP_BRANCH_PP_III + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a branch into the word at `out`, which a refused document leaves as it was.
+fn tara_pp_branch_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_pp_branch_name, TARA_PP_BRANCH_PP_III + 1);
+}
+
+# --- evolution.cyr ---
+
+# evolution.cyr — a star's life in outline: how luminous its mass makes it, how long it burns hydrogen, what phase an
+# age finds it in, and what it leaves behind. SSE's functions (tara_sse_*) give the detail.
+#
+# spec: evolution.rs
+
+# Phases of a star's life, in the order it passes through them; then its remnants.
+enum TaraEvolutionaryPhase {
+    # Contracting towards the main sequence.
+    TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE = 0;
+    # Arriving on the main sequence.
+    TARA_EVOLUTIONARY_PHASE_ZERO_AGE_MAIN_SEQUENCE = 1;
+    # Burning hydrogen in its core.
+    TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE = 2;
+    # Burning hydrogen in a shell.
+    TARA_EVOLUTIONARY_PHASE_SUBGIANT = 3;
+    # With a deep convective envelope.
+    TARA_EVOLUTIONARY_PHASE_RED_GIANT = 4;
+    # Burning helium in its core: the horizontal branch or the red clump.
+    TARA_EVOLUTIONARY_PHASE_HORIZONTAL_BRANCH = 5;
+    # Burning helium and hydrogen in two shells.
+    TARA_EVOLUTIONARY_PHASE_ASYMPTOTIC_GIANT_BRANCH = 6;
+    # Past the asymptotic giant branch, or a planetary nebula.
+    TARA_EVOLUTIONARY_PHASE_POST_AGB = 7;
+    # A white dwarf.
+    TARA_EVOLUTIONARY_PHASE_WHITE_DWARF = 8;
+    # A neutron star.
+    TARA_EVOLUTIONARY_PHASE_NEUTRON_STAR = 9;
+    # A black hole.
+    TARA_EVOLUTIONARY_PHASE_BLACK_HOLE = 10;
+}
+
+# What a star leaves behind.
+enum TaraRemnantType {
+    # A white dwarf, from below about 8 solar masses.
+    TARA_REMNANT_TYPE_WHITE_DWARF = 0;
+    # A neutron star, from about 8 to 25.
+    TARA_REMNANT_TYPE_NEUTRON_STAR = 1;
+    # A black hole, from about 25 up.
+    TARA_REMNANT_TYPE_BLACK_HOLE = 2;
+}
+
+# The luminosity, in solar units, of a main-sequence star of a mass in solar masses (Duric 2004): 0.23 M^2.3 below 0.43,
+# M^4 below 2, 1.4 M^3.5 below 55, and 32,000 M from there. 0, with a warning, for a mass of 0 or below.
+#must_use
+fn tara_mass_luminosity(mass_solar: f64): f64 {
+    if (mass_solar <= 0.0) {
+        #ifdef TARA_LOGGING
+        _tara_log1(SK_WARN, "tara::evolution", "non-positive mass in mass_luminosity — returning 0",
+          "mass_solar", mass_solar);
+        #endif
+        return 0.0;
+    }
+    var power: f64 = 0.0;
+    if (mass_solar < 0.43) {
+        power = _tara_pow(mass_solar, 2.3);
+        return 0.23 * power;
+    }
+    if (mass_solar < 2.0) { return _tara_pow(mass_solar, 4.0); }
+    if (mass_solar < 55.0) {
+        power = _tara_pow(mass_solar, 3.5);
+        return 1.4 * power;
+    }
+    return 32000.0 * mass_solar;
+}
+
+# The main-sequence lifetime (years) of a mass in solar masses: the Sun's ten billion, times M / L. 0 for a mass of 0
+# or below.
+#must_use
+fn tara_main_sequence_lifetime(mass_solar: f64): f64 {
+    if (mass_solar <= 0.0) { return 0.0; }
+    var l: f64 = tara_mass_luminosity(mass_solar);
+    if (l <= 0.0) { return 0.0; }
+    return 10000000000.0 * mass_solar / l;
+}
+
+# What a star of an initial mass, in solar masses, leaves behind, a TARA_REMNANT_TYPE_*: a white dwarf below 8, a
+# neutron star below 25, a black hole from there.
+#must_use
+fn tara_remnant_type(initial_mass_solar: f64): i64 {
+    if (initial_mass_solar < 8.0) { return TARA_REMNANT_TYPE_WHITE_DWARF; }
+    if (initial_mass_solar < 25.0) { return TARA_REMNANT_TYPE_NEUTRON_STAR; }
+    return TARA_REMNANT_TYPE_BLACK_HOLE;
+}
+
+# The mass of the white dwarf an initial mass leaves, both in solar masses (Kalirai et al. 2008): 0.109 M + 0.394, held
+# to 0 and the Chandrasekhar limit. It is measured for about 1 to 8 solar masses.
+#must_use
+fn tara_white_dwarf_mass(initial_mass_solar: f64): f64 {
+    return _tara_clamp(0.109 * initial_mass_solar + 0.394, 0.0, TARA_CHANDRASEKHAR_LIMIT);
+}
+
+# The phase, a TARA_EVOLUTIONARY_PHASE_*, of a star of a mass in solar masses at an age in years, by comparing the age
+# with fractions of its main-sequence lifetime. A mass of 0 or below or a negative age is before the main sequence, with
+# a warning. For real evolution use SSE's functions.
+#must_use
+fn tara_evolutionary_phase(mass_solar: f64, age_years: f64): i64 {
+    if (mass_solar <= 0.0 || age_years < 0.0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::evolution",
+          "non-physical input to evolutionary_phase — defaulting to PreMainSequence",
+          "mass_solar", mass_solar, "age_years", age_years);
+        #endif
+        return TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE;
+    }
+    var t_ms: f64 = tara_main_sequence_lifetime(mass_solar);
+    # Contraction takes a million years, or for a massive star 0.0005 of its lifetime, which is less.
+    var t_pms: f64 = _tara_min(1000000.0, t_ms * 0.0005);
+    if (age_years < t_pms) { return TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE; }
+    if (age_years < t_ms * 0.001) { return TARA_EVOLUTIONARY_PHASE_ZERO_AGE_MAIN_SEQUENCE; }
+    if (age_years < t_ms) { return TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE; }
+    if (age_years < t_ms * 1.1) { return TARA_EVOLUTIONARY_PHASE_SUBGIANT; }
+    if (age_years < t_ms * 1.3) { return TARA_EVOLUTIONARY_PHASE_RED_GIANT; }
+    if (age_years < t_ms * 1.4) { return TARA_EVOLUTIONARY_PHASE_HORIZONTAL_BRANCH; }
+    if (age_years < t_ms * 1.5) { return TARA_EVOLUTIONARY_PHASE_ASYMPTOTIC_GIANT_BRANCH; }
+    if (mass_solar < 8.0) {
+        if (age_years < t_ms * 1.6) { return TARA_EVOLUTIONARY_PHASE_POST_AGB; }
+        return TARA_EVOLUTIONARY_PHASE_WHITE_DWARF;
+    }
+    if (mass_solar < 25.0) { return TARA_EVOLUTIONARY_PHASE_NEUTRON_STAR; }
+    return TARA_EVOLUTIONARY_PHASE_BLACK_HOLE;
+}
+
+# ── the enums' own functions ────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_EVOLUTIONARY_PHASE_*, or "Unknown".
+#must_use
+#pure
+fn _tara_evolutionary_phase_name(phase): cstring {
+    match phase {
+        TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE => { return "PreMainSequence"; }
+        TARA_EVOLUTIONARY_PHASE_ZERO_AGE_MAIN_SEQUENCE => { return "ZeroAgeMainSequence"; }
+        TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE => { return "MainSequence"; }
+        TARA_EVOLUTIONARY_PHASE_SUBGIANT => { return "Subgiant"; }
+        TARA_EVOLUTIONARY_PHASE_RED_GIANT => { return "RedGiant"; }
+        TARA_EVOLUTIONARY_PHASE_HORIZONTAL_BRANCH => { return "HorizontalBranch"; }
+        TARA_EVOLUTIONARY_PHASE_ASYMPTOTIC_GIANT_BRANCH => { return "AsymptoticGiantBranch"; }
+        TARA_EVOLUTIONARY_PHASE_POST_AGB => { return "PostAgb"; }
+        TARA_EVOLUTIONARY_PHASE_WHITE_DWARF => { return "WhiteDwarf"; }
+        TARA_EVOLUTIONARY_PHASE_NEUTRON_STAR => { return "NeutronStar"; }
+        TARA_EVOLUTIONARY_PHASE_BLACK_HOLE => { return "BlackHole"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two phases are the same.
+#must_use
+#pure
+fn tara_evolutionary_phase_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the phase as JSON to `out`: `"MainSequence"`. TARA_ERR_INVALID_PARAMETER for no TARA_EVOLUTIONARY_PHASE_*.
+fn tara_evolutionary_phase_to_json(phase, out: *TaraBuf): i64 {
+    var count = TARA_EVOLUTIONARY_PHASE_BLACK_HOLE + 1;
+    return _tara_json_write_variant(phase, &_tara_evolutionary_phase_name, count, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a phase into the word at `out`, which a refused document leaves as it was.
+fn tara_evolutionary_phase_from_json(out, p, n, err: *TaraError): i64 {
+    var count = TARA_EVOLUTIONARY_PHASE_BLACK_HOLE + 1;
+    return _tara_json_read_variant(out, p, n, err, &_tara_evolutionary_phase_name, count);
+}
+
+# The name of a TARA_REMNANT_TYPE_*, or "Unknown".
+#must_use
+#pure
+fn _tara_remnant_type_name(remnant): cstring {
+    match remnant {
+        TARA_REMNANT_TYPE_WHITE_DWARF => { return "WhiteDwarf"; }
+        TARA_REMNANT_TYPE_NEUTRON_STAR => { return "NeutronStar"; }
+        TARA_REMNANT_TYPE_BLACK_HOLE => { return "BlackHole"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two remnants are the same.
+#must_use
+#pure
+fn tara_remnant_type_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the remnant as JSON to `out`: `"WhiteDwarf"`. TARA_ERR_INVALID_PARAMETER for no TARA_REMNANT_TYPE_*.
+fn tara_remnant_type_to_json(remnant, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(remnant, &_tara_remnant_type_name, TARA_REMNANT_TYPE_BLACK_HOLE + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a remnant into the word at `out`, which a refused document leaves as it was.
+fn tara_remnant_type_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_remnant_type_name, TARA_REMNANT_TYPE_BLACK_HOLE + 1);
 }
 
 # --- sse_data.cyr ---

@@ -143,7 +143,15 @@ fn _tara_event_f64(ev: *TaraBuf, key: cstring, x: f64): i64 {
     return _tara_event_text(ev, key, "") | _tara_buf_display(ev, x);
 }
 
-# The event of two numbers at `level`, from the call that a formula refusing its input makes.
+# The event of one number at `level`, from the call that a formula refusing its input makes.
+fn _tara_log1(level, target: cstring, message: cstring, k1: cstring, x1: f64): i64 {
+    var ev: TaraBuf;
+    if (_tara_event(&ev, level, target, message) == 0) { return 0; }
+    _tara_event_f64(&ev, k1, x1);
+    return _tara_event_send(&ev, level);
+}
+
+# The event of two numbers.
 fn _tara_log2(level, target: cstring, message: cstring, k1: cstring, x1: f64, k2: cstring, x2: f64): i64 {
     var ev: TaraBuf;
     if (_tara_event(&ev, level, target, message) == 0) { return 0; }

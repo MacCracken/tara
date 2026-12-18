@@ -14,6 +14,8 @@ include "src/luminosity.cyr"
 include "src/atmosphere.cyr"
 include "src/spectral.cyr"
 include "src/bridge.cyr"
+include "src/nucleosynthesis.cyr"
+include "src/evolution.cyr"
 
 const CALLS = 16384;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
@@ -37,6 +39,15 @@ var line: f64[1] = {500.0};
 var mid: f64[1] = {500.5};
 var sigma: f64[1] = {0.1};
 var gamma: f64[1] = {0.05};
+var rho_sun: f64[1] = {150.0};
+var x_sun: f64[1] = {0.34};
+var t_center: f64[1] = {15700000.0};
+var x_new: f64[1] = {0.70};
+var x_cno: f64[1] = {0.01};
+var t_massive: f64[1] = {25000000.0};
+var rho_he: f64[1] = {10000.0};
+var y_he: f64[1] = {0.98};
+var t_he: f64[1] = {200000000.0};
 var sink = 0;
 
 # The floor.
@@ -183,6 +194,41 @@ fn b_pseudo_voigt_profile(): i64 {
     return load64(&r);
 }
 
+# tara_mass_luminosity.
+fn b_mass_luminosity(): i64 {
+    var r: f64 = tara_mass_luminosity(one[0]);
+    return load64(&r);
+}
+
+# tara_main_sequence_lifetime.
+fn b_main_sequence_lifetime(): i64 {
+    var r: f64 = tara_main_sequence_lifetime(one[0]);
+    return load64(&r);
+}
+
+# tara_evolutionary_phase, of the Sun.
+fn b_evolutionary_phase(): i64 {
+    return tara_evolutionary_phase(one[0], age[0]);
+}
+
+# tara_pp_chain_rate, in the Sun's core.
+fn b_pp_chain_rate(): i64 {
+    var r: f64 = tara_pp_chain_rate(rho_sun[0], x_sun[0], t_center[0]);
+    return load64(&r);
+}
+
+# tara_cno_cycle_rate, in a massive star's.
+fn b_cno_cycle_rate(): i64 {
+    var r: f64 = tara_cno_cycle_rate(hundred[0], x_new[0], x_cno[0], t_massive[0]);
+    return load64(&r);
+}
+
+# tara_triple_alpha_rate, in a helium-burning one.
+fn b_triple_alpha_rate(): i64 {
+    var r: f64 = tara_triple_alpha_rate(rho_he[0], y_he[0], t_he[0]);
+    return load64(&r);
+}
+
 # Times WINDOWS windows of CALLS calls of the function at `f`.
 fn measure(name, f) {
     var b = bench_new(name);
@@ -227,6 +273,12 @@ fn main(): i64 {
     measure("doppler_shift", &b_doppler_shift);
     measure("gaussian_profile", &b_gaussian_profile);
     measure("pseudo_voigt_profile", &b_pseudo_voigt_profile);
+    measure("mass_luminosity", &b_mass_luminosity);
+    measure("main_sequence_lifetime", &b_main_sequence_lifetime);
+    measure("evolutionary_phase", &b_evolutionary_phase);
+    measure("pp_chain_rate", &b_pp_chain_rate);
+    measure("cno_cycle_rate", &b_cno_cycle_rate);
+    measure("triple_alpha_rate", &b_triple_alpha_rate);
     return sink & 0;
 }
 

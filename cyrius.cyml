@@ -39,6 +39,8 @@ modules = [
     "src/atmosphere.cyr",
     "src/spectral.cyr",
     "src/bridge.cyr",
+    "src/nucleosynthesis.cyr",
+    "src/evolution.cyr",
     "src/sse_data.cyr",
 ]
 

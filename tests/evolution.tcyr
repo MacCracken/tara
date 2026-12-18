@@ -1,0 +1,217 @@
+# evolution.tcyr — a star's life in outline and the burning that powers it: 1.1.0's tests of both modules, which hold
+# the physics where the golden rows hold the bits.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/nucleosynthesis.cyr"
+include "src/evolution.cyr"
+include "tests/close.cyr"
+
+# Core temperatures (million K), masses above 35 solar, and masses across the range.
+var temps: f64[7] = {5.0, 10.0, 12.0, 14.0, 18.0, 23.0, 30.0};
+var massive: f64[3] = {40.0, 60.0, 100.0};
+var masses: f64[6] = {0.5, 1.0, 3.0, 10.0, 30.0, 80.0};
+
+# rust src/nucleosynthesis.rs: pp_rate_solar_core, cno_rate_solar_core_is_minor, cno_rate_hot_star, pp_dominates_cool
+# rust src/nucleosynthesis.rs: pp_cno_crossover_temperature, triple_alpha_cold_negligible, triple_alpha_helium_burning
+fn rates() {
+    test_group("burning rates");
+    var pp: f64 = tara_pp_chain_rate(150.0, 0.34, 15700000.0);
+    assert_eq(close(pp, 17.0, 0.000000001), 1, "pp in the Sun's core is 17 erg/g/s");
+    var cno: f64 = tara_cno_cycle_rate(150.0, 0.34, 0.01, 15700000.0);
+    assert_eq(close(cno / pp, 0.066, 0.001), 1, "... and CNO 6.6 % of it");
+    pp = tara_pp_chain_rate(100.0, 0.70, 25000000.0);
+    cno = tara_cno_cycle_rate(100.0, 0.70, 0.01, 25000000.0);
+    assert(cno > pp, "CNO leads at 25 million K");
+    pp = tara_pp_chain_rate(150.0, 0.70, 10000000.0);
+    cno = tara_cno_cycle_rate(150.0, 0.70, 0.01, 10000000.0);
+    assert(pp > cno, "... and pp at 10 million");
+    var low: f64 = 10000000.0;
+    var high: f64 = 40000000.0;
+    var i = 0;
+    while (i < 60) {
+        var mid: f64 = 0.5 * (low + high);
+        pp = tara_pp_chain_rate(100.0, 0.70, mid);
+        cno = tara_cno_cycle_rate(100.0, 0.70, 0.01, mid);
+        if (cno / pp < 1.0) { low = mid; } else { high = mid; }
+        i = i + 1;
+    }
+    assert_eq(close(low / 1000000.0, 20.6, 0.2), 1, "they cross at 20.6 million K for X = 0.70");
+    var he: f64 = tara_triple_alpha_rate(150.0, 0.98, 10000000.0);
+    var tiny: f64 = _tara_pow(10.0, -50.0);
+    assert(he < tiny, "no helium burns at 10 million K");
+    he = tara_triple_alpha_rate(10000.0, 0.98, 200000000.0);
+    assert(he > 0.0, "... and it does at 200 million");
+    return 0;
+}
+
+# rust src/nucleosynthesis.rs: zero_inputs_return_zero, dominant_process_ranges, pp_branches_sum_to_one
+# rust src/nucleosynthesis.rs: ppi_dominates_cool
+fn processes() {
+    test_group("which process, which branch");
+    var x: f64 = tara_pp_chain_rate(F64_NAN, 0.70, 15000000.0);
+    assert(x == 0.0, "a NaN density burns nothing");
+    x = tara_cno_cycle_rate(100.0, 0.70, 0.01, F64_NAN);
+    assert(x == 0.0, "... nor a NaN temperature");
+    x = tara_triple_alpha_rate(100.0, F64_NAN, 200000000.0);
+    assert(x == 0.0, "... nor a NaN of helium");
+    x = tara_pp_chain_rate(0.0, 0.70, 15000000.0);
+    assert(x == 0.0, "no density");
+    x = tara_cno_cycle_rate(100.0, 0.0, 0.01, 20000000.0);
+    assert(x == 0.0, "no hydrogen");
+    x = tara_triple_alpha_rate(100.0, 0.98, 0.0);
+    assert(x == 0.0, "no heat");
+    assert_eq(tara_dominant_process(10000000.0), TARA_FUSION_PROCESS_PP_CHAIN, "10 million K");
+    assert_eq(tara_dominant_process(20000000.0), TARA_FUSION_PROCESS_CNO_CYCLE, "20 million K");
+    assert_eq(tara_dominant_process(200000000.0), TARA_FUSION_PROCESS_TRIPLE_ALPHA, "200 million K");
+    var bad = 0;
+    var i = 0;
+    while (i < 7) {
+        var a, b, c = tara_pp_branch_fractions(temps[i] * 1000000.0);
+        if (close(a + b + c, 1.0, 0.01) == 0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "the branches' shares make 1 at seven temperatures");
+    var one, two, three = tara_pp_branch_fractions(8000000.0);
+    assert(one > 0.9, "ppI leads at 8 million K");
+    return 0;
+}
+
+# rust src/evolution.rs: solar_luminosity_from_mass, massive_star_brighter, low_mass_dimmer, solar_lifetime
+# rust src/evolution.rs: massive_stars_shorter_lived, low_mass_longer_lived, remnant_types, white_dwarf_mass_solar
+# rust src/evolution.rs: white_dwarf_mass_clamped_to_chandrasekhar
+fn mass_and_life() {
+    test_group("mass, light, life and remnant");
+    var l01: f64 = tara_mass_luminosity(0.1);
+    var l1: f64 = tara_mass_luminosity(1.0);
+    var l10: f64 = tara_mass_luminosity(10.0);
+    var l50: f64 = tara_mass_luminosity(50.0);
+    assert_eq(close(l1, 1.0, 0.01), 1, "the Sun's mass gives its light");
+    assert(l01 < l1 && l1 < l10 && l10 < l50, "more mass, more light");
+    var t01: f64 = tara_main_sequence_lifetime(0.1);
+    var t1: f64 = tara_main_sequence_lifetime(1.0);
+    var t10: f64 = tara_main_sequence_lifetime(10.0);
+    assert_eq(close(t1 / 10000000000.0, 1.0, 0.01), 1, "the Sun lasts ten billion years");
+    assert(t01 > t1 && t1 > t10, "more mass, less time");
+    assert_eq(tara_remnant_type(1.0), TARA_REMNANT_TYPE_WHITE_DWARF, "1 solar mass");
+    assert_eq(tara_remnant_type(5.0), TARA_REMNANT_TYPE_WHITE_DWARF, "5");
+    assert_eq(tara_remnant_type(10.0), TARA_REMNANT_TYPE_NEUTRON_STAR, "10");
+    assert_eq(tara_remnant_type(20.0), TARA_REMNANT_TYPE_NEUTRON_STAR, "20");
+    assert_eq(tara_remnant_type(30.0), TARA_REMNANT_TYPE_BLACK_HOLE, "30");
+    assert_eq(close(tara_white_dwarf_mass(1.0), 0.503, 0.01), 1, "the Sun leaves half a solar mass");
+    var most: f64 = tara_white_dwarf_mass(100.0);
+    assert(most == TARA_CHANDRASEKHAR_LIMIT, "... and nothing leaves more than Chandrasekhar's limit");
+    return 0;
+}
+
+# rust src/evolution.rs: solar_evolution_main_sequence, old_solar_mass_becomes_wd, solar_pre_main_sequence_unchanged
+# rust src/evolution.rs: post_agb_phase, massive_stars_reach_main_sequence, phases_monotonic_in_age
+fn phases() {
+    test_group("phases");
+    assert_eq(tara_evolutionary_phase(1.0, 4600000000.0), TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE, "the Sun now");
+    var sun = tara_evolutionary_phase(1.0, 20000000000.0);
+    assert_eq(sun, TARA_EVOLUTIONARY_PHASE_WHITE_DWARF, "... at 20 billion years");
+    sun = tara_evolutionary_phase(1.0, 500000.0);
+    assert_eq(sun, TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE, "... at 500,000");
+    sun = tara_evolutionary_phase(1.0, 5000000.0);
+    assert_eq(sun, TARA_EVOLUTIONARY_PHASE_ZERO_AGE_MAIN_SEQUENCE, "... at 5 million");
+    var t: f64 = tara_main_sequence_lifetime(1.0);
+    assert_eq(tara_evolutionary_phase(1.0, t * 1.55), TARA_EVOLUTIONARY_PHASE_POST_AGB, "... at 1.55 lifetimes");
+    var k = 0;
+    while (k < 3) {
+        t = tara_main_sequence_lifetime(massive[k]);
+        assert(t < 1000000.0, "a massive star lasts less than a million years");
+        var phase = tara_evolutionary_phase(massive[k], 0.0);
+        assert_eq(phase, TARA_EVOLUTIONARY_PHASE_PRE_MAIN_SEQUENCE, "... contracts");
+        phase = tara_evolutionary_phase(massive[k], 0.5 * t);
+        assert_eq(phase, TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE, "... has a main sequence");
+        phase = tara_evolutionary_phase(massive[k], 2.0 * t);
+        assert_eq(phase, TARA_EVOLUTIONARY_PHASE_BLACK_HOLE, "... and ends a black hole");
+        k = k + 1;
+    }
+    var back = 0;
+    k = 0;
+    while (k < 6) {
+        t = tara_main_sequence_lifetime(masses[k]);
+        var before = 0;
+        var i = 0;
+        while (i < 400) {
+            var step: f64 = f64_from(i);
+            var now = tara_evolutionary_phase(masses[k], t * 2.0 * step / 400.0);
+            if (now < before) { back = back + 1; }
+            before = now;
+            i = i + 1;
+        }
+        k = k + 1;
+    }
+    assert_eq(back, 0, "no star goes back a phase, for six masses at 400 ages");
+    return 0;
+}
+
+# Every variant of the four enums, written and read back; and a number that is none is refused.
+# rust src/nucleosynthesis.rs: fusion_process_serde_roundtrip, pp_branch_serde_roundtrip
+# rust src/evolution.rs: evolutionary_phase_serde_roundtrip, remnant_type_serde_roundtrip
+fn enums() {
+    test_group("the enums and their JSON");
+    var write: i64[4];
+    var read: i64[4];
+    var same: i64[4];
+    var count: i64[4];
+    write[0] = &tara_fusion_process_to_json;
+    read[0] = &tara_fusion_process_from_json;
+    same[0] = &tara_fusion_process_eq;
+    count[0] = 3;
+    write[1] = &tara_pp_branch_to_json;
+    read[1] = &tara_pp_branch_from_json;
+    same[1] = &tara_pp_branch_eq;
+    count[1] = 3;
+    write[2] = &tara_evolutionary_phase_to_json;
+    read[2] = &tara_evolutionary_phase_from_json;
+    same[2] = &tara_evolutionary_phase_eq;
+    count[2] = 11;
+    write[3] = &tara_remnant_type_to_json;
+    read[3] = &tara_remnant_type_from_json;
+    same[3] = &tara_remnant_type_eq;
+    count[3] = 3;
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    var bad = 0;
+    var e = 0;
+    while (e < 4) {
+        var k = 0;
+        while (k < count[e]) {
+            var back = 0 - 1;
+            out.len = 0;
+            if (fncall2(write[e], k, &out) != TARA_ERR_NONE) { bad = bad + 1; }
+            if (fncall4(read[e], &back, out.ptr, out.len, 0) != TARA_ERR_NONE || back != k) { bad = bad + 1; }
+            if (fncall2(same[e], k, back) != 1 || fncall2(same[e], k, k + 1) != 0) { bad = bad + 1; }
+            k = k + 1;
+        }
+        out.len = 0;
+        if (fncall2(write[e], count[e], &out) != TARA_ERR_INVALID_PARAMETER) { bad = bad + 1; }
+        if (fncall2(write[e], -1, &out) != TARA_ERR_INVALID_PARAMETER || out.len != 0) { bad = bad + 1; }
+        e = e + 1;
+    }
+    assert_eq(bad, 0, "20 variants come back, and the numbers on either side have no JSON");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    rates();
+    processes();
+    mass_and_life();
+    phases();
+    enums();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

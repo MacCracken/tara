@@ -4,12 +4,12 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**74 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**104 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
 | M1 | 6 | 6 |
-| M2 | 98 | 68 |
+| M2 | 98 | 98 |
 | M3 | 39 | 0 |
 | M4 | 3 | 0 |
 | M5 | 12 | 0 |
@@ -57,23 +57,23 @@
 | `src/constants.rs` | `spectral_boundaries_ordered` | M1 | `tests/constants.tcyr:25` |
 | `src/error.rs` | `tara_error_serde_roundtrip` | M1 | `tests/foundation.tcyr:222` |
 | `src/error.rs` | `io_error_converts` | M1 | not carried: ADR 002 row 3 |
-| `src/evolution.rs` | `solar_luminosity_from_mass` | M2 | — |
-| `src/evolution.rs` | `massive_star_brighter` | M2 | — |
-| `src/evolution.rs` | `low_mass_dimmer` | M2 | — |
-| `src/evolution.rs` | `solar_lifetime` | M2 | — |
-| `src/evolution.rs` | `massive_stars_shorter_lived` | M2 | — |
-| `src/evolution.rs` | `low_mass_longer_lived` | M2 | — |
-| `src/evolution.rs` | `remnant_types` | M2 | — |
-| `src/evolution.rs` | `solar_evolution_main_sequence` | M2 | — |
-| `src/evolution.rs` | `old_solar_mass_becomes_wd` | M2 | — |
-| `src/evolution.rs` | `evolutionary_phase_serde_roundtrip` | M2 | — |
-| `src/evolution.rs` | `remnant_type_serde_roundtrip` | M2 | — |
-| `src/evolution.rs` | `white_dwarf_mass_solar` | M2 | — |
-| `src/evolution.rs` | `white_dwarf_mass_clamped_to_chandrasekhar` | M2 | — |
-| `src/evolution.rs` | `massive_stars_reach_main_sequence` | M2 | — |
-| `src/evolution.rs` | `solar_pre_main_sequence_unchanged` | M2 | — |
-| `src/evolution.rs` | `phases_monotonic_in_age` | M2 | — |
-| `src/evolution.rs` | `post_agb_phase` | M2 | — |
+| `src/evolution.rs` | `solar_luminosity_from_mass` | M2 | `tests/evolution.tcyr:84` |
+| `src/evolution.rs` | `massive_star_brighter` | M2 | `tests/evolution.tcyr:84` |
+| `src/evolution.rs` | `low_mass_dimmer` | M2 | `tests/evolution.tcyr:84` |
+| `src/evolution.rs` | `solar_lifetime` | M2 | `tests/evolution.tcyr:84` |
+| `src/evolution.rs` | `massive_stars_shorter_lived` | M2 | `tests/evolution.tcyr:85` |
+| `src/evolution.rs` | `low_mass_longer_lived` | M2 | `tests/evolution.tcyr:85` |
+| `src/evolution.rs` | `remnant_types` | M2 | `tests/evolution.tcyr:85` |
+| `src/evolution.rs` | `solar_evolution_main_sequence` | M2 | `tests/evolution.tcyr:111` |
+| `src/evolution.rs` | `old_solar_mass_becomes_wd` | M2 | `tests/evolution.tcyr:111` |
+| `src/evolution.rs` | `evolutionary_phase_serde_roundtrip` | M2 | `tests/evolution.tcyr:157` |
+| `src/evolution.rs` | `remnant_type_serde_roundtrip` | M2 | `tests/evolution.tcyr:157` |
+| `src/evolution.rs` | `white_dwarf_mass_solar` | M2 | `tests/evolution.tcyr:85` |
+| `src/evolution.rs` | `white_dwarf_mass_clamped_to_chandrasekhar` | M2 | `tests/evolution.tcyr:86` |
+| `src/evolution.rs` | `massive_stars_reach_main_sequence` | M2 | `tests/evolution.tcyr:112` |
+| `src/evolution.rs` | `solar_pre_main_sequence_unchanged` | M2 | `tests/evolution.tcyr:111` |
+| `src/evolution.rs` | `phases_monotonic_in_age` | M2 | `tests/evolution.tcyr:112` |
+| `src/evolution.rs` | `post_agb_phase` | M2 | `tests/evolution.tcyr:112` |
 | `src/integration/soorat.rs` | `hr_point_serde_roundtrip` | M7 | — |
 | `src/integration/soorat.rs` | `hr_point_from_star` | M7 | — |
 | `src/integration/soorat.rs` | `evolution_track_serde_roundtrip` | M7 | — |
@@ -106,19 +106,19 @@
 | `src/luminosity.rs` | `bolometric_correction_hot_and_cool_stars_are_negative` | M2 | `tests/luminosity.tcyr:42` |
 | `src/luminosity.rs` | `zero_luminosity_returns_infinity` | M2 | `tests/luminosity.tcyr:10` |
 | `src/luminosity.rs` | `zero_distance_returns_neg_infinity` | M2 | `tests/luminosity.tcyr:25` |
-| `src/nucleosynthesis.rs` | `pp_rate_solar_core` | M2 | — |
-| `src/nucleosynthesis.rs` | `cno_rate_solar_core_is_minor` | M2 | — |
-| `src/nucleosynthesis.rs` | `pp_cno_crossover_temperature` | M2 | — |
-| `src/nucleosynthesis.rs` | `cno_rate_hot_star` | M2 | — |
-| `src/nucleosynthesis.rs` | `pp_dominates_cool` | M2 | — |
-| `src/nucleosynthesis.rs` | `triple_alpha_cold_negligible` | M2 | — |
-| `src/nucleosynthesis.rs` | `triple_alpha_helium_burning` | M2 | — |
-| `src/nucleosynthesis.rs` | `dominant_process_ranges` | M2 | — |
-| `src/nucleosynthesis.rs` | `pp_branches_sum_to_one` | M2 | — |
-| `src/nucleosynthesis.rs` | `ppi_dominates_cool` | M2 | — |
-| `src/nucleosynthesis.rs` | `zero_inputs_return_zero` | M2 | — |
-| `src/nucleosynthesis.rs` | `fusion_process_serde_roundtrip` | M2 | — |
-| `src/nucleosynthesis.rs` | `pp_branch_serde_roundtrip` | M2 | — |
+| `src/nucleosynthesis.rs` | `pp_rate_solar_core` | M2 | `tests/evolution.tcyr:19` |
+| `src/nucleosynthesis.rs` | `cno_rate_solar_core_is_minor` | M2 | `tests/evolution.tcyr:19` |
+| `src/nucleosynthesis.rs` | `pp_cno_crossover_temperature` | M2 | `tests/evolution.tcyr:20` |
+| `src/nucleosynthesis.rs` | `cno_rate_hot_star` | M2 | `tests/evolution.tcyr:19` |
+| `src/nucleosynthesis.rs` | `pp_dominates_cool` | M2 | `tests/evolution.tcyr:19` |
+| `src/nucleosynthesis.rs` | `triple_alpha_cold_negligible` | M2 | `tests/evolution.tcyr:20` |
+| `src/nucleosynthesis.rs` | `triple_alpha_helium_burning` | M2 | `tests/evolution.tcyr:20` |
+| `src/nucleosynthesis.rs` | `dominant_process_ranges` | M2 | `tests/evolution.tcyr:52` |
+| `src/nucleosynthesis.rs` | `pp_branches_sum_to_one` | M2 | `tests/evolution.tcyr:52` |
+| `src/nucleosynthesis.rs` | `ppi_dominates_cool` | M2 | `tests/evolution.tcyr:53` |
+| `src/nucleosynthesis.rs` | `zero_inputs_return_zero` | M2 | `tests/evolution.tcyr:52` |
+| `src/nucleosynthesis.rs` | `fusion_process_serde_roundtrip` | M2 | `tests/evolution.tcyr:156` |
+| `src/nucleosynthesis.rs` | `pp_branch_serde_roundtrip` | M2 | `tests/evolution.tcyr:156` |
 | `src/spectral.rs` | `planck_peak_near_wien` | M2 | `tests/spectral.tcyr:12` |
 | `src/spectral.rs` | `planck_hotter_is_brighter` | M2 | `tests/spectral.tcyr:12` |
 | `src/spectral.rs` | `planck_zero_inputs` | M2 | `tests/spectral.tcyr:12` |

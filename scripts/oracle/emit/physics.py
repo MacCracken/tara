@@ -14,13 +14,14 @@ import golden as G
 import milestones as MS
 import mpfr_ref as M
 import rustsrc as R
-from model import num, star
+from model import evolution, num, star
 
 FILES = ["star.rs", "classification.rs", "luminosity.rs", "atmosphere.rs", "spectral.rs", "nucleosynthesis.rs", "evolution.rs",
          "bridge.rs"]
 ENUMS = {e[0]: [v[0] for v in e[4]] for f in R.FILES for e in R.enums(f) if all(v[1] == "" for v in e[4])}
 CONST = {n: v for n, _, _, v, _ in R.consts("constants.rs")}
 NAN, INF = math.nan, math.inf
+CONST_WD = next(v for n, _, _, v, _ in R.consts("evolution.rs") if n == "CHANDRASEKHAR_LIMIT")
 SPECIAL = [0.0, -0.0, -1.0, NAN, INF, -INF, 5e-324, 1e-300, 1e300, 1.7976931348623157e308]
 
 
@@ -43,13 +44,17 @@ RANGE = {
     "modulus": (-5.0, 45.0, False, [5.0]),
     "log_g": (-1.0, 9.0, False, near(1.0, 2.0, 3.5, 4.0, 5.5, 7.0) + [4.44]),
     "luminosity_w": (1e21, 1e33, True, [CONST["L_SUN"]]),
-    "mass_solar": (0.08, 150.0, True, [1.0]),
+    "mass_solar": (0.08, 150.0, True, near(0.43, 2.0, 8.0, 25.0, 55.0) + [1.0]),
+    "initial_mass_solar": (0.08, 150.0, True, near(8.0, 25.0, (CONST_WD - 0.394) / 0.109) + [1.0, 100.0]),
+    "age_years": (1e4, 2e10, True, near(1e6) + [4.6e9]),
     "t_eff": (2000.0, 60000.0, True, [CONST["T_SUN"]]),
     "optical_depth": (0.0, 100.0, False, [2.0 / 3.0, -2.0 / 3.0]),
     "density_gcc": (1e-9, 1e6, True, [150.0]),
     "x": (0.0, 1.0, False, [0.74, 1.0]),
     "z": (1e-4, 0.04, True, [0.02]),
     "hydrogen_fraction": (0.0, 1.0, False, near(0.74, 1.48)),
+    "helium_fraction": (0.0, 1.0, False, [0.98]),
+    "cno_fraction": (1e-5, 0.03, True, [0.01]),
     "mean_molecular_weight": (0.5, 2.0, False, [1.3]),
     "gravity_ms2": (0.1, 1e6, True, [274.0]),
     "mu": (0.0, 1.0, False, [1.0, 0.5]),
@@ -70,14 +75,21 @@ RANGE = {
     "gamma_l": (0.01, 10.0, True, near(1e-30) + [0.05]),
     "core_temperature_k": (1e6, 5e8, True, near(*(1e6 * t for t in (10, 14, 17, 23, 100))) + [15.7e6]),
 }
+# A file whose parameter means something else than its name's range: the rates are for stellar cores.
+MEANS = {"nucleosynthesis.rs": {"temperature_k": "core_temperature_k"}}
 # Arguments beyond the grid. The subclass turns at each tenth of its class's range; the Planck function at exponents 1 and 700;
-# opacity is for a star's interior; and a Voigt profile has its own answer where neither width is above 0.
+# opacity is for a star's interior; a Voigt profile has its own answer where neither width is above 0; and a star's phase
+# changes at fractions of its own lifetime.
 HC_K = CONST["H"] * CONST["C"] / CONST["K_B"]
 EXTRA = {
     "classification.rs::spectral_subclass": [
         (x,) for a, b in itertools.pairwise(BOUNDS) for k in range(1, 10) for x in near(a - (a - b) * (k / 10))],
     "spectral.rs::planck_radiance": [(x, t) for t in (400.0, 5772.0, 41234.5) for e in (1.0, 700.0) for x in near(*near(HC_K / (t * e)))],
     "atmosphere.rs::kramers_opacity": [(d, t, 0.7, 0.02) for d in (1.0, 150.0) for t in (1e5, 1e6, 1.57e7, 3.3e8)],
+    "evolution.rs::evolutionary_phase": [
+        (m, t) for m in (0.1, 0.43, 1.0, 1.9, 3.0, *near(8.0), 24.0, *near(25.0), 40.0, 60.0, 120.0)
+        for f in (0.0005, 0.001, 0.5, 1.0, 1.05, 1.1, 1.2, 1.3, 1.4, 1.5, 1.55, 1.6, 2.0)
+        for t in near(evolution.main_sequence_lifetime(m) * f)],
     "spectral.rs::pseudo_voigt_profile": [(500.1, 500.0, s, g) for s in SPECIAL for g in SPECIAL],
 }
 
@@ -135,7 +147,8 @@ def calls():
         model = importlib.import_module(f"model.{file.removesuffix('.rs')}")
         for name, params, ret in scalar_fns(file):
             rng = random.Random(f"{file}::{name}")
-            yield file, name, params, ret, getattr(model, name), grid(params, rng) + EXTRA.get(f"{file}::{name}", [])
+            named = [(MEANS.get(file, {}).get(p, p), t) for p, t in params]
+            yield file, name, params, ret, getattr(model, name), grid(named, rng) + EXTRA.get(f"{file}::{name}", [])
 
 
 def kind(ret, fn, args):
