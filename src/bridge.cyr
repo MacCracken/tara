@@ -1,0 +1,66 @@
+# bridge.cyr — conversions between the plain values other AGNOS science libraries use and tara's. None of them is needed
+# to use these.
+#
+# spec: bridge.rs
+
+# ── falak: orbital mechanics ────────────────────────────────────────────────────────────────────────────────────────
+
+# The gravitational parameter (m^3/s^2) of a mass in solar masses. It uses GM_sun, which is known far better than G or
+# the Sun's mass.
+#must_use
+fn tara_stellar_mass_solar_to_mu(mass_solar: f64): f64 {
+    return mass_solar * TARA_GM_SUN;
+}
+
+# The absolute magnitude of a typical star of a luminosity class, a TARA_LUMINOSITY_CLASS_*. A NaN for any other number.
+#must_use
+fn tara_luminosity_class_to_abs_magnitude(luminosity_class): f64 {
+    match luminosity_class {
+        TARA_LUMINOSITY_CLASS_IA => { return -7.0; }
+        TARA_LUMINOSITY_CLASS_IB => { return -5.0; }
+        TARA_LUMINOSITY_CLASS_II => { return -3.0; }
+        TARA_LUMINOSITY_CLASS_III => { return 0.0; }
+        TARA_LUMINOSITY_CLASS_IV => { return 2.0; }
+        TARA_LUMINOSITY_CLASS_V => { return 5.0; }
+        TARA_LUMINOSITY_CLASS_VI => { return 10.0; }
+        TARA_LUMINOSITY_CLASS_VII => { return 15.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# ── prakash: optics ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The wavelength (nm) at which a black body of the given temperature (K) is brightest: Wien's b / T. 0 at 0 K or below.
+#must_use
+fn tara_temperature_to_peak_wavelength_nm(temperature_k: f64): f64 {
+    if (temperature_k <= 0.0) { return 0.0; }
+    return TARA_WIEN_B_NM / temperature_k;
+}
+
+# A linear limb-darkening coefficient for a surface gravity log10(g): 0.6 - 0.1 (log g - 4), held to 0.2 to 0.9. It is
+# a rough value: the real one depends on wavelength, temperature and metallicity too (Claret 2000).
+#must_use
+fn tara_surface_gravity_to_limb_darkening(log_g: f64): f64 {
+    return _tara_clamp(0.6 - 0.1 * (log_g - 4.0), 0.2, 0.9);
+}
+
+# ── tanmatra: atomic and nuclear physics ────────────────────────────────────────────────────────────────────────────
+
+# How long the main sequence lasts for a hydrogen mass fraction, over the Sun's composition (X = 0.74): at most 2, and
+# 0 for a fraction of 0 or below.
+#must_use
+fn tara_composition_to_lifetime_scale(hydrogen_fraction: f64): f64 {
+    if (hydrogen_fraction <= 0.0) { return 0.0; }
+    return _tara_clamp(hydrogen_fraction / 0.74, 0.0, 2.0);
+}
+
+# The CNO cycle's share of hydrogen burning at a core temperature (K), 0 for pp alone and 1 for CNO alone: a sigmoid
+# about 17 million K.
+#must_use
+fn tara_core_temp_to_cno_fraction(core_temperature_k: f64): f64 {
+    var t_mk: f64 = core_temperature_k / 1000000.0;
+    var x: f64 = (t_mk - 17.0) / 3.0;
+    var e: f64 = _tara_exp(-x);
+    return 1.0 / (1.0 + e);
+}

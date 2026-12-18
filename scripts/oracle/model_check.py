@@ -18,7 +18,8 @@ sys.path.insert(0, str(HERE))
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 
-FILES = {"star.rs": "star.py", "classification.rs": "classification.py", "luminosity.rs": "luminosity.py", "sse.rs": "sse.py", "sse/giant.rs": "giant.py", "sse/track.rs": "track.py", "sse/hrdiag.rs": "hrdiag.py",
+FILES = {"star.rs": "star.py", "classification.rs": "classification.py", "luminosity.rs": "luminosity.py",
+         "atmosphere.rs": "atmosphere.py", "spectral.rs": "spectral.py", "bridge.rs": "bridge.py", "sse.rs": "sse.py", "sse/giant.rs": "giant.py", "sse/track.rs": "track.py", "sse/hrdiag.rs": "hrdiag.py",
          "sse/evolv.rs": "evolv.py"}
 MATH = {"powf": "powf", "powi": "powi", "log10": "log10", "ln": "ln", "exp": "exp", "exp_m1": "exp_m1", "sqrt": "sqrt",
         "abs_": "abs", "max_": "max", "min_": "min", "clamp": "clamp"}

@@ -143,6 +143,26 @@ fn _tara_event_f64(ev: *TaraBuf, key: cstring, x: f64): i64 {
     return _tara_event_text(ev, key, "") | _tara_buf_display(ev, x);
 }
 
+# The event of two numbers at `level`, from the call that a formula refusing its input makes.
+fn _tara_log2(level, target: cstring, message: cstring, k1: cstring, x1: f64, k2: cstring, x2: f64): i64 {
+    var ev: TaraBuf;
+    if (_tara_event(&ev, level, target, message) == 0) { return 0; }
+    _tara_event_f64(&ev, k1, x1);
+    _tara_event_f64(&ev, k2, x2);
+    return _tara_event_send(&ev, level);
+}
+
+# The event of three numbers.
+fn _tara_log3(level, target: cstring, message: cstring, k1: cstring, x1: f64, k2: cstring, x2: f64,
+  k3: cstring, x3: f64): i64 {
+    var ev: TaraBuf;
+    if (_tara_event(&ev, level, target, message) == 0) { return 0; }
+    _tara_event_f64(&ev, k1, x1);
+    _tara_event_f64(&ev, k2, x2);
+    _tara_event_f64(&ev, k3, x3);
+    return _tara_event_send(&ev, level);
+}
+
 # Sends the event to sakshi at `level` and frees it.
 fn _tara_event_send(ev: *TaraBuf, level): i64 {
     if (level == SK_WARN) { sakshi_warn(ev.ptr, ev.len); }

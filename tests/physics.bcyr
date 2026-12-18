@@ -1,5 +1,6 @@
 # physics.bcyr — the closed-form physics: the twins of 1.1.0's criterion benches, under their names and on their
-# arguments (docs/benchmarks-rust-v-cyrius.md).
+# arguments (docs/benchmarks-rust-v-cyrius.md). Each is a function of its own, called through its address, so the floor,
+# a function that only reads an argument, costs what the others do besides their work.
 
 include "src/mathx.cyr"
 include "src/constants.cyr"
@@ -10,6 +11,9 @@ include "src/json.cyr"
 include "src/star.cyr"
 include "src/classification.cyr"
 include "src/luminosity.cyr"
+include "src/atmosphere.cyr"
+include "src/spectral.cyr"
+include "src/bridge.cyr"
 
 const CALLS = 16384;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
@@ -19,47 +23,175 @@ var one: f64[1] = {1.0};
 var t_sun: f64[1] = {5772.0};
 var t_cool: f64[1] = {3500.0};
 var t_hot: f64[1] = {30000.0};
+var t_core: f64[1] = {17000000.0};
 var age: f64[1] = {4600000000.0};
+var l_sun: f64[1] = {382800000000000000000000000.0};
 var r_sun: f64[1] = {695700000.0};
 var hundred: f64[1] = {100.0};
+var million: f64[1] = {1000000.0};
+var log_g: f64[1] = {4.44};
+var tau: f64[1] = {0.667};
+var x_h: f64[1] = {0.74};
+var z_sun: f64[1] = {0.02};
+var line: f64[1] = {500.0};
+var mid: f64[1] = {500.5};
+var sigma: f64[1] = {0.1};
+var gamma: f64[1] = {0.05};
 var sink = 0;
 
-# One call by number; 0 is the loop's floor.
-fn call(which): f64 {
-    var x: f64 = one[0];
-    if (which == 1) {
-        var s: TaraStar;
-        tara_star_new(&s, x, x, t_sun[0], x, age[0], TARA_SPECTRAL_CLASS_G, 0);
-        return s.age_years;
-    }
-    if (which == 2) {
-        var b: TaraStarBuilder;
-        var t: TaraStar;
-        tara_star_builder(&b, x, x, t_sun[0], x, age[0]);
-        tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
-        tara_star_builder_metallicity(&b, 0.0);
-        tara_star_builder_build(&b, &t, 0);
-        return t.age_years;
-    }
-    if (which == 3) { return tara_luminosity_from_radius_temp(r_sun[0], t_sun[0]); }
-    if (which == 4) { return tara_absolute_bolometric_magnitude(x); }
-    if (which == 5) { return tara_distance_modulus(hundred[0]); }
-    if (which == 6) { return tara_bolometric_correction(t_sun[0]); }
-    if (which == 7) { return tara_bolometric_correction(t_cool[0]); }
-    if (which == 8) { return tara_bolometric_correction(t_hot[0]); }
-    return x;
+# The floor.
+fn b_floor(): i64 {
+    var r: f64 = one[0];
+    return load64(&r);
 }
 
-# Times WINDOWS windows of CALLS calls.
-fn measure(name, which) {
+# Star::new on the Sun.
+fn b_star_new(): i64 {
+    var s: TaraStar;
+    tara_star_new(&s, one[0], one[0], t_sun[0], one[0], age[0], TARA_SPECTRAL_CLASS_G, 0);
+    return load64(&s);
+}
+
+# The builder on the Sun, its class derived.
+fn b_star_builder(): i64 {
+    var b: TaraStarBuilder;
+    var s: TaraStar;
+    tara_star_builder(&b, one[0], one[0], t_sun[0], one[0], age[0]);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+    tara_star_builder_metallicity(&b, 0.0);
+    tara_star_builder_build(&b, &s, 0);
+    return load64(&s);
+}
+
+# tara_stellar_mass_solar_to_mu.
+fn b_stellar_mass_to_mu(): i64 {
+    var r: f64 = tara_stellar_mass_solar_to_mu(one[0]);
+    return load64(&r);
+}
+
+# tara_temperature_to_peak_wavelength_nm.
+fn b_temperature_to_peak_wavelength(): i64 {
+    var r: f64 = tara_temperature_to_peak_wavelength_nm(t_sun[0]);
+    return load64(&r);
+}
+
+# tara_surface_gravity_to_limb_darkening.
+fn b_surface_gravity_to_limb_darkening(): i64 {
+    var r: f64 = tara_surface_gravity_to_limb_darkening(log_g[0]);
+    return load64(&r);
+}
+
+# tara_composition_to_lifetime_scale.
+fn b_composition_to_lifetime_scale(): i64 {
+    var r: f64 = tara_composition_to_lifetime_scale(x_h[0]);
+    return load64(&r);
+}
+
+# tara_core_temp_to_cno_fraction.
+fn b_core_temp_to_cno_fraction(): i64 {
+    var r: f64 = tara_core_temp_to_cno_fraction(t_core[0]);
+    return load64(&r);
+}
+
+# tara_luminosity_class_to_abs_magnitude.
+fn b_luminosity_class_to_abs_magnitude(): i64 {
+    var r: f64 = tara_luminosity_class_to_abs_magnitude(TARA_LUMINOSITY_CLASS_V);
+    return load64(&r);
+}
+
+# tara_luminosity_from_radius_temp.
+fn b_luminosity_from_radius_temp(): i64 {
+    var r: f64 = tara_luminosity_from_radius_temp(r_sun[0], t_sun[0]);
+    return load64(&r);
+}
+
+# tara_absolute_bolometric_magnitude.
+fn b_absolute_bolometric_magnitude(): i64 {
+    var r: f64 = tara_absolute_bolometric_magnitude(one[0]);
+    return load64(&r);
+}
+
+# tara_distance_modulus.
+fn b_distance_modulus(): i64 {
+    var r: f64 = tara_distance_modulus(hundred[0]);
+    return load64(&r);
+}
+
+# tara_bolometric_correction.
+fn b_bolometric_correction(): i64 {
+    var r: f64 = tara_bolometric_correction(t_sun[0]);
+    return load64(&r);
+}
+
+# tara_bolometric_correction.
+fn b_bolometric_correction_cool(): i64 {
+    var r: f64 = tara_bolometric_correction(t_cool[0]);
+    return load64(&r);
+}
+
+# tara_bolometric_correction.
+fn b_bolometric_correction_hot(): i64 {
+    var r: f64 = tara_bolometric_correction(t_hot[0]);
+    return load64(&r);
+}
+
+# tara_effective_temperature.
+fn b_effective_temperature(): i64 {
+    var r: f64 = tara_effective_temperature(l_sun[0], r_sun[0]);
+    return load64(&r);
+}
+
+# tara_log_surface_gravity.
+fn b_log_surface_gravity(): i64 {
+    var r: f64 = tara_log_surface_gravity(one[0], one[0]);
+    return load64(&r);
+}
+
+# tara_grey_atmosphere_temperature.
+fn b_grey_atmosphere_temperature(): i64 {
+    var r: f64 = tara_grey_atmosphere_temperature(t_sun[0], tau[0]);
+    return load64(&r);
+}
+
+# tara_kramers_opacity.
+fn b_kramers_opacity(): i64 {
+    var r: f64 = tara_kramers_opacity(one[0], million[0], x_h[0], z_sun[0]);
+    return load64(&r);
+}
+
+# tara_planck_radiance_nm.
+fn b_planck_radiance_nm(): i64 {
+    var r: f64 = tara_planck_radiance_nm(line[0], t_sun[0]);
+    return load64(&r);
+}
+
+# tara_doppler_shift.
+fn b_doppler_shift(): i64 {
+    var r: f64 = tara_doppler_shift(line[0], million[0]);
+    return load64(&r);
+}
+
+# tara_gaussian_profile.
+fn b_gaussian_profile(): i64 {
+    var r: f64 = tara_gaussian_profile(line[0], mid[0], sigma[0]);
+    return load64(&r);
+}
+
+# tara_pseudo_voigt_profile.
+fn b_pseudo_voigt_profile(): i64 {
+    var r: f64 = tara_pseudo_voigt_profile(line[0], mid[0], sigma[0], gamma[0]);
+    return load64(&r);
+}
+
+# Times WINDOWS windows of CALLS calls of the function at `f`.
+fn measure(name, f) {
     var b = bench_new(name);
     var w = 0;
     while (w < WINDOWS) {
         var i = 0;
         bench_batch_start(b);
         while (i < CALLS) {
-            var r: f64 = call(which);
-            sink = sink ^ load64(&r);
+            sink = sink ^ fncall0(f);
             i = i + 1;
         }
         bench_batch_stop(b, CALLS);
@@ -69,18 +201,32 @@ fn measure(name, which) {
     return 0;
 }
 
-# Runs every twin.
+# Runs every twin, in 1.1.0's order.
 fn main(): i64 {
     alloc_init();
-    measure("physics_floor", 0);
-    measure("star_new", 1);
-    measure("star_builder", 2);
-    measure("luminosity_from_radius_temp", 3);
-    measure("absolute_bolometric_magnitude", 4);
-    measure("distance_modulus", 5);
-    measure("bolometric_correction", 6);
-    measure("bolometric_correction_cool", 7);
-    measure("bolometric_correction_hot", 8);
+    measure("physics_floor", &b_floor);
+    measure("star_new", &b_star_new);
+    measure("star_builder", &b_star_builder);
+    measure("stellar_mass_to_mu", &b_stellar_mass_to_mu);
+    measure("temperature_to_peak_wavelength", &b_temperature_to_peak_wavelength);
+    measure("surface_gravity_to_limb_darkening", &b_surface_gravity_to_limb_darkening);
+    measure("composition_to_lifetime_scale", &b_composition_to_lifetime_scale);
+    measure("core_temp_to_cno_fraction", &b_core_temp_to_cno_fraction);
+    measure("luminosity_class_to_abs_magnitude", &b_luminosity_class_to_abs_magnitude);
+    measure("luminosity_from_radius_temp", &b_luminosity_from_radius_temp);
+    measure("absolute_bolometric_magnitude", &b_absolute_bolometric_magnitude);
+    measure("distance_modulus", &b_distance_modulus);
+    measure("bolometric_correction", &b_bolometric_correction);
+    measure("bolometric_correction_cool", &b_bolometric_correction_cool);
+    measure("bolometric_correction_hot", &b_bolometric_correction_hot);
+    measure("effective_temperature", &b_effective_temperature);
+    measure("log_surface_gravity", &b_log_surface_gravity);
+    measure("grey_atmosphere_temperature", &b_grey_atmosphere_temperature);
+    measure("kramers_opacity", &b_kramers_opacity);
+    measure("planck_radiance_nm", &b_planck_radiance_nm);
+    measure("doppler_shift", &b_doppler_shift);
+    measure("gaussian_profile", &b_gaussian_profile);
+    measure("pseudo_voigt_profile", &b_pseudo_voigt_profile);
     return sink & 0;
 }
 

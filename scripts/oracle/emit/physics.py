@@ -1,8 +1,8 @@
 """The golden modules of the closed-form physics, one for each landed Rust file (port plan §4.1).
 
 Every public function of plain values (f64s, enums, a u8) is found in the spec's record and called on a grid made from its
-parameters' names: each one's special and edge values against ordinary ones, every pair of specials and of edges, and random
-ordinary arguments. So a landed function cannot be left out, and one whose parameter has no range here is an error. Class A for an
+parameters' names: each one's special and edge values against ordinary ones, for two parameters every pair of those, and
+random ordinary arguments. So a landed function cannot be left out, and one whose parameter has no range here is an error. Class A for an
 enum, an integer or a text, C when the model made a transcendental call and B otherwise. A type's methods have their own rows.
 """
 import importlib
@@ -42,18 +42,58 @@ RANGE = {
     "distance_pc": (1e-3, 1e9, True, near(10.0)),
     "modulus": (-5.0, 45.0, False, [5.0]),
     "log_g": (-1.0, 9.0, False, near(1.0, 2.0, 3.5, 4.0, 5.5, 7.0) + [4.44]),
+    "luminosity_w": (1e21, 1e33, True, [CONST["L_SUN"]]),
+    "mass_solar": (0.08, 150.0, True, [1.0]),
+    "t_eff": (2000.0, 60000.0, True, [CONST["T_SUN"]]),
+    "optical_depth": (0.0, 100.0, False, [2.0 / 3.0, -2.0 / 3.0]),
+    "density_gcc": (1e-9, 1e6, True, [150.0]),
+    "x": (0.0, 1.0, False, [0.74, 1.0]),
+    "z": (1e-4, 0.04, True, [0.02]),
+    "hydrogen_fraction": (0.0, 1.0, False, near(0.74, 1.48)),
+    "mean_molecular_weight": (0.5, 2.0, False, [1.3]),
+    "gravity_ms2": (0.1, 1e6, True, [274.0]),
+    "mu": (0.0, 1.0, False, [1.0, 0.5]),
+    "u": (-0.5, 1.5, False, [0.6, 1.0]),
+    "a": (-0.5, 1.5, False, [0.4]),
+    "b": (-0.5, 1.5, False, [0.2]),
+    "wavelength_m": (1e-9, 1e2, True, [500e-9]),
+    "wavelength_nm": (10.0, 1e5, True, [500.0]),
+    "rest_wavelength": (10.0, 1e5, True, [500.0]),
+    "radial_velocity_ms": (-3.1e8, 3.1e8, False, near(CONST["C"], -CONST["C"]) + [1000.0, 1e6, -1e6]),
+    "rest_wavelength_m": (1e-9, 1e-4, True, [656.3e-9]),
+    "atom_mass_kg": (1e-27, 5e-25, True, [CONST["AMU"]]),
+    "wavelength": (499.0, 501.0, False, [500.0]),
+    "center": (499.0, 501.0, False, [500.0]),
+    "sigma": (0.01, 10.0, True, [0.1]),
+    "gamma": (0.01, 10.0, True, [0.1]),
+    "sigma_g": (0.01, 10.0, True, near(1e-30) + [0.1]),
+    "gamma_l": (0.01, 10.0, True, near(1e-30) + [0.05]),
+    "core_temperature_k": (1e6, 5e8, True, near(*(1e6 * t for t in (10, 14, 17, 23, 100))) + [15.7e6]),
 }
-# Arguments beyond the grid. The subclass turns at each tenth of its class's range.
-TENTHS = [(x,) for a, b in itertools.pairwise(BOUNDS) for k in range(1, 10) for x in near(a - (a - b) * (k / 10))]
-EXTRA = {"classification.rs::spectral_subclass": TENTHS}
+# Arguments beyond the grid. The subclass turns at each tenth of its class's range; the Planck function at exponents 1 and 700;
+# opacity is for a star's interior; and a Voigt profile has its own answer where neither width is above 0.
+HC_K = CONST["H"] * CONST["C"] / CONST["K_B"]
+EXTRA = {
+    "classification.rs::spectral_subclass": [
+        (x,) for a, b in itertools.pairwise(BOUNDS) for k in range(1, 10) for x in near(a - (a - b) * (k / 10))],
+    "spectral.rs::planck_radiance": [(x, t) for t in (400.0, 5772.0, 41234.5) for e in (1.0, 700.0) for x in near(*near(HC_K / (t * e)))],
+    "atmosphere.rs::kramers_opacity": [(d, t, 0.7, 0.02) for d in (1.0, 150.0) for t in (1e5, 1e6, 1.57e7, 3.3e8)],
+    "spectral.rs::pseudo_voigt_profile": [(500.1, 500.0, s, g) for s in SPECIAL for g in SPECIAL],
+}
 
 
 def scalar_fns(file):
-    """[(name, its parameters, its result)] of the public functions on plain values."""
-    plain = {"f64", "u8", *ENUMS}
-    return [(name, params, ret) for owner, trait, name, vis, params, ret, _ in R.fns(file)
-            if vis == "pub" and not owner and not trait and all(t in plain for _, t in params) and
-            (ret in plain | {"String"} or ret.startswith("(f64"))]
+    """[(name, its parameters, its result)] of the file's public functions, which all take and give plain values: one that does
+    not is an error, so that none goes without rows."""
+    plain, out = {"f64", "u8", *ENUMS}, []
+    for owner, trait, name, vis, params, ret, _ in R.fns(file):
+        if vis != "pub" or owner or trait:
+            continue
+        params, ret = [(p, t.split("::")[-1]) for p, t in params], ret.split("::")[-1]
+        if not (all(t in plain for _, t in params) and (ret in plain | {"String"} or ret.startswith("(f64"))):
+            raise ValueError(f"{file}::{name}: this emitter has no rows for {params} -> {ret}")
+        out.append((name, params, ret))
+    return out
 
 
 def ordinary(name, ty, rng):
@@ -75,8 +115,7 @@ def grid(params, rng, n=200):
             for _ in range(1 if len(params) == 1 else 3):
                 out.append(tuple(e if j == k else ordinary(q, u, rng) for j, (q, u) in enumerate(params)))
     if len(params) == 2:
-        out += itertools.product(*((ENUMS[t] if t in ENUMS else SPECIAL) for _, t in params))
-        out += itertools.product(*((ENUMS[t] if t in ENUMS else RANGE[p][3]) for p, t in params))
+        out += itertools.product(*(edges(p, t) for p, t in params))
     return list({tuple(map(repr, a)): a for a in out}.values())                # -0.0 and 0.0 are two arguments
 
 

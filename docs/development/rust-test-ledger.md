@@ -4,12 +4,12 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**42 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**74 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
 | M1 | 6 | 6 |
-| M2 | 98 | 36 |
+| M2 | 98 | 68 |
 | M3 | 39 | 0 |
 | M4 | 3 | 0 |
 | M5 | 12 | 0 |
@@ -19,24 +19,24 @@
 
 | File | Test | Milestone | Ported by |
 |---|---|---|---|
-| `src/atmosphere.rs` | `solar_effective_temperature` | M2 | — |
-| `src/atmosphere.rs` | `solar_log_g` | M2 | — |
-| `src/atmosphere.rs` | `grey_atmosphere_surface` | M2 | — |
-| `src/atmosphere.rs` | `grey_atmosphere_deep` | M2 | — |
-| `src/atmosphere.rs` | `electron_scattering_solar` | M2 | — |
-| `src/atmosphere.rs` | `limb_darkening_center` | M2 | — |
-| `src/atmosphere.rs` | `limb_darkening_edge` | M2 | — |
-| `src/atmosphere.rs` | `scale_height_positive` | M2 | — |
-| `src/atmosphere.rs` | `zero_inputs_return_zero` | M2 | — |
-| `src/bridge.rs` | `sun_mu` | M2 | — |
-| `src/bridge.rs` | `luminosity_main_sequence` | M2 | — |
-| `src/bridge.rs` | `luminosity_supergiant_ia_brighter_than_ib` | M2 | — |
-| `src/bridge.rs` | `wien_sun` | M2 | — |
-| `src/bridge.rs` | `wien_zero` | M2 | — |
-| `src/bridge.rs` | `limb_darkening_solar` | M2 | — |
-| `src/bridge.rs` | `composition_solar` | M2 | — |
-| `src/bridge.rs` | `cno_cool_star` | M2 | — |
-| `src/bridge.rs` | `cno_hot_star` | M2 | — |
+| `src/atmosphere.rs` | `solar_effective_temperature` | M2 | `tests/atmosphere.tcyr:17` |
+| `src/atmosphere.rs` | `solar_log_g` | M2 | `tests/atmosphere.tcyr:17` |
+| `src/atmosphere.rs` | `grey_atmosphere_surface` | M2 | `tests/atmosphere.tcyr:29` |
+| `src/atmosphere.rs` | `grey_atmosphere_deep` | M2 | `tests/atmosphere.tcyr:29` |
+| `src/atmosphere.rs` | `electron_scattering_solar` | M2 | `tests/atmosphere.tcyr:17` |
+| `src/atmosphere.rs` | `limb_darkening_center` | M2 | `tests/atmosphere.tcyr:40` |
+| `src/atmosphere.rs` | `limb_darkening_edge` | M2 | `tests/atmosphere.tcyr:40` |
+| `src/atmosphere.rs` | `scale_height_positive` | M2 | `tests/atmosphere.tcyr:17` |
+| `src/atmosphere.rs` | `zero_inputs_return_zero` | M2 | `tests/atmosphere.tcyr:40` |
+| `src/bridge.rs` | `sun_mu` | M2 | `tests/atmosphere.tcyr:59` |
+| `src/bridge.rs` | `luminosity_main_sequence` | M2 | `tests/atmosphere.tcyr:59` |
+| `src/bridge.rs` | `luminosity_supergiant_ia_brighter_than_ib` | M2 | `tests/atmosphere.tcyr:59` |
+| `src/bridge.rs` | `wien_sun` | M2 | `tests/atmosphere.tcyr:59` |
+| `src/bridge.rs` | `wien_zero` | M2 | `tests/atmosphere.tcyr:59` |
+| `src/bridge.rs` | `limb_darkening_solar` | M2 | `tests/atmosphere.tcyr:60` |
+| `src/bridge.rs` | `composition_solar` | M2 | `tests/atmosphere.tcyr:60` |
+| `src/bridge.rs` | `cno_cool_star` | M2 | `tests/atmosphere.tcyr:60` |
+| `src/bridge.rs` | `cno_hot_star` | M2 | `tests/atmosphere.tcyr:60` |
 | `src/classification.rs` | `hr_position_serde_roundtrip` | M2 | `tests/star.tcyr:254` |
 | `src/classification.rs` | `sun_spectral_class` | M2 | `tests/star.tcyr:214` |
 | `src/classification.rs` | `hot_star_class` | M2 | `tests/star.tcyr:214` |
@@ -94,18 +94,18 @@
 | `src/integration/soorat.rs` | `temperature_to_bv_finite_and_monotonic` | M7 | — |
 | `src/integration/soorat.rs` | `star_viz_magnitude_uses_bolometric_correction` | M7 | — |
 | `src/integration/soorat.rs` | `star_field_default` | M7 | — |
-| `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:15` |
-| `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | `tests/luminosity.tcyr:15` |
-| `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:15` |
-| `src/luminosity.rs` | `distance_modulus_10pc` | M2 | `tests/luminosity.tcyr:30` |
-| `src/luminosity.rs` | `distance_modulus_roundtrip` | M2 | `tests/luminosity.tcyr:30` |
-| `src/luminosity.rs` | `apparent_absolute_roundtrip` | M2 | `tests/luminosity.tcyr:30` |
-| `src/luminosity.rs` | `bolometric_correction_sun` | M2 | `tests/luminosity.tcyr:46` |
-| `src/luminosity.rs` | `bolometric_correction_reference_values` | M2 | `tests/luminosity.tcyr:46` |
-| `src/luminosity.rs` | `bolometric_correction_nearly_continuous_at_boundaries` | M2 | `tests/luminosity.tcyr:47` |
-| `src/luminosity.rs` | `bolometric_correction_hot_and_cool_stars_are_negative` | M2 | `tests/luminosity.tcyr:48` |
-| `src/luminosity.rs` | `zero_luminosity_returns_infinity` | M2 | `tests/luminosity.tcyr:16` |
-| `src/luminosity.rs` | `zero_distance_returns_neg_infinity` | M2 | `tests/luminosity.tcyr:31` |
+| `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |
+| `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | `tests/luminosity.tcyr:9` |
+| `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |
+| `src/luminosity.rs` | `distance_modulus_10pc` | M2 | `tests/luminosity.tcyr:24` |
+| `src/luminosity.rs` | `distance_modulus_roundtrip` | M2 | `tests/luminosity.tcyr:24` |
+| `src/luminosity.rs` | `apparent_absolute_roundtrip` | M2 | `tests/luminosity.tcyr:24` |
+| `src/luminosity.rs` | `bolometric_correction_sun` | M2 | `tests/luminosity.tcyr:40` |
+| `src/luminosity.rs` | `bolometric_correction_reference_values` | M2 | `tests/luminosity.tcyr:40` |
+| `src/luminosity.rs` | `bolometric_correction_nearly_continuous_at_boundaries` | M2 | `tests/luminosity.tcyr:41` |
+| `src/luminosity.rs` | `bolometric_correction_hot_and_cool_stars_are_negative` | M2 | `tests/luminosity.tcyr:42` |
+| `src/luminosity.rs` | `zero_luminosity_returns_infinity` | M2 | `tests/luminosity.tcyr:10` |
+| `src/luminosity.rs` | `zero_distance_returns_neg_infinity` | M2 | `tests/luminosity.tcyr:25` |
 | `src/nucleosynthesis.rs` | `pp_rate_solar_core` | M2 | — |
 | `src/nucleosynthesis.rs` | `cno_rate_solar_core_is_minor` | M2 | — |
 | `src/nucleosynthesis.rs` | `pp_cno_crossover_temperature` | M2 | — |
@@ -119,20 +119,20 @@
 | `src/nucleosynthesis.rs` | `zero_inputs_return_zero` | M2 | — |
 | `src/nucleosynthesis.rs` | `fusion_process_serde_roundtrip` | M2 | — |
 | `src/nucleosynthesis.rs` | `pp_branch_serde_roundtrip` | M2 | — |
-| `src/spectral.rs` | `planck_peak_near_wien` | M2 | — |
-| `src/spectral.rs` | `planck_hotter_is_brighter` | M2 | — |
-| `src/spectral.rs` | `planck_zero_inputs` | M2 | — |
-| `src/spectral.rs` | `planck_rayleigh_jeans_limit_is_precise` | M2 | — |
-| `src/spectral.rs` | `planck_nan_inputs_return_zero` | M2 | — |
-| `src/spectral.rs` | `doppler_redshift` | M2 | — |
-| `src/spectral.rs` | `doppler_blueshift` | M2 | — |
-| `src/spectral.rs` | `doppler_at_rest` | M2 | — |
-| `src/spectral.rs` | `relativistic_doppler_low_v` | M2 | — |
-| `src/spectral.rs` | `relativistic_doppler_superluminal` | M2 | — |
-| `src/spectral.rs` | `thermal_broadening_hydrogen` | M2 | — |
-| `src/spectral.rs` | `gaussian_normalized` | M2 | — |
-| `src/spectral.rs` | `lorentzian_normalized` | M2 | — |
-| `src/spectral.rs` | `voigt_between_gaussian_and_lorentzian` | M2 | — |
+| `src/spectral.rs` | `planck_peak_near_wien` | M2 | `tests/spectral.tcyr:12` |
+| `src/spectral.rs` | `planck_hotter_is_brighter` | M2 | `tests/spectral.tcyr:12` |
+| `src/spectral.rs` | `planck_zero_inputs` | M2 | `tests/spectral.tcyr:12` |
+| `src/spectral.rs` | `planck_rayleigh_jeans_limit_is_precise` | M2 | `tests/spectral.tcyr:13` |
+| `src/spectral.rs` | `planck_nan_inputs_return_zero` | M2 | `tests/spectral.tcyr:13` |
+| `src/spectral.rs` | `doppler_redshift` | M2 | `tests/spectral.tcyr:41` |
+| `src/spectral.rs` | `doppler_blueshift` | M2 | `tests/spectral.tcyr:41` |
+| `src/spectral.rs` | `doppler_at_rest` | M2 | `tests/spectral.tcyr:41` |
+| `src/spectral.rs` | `relativistic_doppler_low_v` | M2 | `tests/spectral.tcyr:41` |
+| `src/spectral.rs` | `relativistic_doppler_superluminal` | M2 | `tests/spectral.tcyr:42` |
+| `src/spectral.rs` | `thermal_broadening_hydrogen` | M2 | `tests/spectral.tcyr:42` |
+| `src/spectral.rs` | `gaussian_normalized` | M2 | `tests/spectral.tcyr:62` |
+| `src/spectral.rs` | `lorentzian_normalized` | M2 | `tests/spectral.tcyr:62` |
+| `src/spectral.rs` | `voigt_between_gaussian_and_lorentzian` | M2 | `tests/spectral.tcyr:62` |
 | `src/sse.rs` | `zams_luminosity_solar` | M3 | — |
 | `src/sse.rs` | `zams_luminosity_increases_with_mass` | M3 | — |
 | `src/sse.rs` | `zams_luminosity_low_mass` | M3 | — |

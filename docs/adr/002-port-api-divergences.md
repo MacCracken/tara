@@ -33,7 +33,7 @@ counterpart nor a row fails the surface gate. `docs/guides/migration-2.0.md` (M8
 | 16 | in a JSON member the type does not have, serde_json passes over a lone surrogate escape and nesting of any depth | such a document is refused when a string in it holds a lone surrogate escape, or past 128 open containers (bayan's limits) | 10 golden rows, class A |
 | 17 | `TaraError`'s JSON has five variants | the port's own codes are written and read in the same form, `{"OutOfMemory":""}`; 1.x refuses those | `tests/foundation.tcyr` |
 | 18 | `tracing` events, through whatever subscriber is set; `try_init_dev` adds the file and line | the same 16 events at the same levels, compiled in only with `-D TARA_LOGGING` and sent to sakshi as `<target>: <message> <key>=<value> …`, floats as `{}` writes them; sakshi's line format, with no file or line | each event's level, target and message by `surface_parity.py` |
-| 19 | an enum value is always one of its variants | enums are integers, so a number that is no variant can be passed: building, writing JSON and formatting refuse it with `TARA_ERR_INVALID_PARAMETER`, and no function takes it for a valid one | `tests/star.tcyr` |
+| 19 | an enum value is always one of its variants | enums are integers, so a number that is no variant can be passed: building, writing JSON and formatting refuse it with `TARA_ERR_INVALID_PARAMETER`, and a function that answers with a number gives a NaN | `tests/star.tcyr`, `tests/atmosphere.tcyr` |
 
 ## Consequences
 

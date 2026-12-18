@@ -21,12 +21,27 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18 (bcba10d) |
 | M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18 (bde5c68) |
 | M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18 (13b0657, whose title says M2) |
-| M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18, awaiting the maintainer's commit |
-| M2 part 2: `atmosphere`, `spectral`, `bridge` | next |
-| M2 part 3: `nucleosynthesis`, `evolution` | — |
+| M2 part 1: `star`, `classification`, `luminosity` | done 2026-12-18 (a3598a0) |
+| M2 part 2: `atmosphere`, `spectral`, `bridge` | done 2026-12-18, awaiting the maintainer's commit |
+| M2 part 3: `nucleosynthesis`, `evolution` | next |
 | M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M2 part 2, 2026-12-18
+
+- **22 functions on plain values**, all three files whole: 26 of M2's 150 public items (four are log events) and 32 of its 98
+  tests.
+- **The row finder had a hole**: `luminosity_class_to_abs_magnitude` writes its parameter's type with its full path, and was
+  passed over in silence. Paths are now read, and a public function the finder cannot make rows for is an error.
+- **1.1.0 against the accurate values**: six of the 22 functions differ, by at most 3 units in the last place
+  ([port-parity.md](port-parity.md)).
+- **Planted faults**: 42. Five were missed. Four change nothing, being exact factors of 2 or a product of constants. The fifth
+  showed that the grids never crossed a special value with an edge; they now cross every pair, which added 3,060 rows, and it is
+  caught.
+- **The benches' floor was unfair**: one function chose among them, so the floor paid for every comparison and three twins cost
+  less than nothing. Each is now its own function. Part 1's eight figures are replaced.
+- **`_tara_log2` and `_tara_log3`** send the event of a formula that refuses its input, on its cold path.
 
 ### M2 part 1, 2026-12-18
 
@@ -165,13 +180,14 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, and the generated constants and SSE tables; the scaffold
+- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Six suites: `constants`, `foundation`, `star`, `luminosity`, `logging`, and `parity`. The last two replay the golden corpus (446
-and 15,694 rows). One fuzz harness. The Rust test ledger stands at 42 of 212 (200 unit, 11 integration, 1 doc).
+Eight suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `logging`, and
+`parity`. The last two replay the golden corpus (446 and 26,293 rows). One fuzz harness. The Rust test ledger stands at 74 of 212
+(200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -183,5 +199,5 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M2 part 2: `atmosphere`, `spectral` and `bridge`, plain functions all, with their log events, golden rows, tests and bench
-twins.
+M2 part 3, the last of the closed-form physics: `nucleosynthesis` and `evolution`, with their four enums. M3, SSE's main
+sequence, follows.

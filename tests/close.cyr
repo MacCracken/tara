@@ -1,0 +1,8 @@
+# close.cyr — the comparison the physics suites share.
+
+# 1 when x is within `tolerance` of `want`; a NaN is not.
+#must_use
+fn close(x: f64, want: f64, tolerance: f64): i64 {
+    var d: f64 = x - want;
+    return d < tolerance && d > -tolerance;
+}

@@ -1,0 +1,98 @@
+# atmosphere.tcyr — atmospheres and the bridges: 1.1.0's tests, which hold the physics where the golden rows hold the
+# bits.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
+include "src/atmosphere.cyr"
+include "src/bridge.cyr"
+include "tests/close.cyr"
+
+# rust src/atmosphere.rs: solar_effective_temperature, solar_log_g, scale_height_positive, electron_scattering_solar
+fn the_sun() {
+    test_group("the Sun's atmosphere");
+    var t: f64 = tara_effective_temperature(TARA_L_SUN, TARA_R_SUN);
+    assert_eq(close(t, TARA_T_SUN, 10.0), 1, "its effective temperature");
+    assert_eq(close(tara_log_surface_gravity(1.0, 1.0), 4.44, 0.02), 1, "its surface gravity");
+    var h: f64 = tara_scale_height(5772.0, 1.3, 274.0);
+    assert(h > 100000.0 && h < 300000.0, "a scale height near 150 km");
+    assert_eq(close(tara_electron_scattering_opacity(0.74), 0.348, 0.01), 1, "electron scattering at X = 0.74");
+    return 0;
+}
+
+# rust src/atmosphere.rs: grey_atmosphere_surface, grey_atmosphere_deep
+fn grey_atmosphere() {
+    test_group("the grey atmosphere");
+    var t: f64 = tara_grey_atmosphere_temperature(5772.0, 2.0 / 3.0);
+    assert_eq(close(t, 5772.0, 1.0), 1, "at optical depth 2/3 it is the effective temperature");
+    var top: f64 = tara_grey_atmosphere_temperature(5772.0, 0.0);
+    var deep: f64 = tara_grey_atmosphere_temperature(5772.0, 10.0);
+    assert(deep > top, "it is hotter deeper down");
+    return 0;
+}
+
+# rust src/atmosphere.rs: limb_darkening_center, limb_darkening_edge, zero_inputs_return_zero
+fn limb_darkening_and_zeros() {
+    test_group("limb darkening, and inputs of zero");
+    var i: f64 = tara_limb_darkening_linear(1.0, 0.6);
+    assert(i == 1.0, "nothing is lost at the centre");
+    i = tara_limb_darkening_quadratic(1.0, 0.4, 0.2);
+    assert(i == 1.0, "... by the quadratic law either");
+    assert_eq(close(tara_limb_darkening_linear(0.0, 0.6), 0.4, 0.000000000000001), 1, "1 - u is left at the edge");
+    var x: f64 = tara_effective_temperature(0.0, 1.0);
+    assert(x == 0.0, "no light");
+    x = tara_log_surface_gravity(0.0, 1.0);
+    assert(x == 0.0, "no mass");
+    x = tara_kramers_opacity(1.0, 0.0, 0.74, 0.02);
+    assert(x == 0.0, "0 K");
+    x = tara_scale_height(5772.0, 0.0, 274.0);
+    assert(x == 0.0, "no weight");
+    return 0;
+}
+
+# rust src/bridge.rs: sun_mu, luminosity_main_sequence, luminosity_supergiant_ia_brighter_than_ib, wien_sun, wien_zero
+# rust src/bridge.rs: limb_darkening_solar, composition_solar, cno_cool_star, cno_hot_star
+fn bridges() {
+    test_group("bridges");
+    var x: f64 = tara_stellar_mass_solar_to_mu(1.0);
+    assert(x == TARA_GM_SUN, "one solar mass is GM_sun");
+    assert_eq(close(tara_luminosity_class_to_abs_magnitude(TARA_LUMINOSITY_CLASS_V), 5.0, 0.1), 1, "class V");
+    var ia: f64 = tara_luminosity_class_to_abs_magnitude(TARA_LUMINOSITY_CLASS_IA);
+    var ib: f64 = tara_luminosity_class_to_abs_magnitude(TARA_LUMINOSITY_CLASS_IB);
+    assert(ia < ib, "Ia is brighter than Ib");
+    x = tara_luminosity_class_to_abs_magnitude(8);
+    assert_eq(f64_is_nan(x), 1, "a number that is no class has no magnitude");
+    x = tara_luminosity_class_to_abs_magnitude(-1);
+    assert_eq(f64_is_nan(x), 1, "... below the first either");
+    assert_eq(close(tara_temperature_to_peak_wavelength_nm(TARA_T_SUN), 502.0, 5.0), 1, "the Sun peaks near 502 nm");
+    x = tara_temperature_to_peak_wavelength_nm(0.0);
+    assert(x == 0.0, "... and 0 K nowhere");
+    x = tara_surface_gravity_to_limb_darkening(4.44);
+    assert(x > 0.5 && x < 0.7, "the Sun's limb darkening");
+    assert_eq(close(tara_composition_to_lifetime_scale(0.74), 1.0, 0.01), 1, "the Sun's composition lasts 1");
+    x = tara_core_temp_to_cno_fraction(10000000.0);
+    assert(x < 0.1, "a cool core burns by pp");
+    x = tara_core_temp_to_cno_fraction(25000000.0);
+    assert(x > 0.9, "... and a hot one by CNO");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    the_sun();
+    grey_atmosphere();
+    limb_darkening_and_zeros();
+    bridges();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

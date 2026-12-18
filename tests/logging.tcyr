@@ -16,6 +16,8 @@ include "src/json.cyr"
 include "src/star.cyr"
 include "src/classification.cyr"
 include "src/luminosity.cyr"
+include "src/atmosphere.cyr"
+include "src/spectral.cyr"
 include "tests/parity_core.cyr"
 
 # The last event sakshi passed on: its level and text, and how many there were.
@@ -105,6 +107,43 @@ fn star_constructed() {
     return 0;
 }
 
+# 1 when the last event's text is `message` and then `fields`.
+#must_use
+fn said(message: cstring, fields: cstring): i64 {
+    var n = strlen(message);
+    if (strlen(&seen_text) != n + strlen(fields)) { return 0; }
+    return memeq(&seen_text, message, n) & memeq(&seen_text + n, fields, strlen(fields));
+}
+
+# What the functions on plain numbers say of input they answer 0 to.
+fn refused_input() {
+    test_group("events of refused input");
+    fl_poison_enable();
+    var live = fl_live_count();
+    sakshi_set_level(SK_TRACE);
+    seen = 0;
+    var x: f64 = tara_effective_temperature(0.0, 2.5);
+    assert_eq(said("tara::atmosphere: non-positive input to effective_temperature — returning 0",
+        " luminosity_w=0 radius_m=2.5"), 1, "effective_temperature");
+    x = tara_log_surface_gravity(-1.0, 2.5);
+    assert_eq(said("tara::atmosphere: non-positive input to log_surface_gravity — returning 0",
+        " mass_solar=-1 radius_solar=2.5"), 1, "log_surface_gravity");
+    x = tara_doppler_shift_relativistic(500.0, 599584916.0);
+    assert_eq(said("tara::spectral: superluminal velocity in relativistic Doppler — returning 0",
+        " radial_velocity_ms=599584916 beta=2"), 1, "doppler_shift_relativistic");
+    assert_eq(seen_level, SK_WARN, "a warning each");
+    x = tara_planck_radiance(0.000001, 10.0);
+    assert_eq(said("tara::spectral: Planck exponent overflow guard — returning 0",
+        " wavelength_m=0.000001 temperature_k=10 exponent=1438.7768775039337"), 1, "planck_radiance");
+    assert_eq(seen_level, SK_TRACE, "... at trace");
+    assert_eq(seen, 4, "one event each");
+    sakshi_set_level(SK_ERROR);
+    x = tara_effective_temperature(0.0, 2.5);
+    assert_eq(seen, 4, "filtered out, they are not sent");
+    assert_eq(fl_live_count(), live, "every event was freed");
+    return 0;
+}
+
 # Each level's event reaches sakshi at that level, and only when it is let through.
 fn levels() {
     test_group("events by level");
@@ -134,6 +173,7 @@ fn main() {
     first_call_decides();
     rejected_value();
     star_constructed();
+    refused_input();
     levels();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

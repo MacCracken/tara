@@ -176,13 +176,26 @@ Part 1 (2026-12-18, `star`, `classification`, `luminosity`):
 
 | Function | Rows | differ | largest, ulp |
 |---|---:|---:|---:|
-| `luminosity_from_radius_temp` | 559 | 153 | 2 |
-| `luminosity_solar` | 559 | 115 | 3 |
+| `luminosity_from_radius_temp` | 1,059 | 167 | 2 |
+| `luminosity_solar` | 1,059 | 126 | 3 |
 | `absolute_bolometric_magnitude` | 228 | 1 | 1 |
 | `distance_modulus` | 213 | 5 | 1 |
-| `apparent_magnitude` | 375 | 2 | 2 |
-| `absolute_magnitude` | 375 | 2 | 1 |
+| `apparent_magnitude` | 415 | 6 | 2 |
+| `absolute_magnitude` | 415 | 6 | 1 |
 | `bolometric_correction` | 259 | 1 | 1,048,576 |
 
 The first two are `powi(4)`, which squares twice and so rounds twice. The last is at 6,000 K, where glibc's `log10` is 1 ulp
 off: the fit's terms, tens of thousands each, cancel to −0.045, so that one unit becomes 7.3e-12 of a magnitude.
+
+Part 2 (2026-12-18, `atmosphere`, `spectral`, `bridge`):
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `log_surface_gravity` | 387 | 10 | 1 |
+| `grey_atmosphere_temperature` | 401 | 23 | 1 |
+| `planck_radiance` | 1,113 | 202 | 3 |
+| `planck_radiance_nm` | 1,059 | 212 | 3 |
+| `gaussian_profile` | 299 | 1 | 1 |
+| `pseudo_voigt_profile` | 450 | 20 | 2 |
+
+The Planck function's are `powi(5)`.

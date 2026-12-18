@@ -1,0 +1,81 @@
+# atmosphere.cyr — stellar atmospheres: effective temperature, surface gravity, the grey atmosphere, opacities, scale
+# height and limb darkening.
+#
+# spec: atmosphere.rs
+
+# The effective temperature (K) of a sphere of luminosity `luminosity_w` (W) and radius `radius_m` (m):
+# (L / (4 pi R^2 sigma))^(1/4). 0, with a warning, when either is 0 or below.
+#must_use
+fn tara_effective_temperature(luminosity_w: f64, radius_m: f64): f64 {
+    if (luminosity_w <= 0.0 || radius_m <= 0.0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::atmosphere", "non-positive input to effective_temperature — returning 0",
+          "luminosity_w", luminosity_w, "radius_m", radius_m);
+        #endif
+        return 0.0;
+    }
+    var flux: f64 = luminosity_w / (4.0 * _TARA_PI * radius_m * radius_m);
+    return _tara_pow(flux / TARA_SIGMA_SB, 0.25);
+}
+
+# The surface gravity log10(g), g in cm/s^2, of a star of the given mass and radius in solar units. The Sun's is 4.44.
+# 0, with a warning, when either is 0 or below.
+#must_use
+fn tara_log_surface_gravity(mass_solar: f64, radius_solar: f64): f64 {
+    if (mass_solar <= 0.0 || radius_solar <= 0.0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::atmosphere", "non-positive input to log_surface_gravity — returning 0",
+          "mass_solar", mass_solar, "radius_solar", radius_solar);
+        #endif
+        return 0.0;
+    }
+    var m_kg: f64 = mass_solar * TARA_M_SUN;
+    var r_m: f64 = radius_solar * TARA_R_SUN;
+    var g_si: f64 = TARA_G * m_kg / (r_m * r_m);
+    return _tara_log10(g_si * 100.0);
+}
+
+# The temperature (K) at optical depth `optical_depth` of a grey atmosphere of effective temperature `t_eff` (K), by
+# Eddington's approximation: T^4 = 3/4 T_eff^4 (tau + 2/3).
+#must_use
+fn tara_grey_atmosphere_temperature(t_eff: f64, optical_depth: f64): f64 {
+    var t4: f64 = _tara_powi(t_eff, 4);
+    return _tara_pow(0.75 * t4 * (optical_depth + 2.0 / 3.0), 0.25);
+}
+
+# Kramers' opacity (cm^2/g), bound-free and free-free, at a density (g/cm^3) and temperature (K) for hydrogen and metal
+# fractions `x` and `z`: 4.34e25 (1 + X) Z rho T^-3.5. 0 at 0 K or below.
+#must_use
+fn tara_kramers_opacity(density_gcc: f64, temperature_k: f64, x: f64, z: f64): f64 {
+    if (temperature_k <= 0.0) { return 0.0; }
+    var t: f64 = _tara_pow(temperature_k, -3.5);
+    return 43400000000000000000000000.0 * (1.0 + x) * z * density_gcc * t;
+}
+
+# The electron-scattering opacity (cm^2/g) for a hydrogen mass fraction: 0.2 (1 + X).
+#must_use
+fn tara_electron_scattering_opacity(hydrogen_fraction: f64): f64 {
+    return 0.2 * (1.0 + hydrogen_fraction);
+}
+
+# The pressure scale height (m) at a temperature (K), mean molecular weight and gravity (m/s^2): k T / (mu m_H g). 0
+# when the weight or the gravity is 0 or below.
+#must_use
+fn tara_scale_height(temperature_k: f64, mean_molecular_weight: f64, gravity_ms2: f64): f64 {
+    if (mean_molecular_weight <= 0.0 || gravity_ms2 <= 0.0) { return 0.0; }
+    return TARA_K_B * temperature_k / (mean_molecular_weight * TARA_AMU * gravity_ms2);
+}
+
+# Linear limb darkening: the intensity at `mu`, the cosine of the angle from the disk's centre, over the centre's, with
+# the coefficient `u`: 1 - u (1 - mu), held to 0 to 1.
+#must_use
+fn tara_limb_darkening_linear(mu: f64, u: f64): f64 {
+    return _tara_clamp(1.0 - u * (1.0 - mu), 0.0, 1.0);
+}
+
+# Quadratic limb darkening, with the coefficients `a` and `b`: 1 - a (1 - mu) - b (1 - mu)^2, held to 0 to 1.
+#must_use
+fn tara_limb_darkening_quadratic(mu: f64, a: f64, b: f64): f64 {
+    var omu: f64 = 1.0 - mu;
+    return _tara_clamp(1.0 - a * omu - b * omu * omu, 0.0, 1.0);
+}

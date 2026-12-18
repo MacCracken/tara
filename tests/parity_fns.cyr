@@ -7,6 +7,8 @@
 fn _par_fn(p, n): i64 {
     var x0: f64 = load64(&_par_in_val + 0);
     var x1: f64 = load64(&_par_in_val + 8);
+    var x2: f64 = load64(&_par_in_val + 16);
+    var x3: f64 = load64(&_par_in_val + 24);
     if (_par_eq(p, n, "classification.rs::spectral_class_from_temperature") == 1) {
         var k = tara_spectral_class_from_temperature(x0);
         _par_got_enum("SpectralClass.", _tara_spectral_class_name(k));
@@ -68,6 +70,94 @@ fn _par_fn(p, n): i64 {
     }
     if (_par_eq(p, n, "luminosity.rs::bolometric_correction") == 1) {
         _par_got_f(tara_bolometric_correction(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::effective_temperature") == 1) {
+        _par_got_f(tara_effective_temperature(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::log_surface_gravity") == 1) {
+        _par_got_f(tara_log_surface_gravity(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::grey_atmosphere_temperature") == 1) {
+        _par_got_f(tara_grey_atmosphere_temperature(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::kramers_opacity") == 1) {
+        _par_got_f(tara_kramers_opacity(x0, x1, x2, x3));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::electron_scattering_opacity") == 1) {
+        _par_got_f(tara_electron_scattering_opacity(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::scale_height") == 1) {
+        _par_got_f(tara_scale_height(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::limb_darkening_linear") == 1) {
+        _par_got_f(tara_limb_darkening_linear(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "atmosphere.rs::limb_darkening_quadratic") == 1) {
+        _par_got_f(tara_limb_darkening_quadratic(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::planck_radiance") == 1) {
+        _par_got_f(tara_planck_radiance(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::planck_radiance_nm") == 1) {
+        _par_got_f(tara_planck_radiance_nm(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::doppler_shift") == 1) {
+        _par_got_f(tara_doppler_shift(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::doppler_shift_relativistic") == 1) {
+        _par_got_f(tara_doppler_shift_relativistic(x0, x1));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::thermal_broadening") == 1) {
+        _par_got_f(tara_thermal_broadening(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::gaussian_profile") == 1) {
+        _par_got_f(tara_gaussian_profile(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::lorentzian_profile") == 1) {
+        _par_got_f(tara_lorentzian_profile(x0, x1, x2));
+        return 1;
+    }
+    if (_par_eq(p, n, "spectral.rs::pseudo_voigt_profile") == 1) {
+        _par_got_f(tara_pseudo_voigt_profile(x0, x1, x2, x3));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::stellar_mass_solar_to_mu") == 1) {
+        _par_got_f(tara_stellar_mass_solar_to_mu(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::luminosity_class_to_abs_magnitude") == 1) {
+        _par_got_f(tara_luminosity_class_to_abs_magnitude(_par_in_enum(0, &_tara_luminosity_class_name, 8)));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::temperature_to_peak_wavelength_nm") == 1) {
+        _par_got_f(tara_temperature_to_peak_wavelength_nm(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::surface_gravity_to_limb_darkening") == 1) {
+        _par_got_f(tara_surface_gravity_to_limb_darkening(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::composition_to_lifetime_scale") == 1) {
+        _par_got_f(tara_composition_to_lifetime_scale(x0));
+        return 1;
+    }
+    if (_par_eq(p, n, "bridge.rs::core_temp_to_cno_fraction") == 1) {
+        _par_got_f(tara_core_temp_to_cno_fraction(x0));
         return 1;
     }
     return 0;

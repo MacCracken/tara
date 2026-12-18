@@ -1,0 +1,104 @@
+# spectral.tcyr — the Planck function, Doppler shifts and line profiles: 1.1.0's tests, which hold the physics where the
+# golden rows hold the bits.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/spectral.cyr"
+include "tests/close.cyr"
+
+# rust src/spectral.rs: planck_peak_near_wien, planck_hotter_is_brighter, planck_zero_inputs
+# rust src/spectral.rs: planck_rayleigh_jeans_limit_is_precise, planck_nan_inputs_return_zero
+fn black_body() {
+    test_group("the Planck function");
+    var peak: f64 = TARA_WIEN_B_NM / TARA_T_SUN;
+    var at: f64 = tara_planck_radiance_nm(peak, TARA_T_SUN);
+    var below: f64 = tara_planck_radiance_nm(peak - 50.0, TARA_T_SUN);
+    var above: f64 = tara_planck_radiance_nm(peak + 50.0, TARA_T_SUN);
+    assert(at > below && at > above, "brightest at Wien's wavelength");
+    var hot: f64 = tara_planck_radiance_nm(500.0, 10000.0);
+    var cool: f64 = tara_planck_radiance_nm(500.0, 5000.0);
+    assert(hot > cool, "hotter is brighter");
+    var b: f64 = tara_planck_radiance(0.0, 5772.0);
+    assert(b == 0.0, "0 at no wavelength");
+    b = tara_planck_radiance(0.0000005, 0.0);
+    assert(b == 0.0, "... and at 0 K");
+    b = tara_planck_radiance(F64_NAN, 5772.0);
+    assert(b == 0.0, "... and for a NaN");
+    b = tara_planck_radiance(0.0000005, F64_NAN);
+    assert(b == 0.0, "... in either place");
+    # At 100 m and 10,000 K, B is 2 c k T / lambda^4 (1 - x / 2) to about x^2, where x is 1.4e-10.
+    var x: f64 = TARA_H * TARA_C / (100.0 * TARA_K_B * 10000.0);
+    var l4: f64 = _tara_powi(100.0, 4);
+    var long: f64 = 2.0 * TARA_C * TARA_K_B * 10000.0 / l4 * (1.0 - 0.5 * x);
+    b = tara_planck_radiance(100.0, 10000.0);
+    assert_eq(close(b / long, 1.0, 0.000000000001), 1, "exact to 1e-12 at long wavelengths");
+    return 0;
+}
+
+# rust src/spectral.rs: doppler_redshift, doppler_blueshift, doppler_at_rest, relativistic_doppler_low_v
+# rust src/spectral.rs: relativistic_doppler_superluminal, thermal_broadening_hydrogen
+fn shifts_and_widths() {
+    test_group("Doppler shifts and thermal width");
+    var w: f64 = tara_doppler_shift(500.0, 1000000.0);
+    assert(w > 500.0, "receding is redder");
+    w = tara_doppler_shift(500.0, -1000000.0);
+    assert(w < 500.0, "approaching is bluer");
+    w = tara_doppler_shift(500.0, 0.0);
+    assert(w == 500.0, "at rest nothing moves");
+    w = tara_doppler_shift(500.0, 1000.0);
+    assert_eq(close(tara_doppler_shift_relativistic(500.0, 1000.0), w, 0.000001), 1, "at 1 km/s relativity agrees");
+    w = tara_doppler_shift_relativistic(500.0, TARA_C);
+    assert(w == 0.0, "0 at the speed of light");
+    w = tara_doppler_shift_relativistic(500.0, -TARA_C);
+    assert(w == 0.0, "... either way");
+    var s: f64 = tara_thermal_broadening(0.0000006563, TARA_T_SUN, TARA_AMU);
+    assert(s > 0.0 && s < 0.000000001, "H-alpha in the Sun is under a nanometre wide");
+    return 0;
+}
+
+# rust src/spectral.rs: gaussian_normalized, lorentzian_normalized, voigt_between_gaussian_and_lorentzian
+fn profiles() {
+    test_group("line profiles");
+    var sum: f64 = 0.0;
+    var dx: f64 = 0.0001;
+    var i = 0;
+    while (i < 10000) {
+        var step: f64 = f64_from(i);
+        var g: f64 = tara_gaussian_profile(499.5 + (step + 0.5) * dx, 500.0, 0.1);
+        sum = sum + g * dx;
+        i = i + 1;
+    }
+    assert_eq(close(sum, 1.0, 0.001), 1, "a Gaussian's area is 1");
+    sum = 0.0;
+    dx = 0.0002;
+    i = 0;
+    while (i < 100000) {
+        var step2: f64 = f64_from(i);
+        var l: f64 = tara_lorentzian_profile(490.0 + (step2 + 0.5) * dx, 500.0, 0.1);
+        sum = sum + l * dx;
+        i = i + 1;
+    }
+    assert_eq(close(sum, 1.0, 0.01), 1, "a Lorentzian's is too");
+    var wing_g: f64 = tara_gaussian_profile(500.3, 500.0, 0.1);
+    var wing_l: f64 = tara_lorentzian_profile(500.3, 500.0, 0.05);
+    var wing_v: f64 = tara_pseudo_voigt_profile(500.3, 500.0, 0.1, 0.05);
+    assert(wing_v > wing_g, "a Voigt's wings are above its Gaussian's");
+    assert(wing_v < 2.0 * wing_l, "... and near its Lorentzian's");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    black_body();
+    shifts_and_widths();
+    profiles();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

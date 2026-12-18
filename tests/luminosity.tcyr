@@ -4,13 +4,7 @@
 include "src/mathx.cyr"
 include "src/constants.cyr"
 include "src/luminosity.cyr"
-
-# 1 when x is within `tolerance` of `want`.
-#must_use
-fn close(x: f64, want: f64, tolerance: f64): i64 {
-    var d: f64 = x - want;
-    return d < tolerance && d > -tolerance;
-}
+include "tests/close.cyr"
 
 # rust src/luminosity.rs: solar_luminosity_roundtrip, solar_bolometric_magnitude, magnitude_luminosity_roundtrip
 # rust src/luminosity.rs: zero_luminosity_returns_infinity

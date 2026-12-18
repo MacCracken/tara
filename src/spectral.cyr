@@ -1,0 +1,121 @@
+# spectral.cyr — spectra: the Planck function, Doppler shifts, thermal broadening and line profiles.
+#
+# spec: spectral.rs
+
+# Planck's spectral radiance (W sr^-1 m^-3) at a wavelength (m) and temperature (K):
+# 2 h c^2 / lambda^5 / (exp(h c / (lambda k T)) - 1). 0 when either is not above 0, and deep in the Wien tail, where the
+# exponent passes 700.
+#must_use
+fn tara_planck_radiance(wavelength_m: f64, temperature_k: f64): f64 {
+    if (wavelength_m > 0.0 && temperature_k > 0.0) {
+        var l5: f64 = _tara_powi(wavelength_m, 5);
+        var numerator: f64 = 2.0 * TARA_H * TARA_C * TARA_C / l5;
+        var exponent: f64 = TARA_H * TARA_C / (wavelength_m * TARA_K_B * temperature_k);
+        if (exponent > 700.0) {
+            #ifdef TARA_LOGGING
+            _tara_log3(SK_TRACE, "tara::spectral", "Planck exponent overflow guard — returning 0",
+              "wavelength_m", wavelength_m, "temperature_k", temperature_k, "exponent", exponent);
+            #endif
+            return 0.0;
+        }
+        # exp(x) - 1 loses its digits to cancellation for a small x, where expm1 does not.
+        if (exponent < 1.0) {
+            var small: f64 = _tara_expm1(exponent);
+            return numerator / small;
+        }
+        var e: f64 = _tara_exp(exponent);
+        return numerator / (e - 1.0);
+    }
+    return 0.0;
+}
+
+# Planck's spectral radiance (W sr^-1 m^-3) at a wavelength in nanometres.
+#must_use
+fn tara_planck_radiance_nm(wavelength_nm: f64, temperature_k: f64): f64 {
+    return tara_planck_radiance(wavelength_nm * 0.000000001, temperature_k);
+}
+
+# The wavelength a source moving at `radial_velocity_ms` (m/s, positive when receding) is seen at, not relativistic:
+# lambda (1 + v / c), in the units of `rest_wavelength`.
+#must_use
+fn tara_doppler_shift(rest_wavelength: f64, radial_velocity_ms: f64): f64 {
+    return rest_wavelength * (1.0 + radial_velocity_ms / TARA_C);
+}
+
+# The same by special relativity: lambda sqrt((1 + beta) / (1 - beta)). 0, with a warning, at the speed of light or
+# above.
+#must_use
+fn tara_doppler_shift_relativistic(rest_wavelength: f64, radial_velocity_ms: f64): f64 {
+    var beta: f64 = radial_velocity_ms / TARA_C;
+    if (beta >= 1.0 || beta <= -1.0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::spectral", "superluminal velocity in relativistic Doppler — returning 0",
+          "radial_velocity_ms", radial_velocity_ms, "beta", beta);
+        #endif
+        return 0.0;
+    }
+    var stretch: f64 = f64_sqrt((1.0 + beta) / (1.0 - beta));
+    return rest_wavelength * stretch;
+}
+
+# The thermal width (m) of a line at `rest_wavelength_m`, the standard deviation of its Gaussian, for atoms of mass
+# `atom_mass_kg` at a temperature (K): lambda / c sqrt(k T / m). 0 when any of them is 0 or below.
+#must_use
+fn tara_thermal_broadening(rest_wavelength_m: f64, temperature_k: f64, atom_mass_kg: f64): f64 {
+    if (temperature_k <= 0.0 || atom_mass_kg <= 0.0 || rest_wavelength_m <= 0.0) { return 0.0; }
+    var speed: f64 = f64_sqrt(TARA_K_B * temperature_k / atom_mass_kg);
+    return rest_wavelength_m / TARA_C * speed;
+}
+
+# A Gaussian line of area 1 and standard deviation `sigma` at `center`, at `wavelength`, all in one unit. 0 for a sigma
+# of 0 or below.
+#must_use
+fn tara_gaussian_profile(wavelength: f64, center: f64, sigma: f64): f64 {
+    if (sigma <= 0.0) { return 0.0; }
+    var root: f64 = f64_sqrt(2.0 * _TARA_PI);
+    var norm: f64 = 1.0 / (sigma * root);
+    var x: f64 = (wavelength - center) / sigma;
+    var e: f64 = _tara_exp(-0.5 * x * x);
+    return norm * e;
+}
+
+# A Lorentzian line of area 1 and half width at half maximum `gamma` at `center`, at `wavelength`, all in one unit. 0
+# for a gamma of 0 or below.
+#must_use
+fn tara_lorentzian_profile(wavelength: f64, center: f64, gamma: f64): f64 {
+    if (gamma <= 0.0) { return 0.0; }
+    var dx: f64 = wavelength - center;
+    return gamma / _TARA_PI / (dx * dx + gamma * gamma);
+}
+
+# The pseudo-Voigt approximation (Thompson et al. 1987) to a Gaussian of standard deviation `sigma_g` convolved with a
+# Lorentzian of half width `gamma_l`: a mix of one of each, of the same full width. 0 when both widths are 0 or below.
+#must_use
+fn tara_pseudo_voigt_profile(wavelength: f64, center: f64, sigma_g: f64, gamma_l: f64): f64 {
+    if (sigma_g <= 0.0 && gamma_l <= 0.0) { return 0.0; }
+    # The full widths at half maximum, then the Voigt's.
+    var ln2: f64 = _tara_ln(2.0);
+    var root: f64 = f64_sqrt(ln2);
+    var g: f64 = _tara_max(sigma_g, 0.000000000000000000000000000001);
+    var l: f64 = _tara_max(gamma_l, 0.000000000000000000000000000001);
+    var f_g: f64 = 2.0 * root * g;
+    var f_l: f64 = 2.0 * l;
+    var g5: f64 = _tara_powi(f_g, 5);
+    var g4: f64 = _tara_powi(f_g, 4);
+    var g3: f64 = _tara_powi(f_g, 3);
+    var g2: f64 = _tara_powi(f_g, 2);
+    var l2: f64 = _tara_powi(f_l, 2);
+    var l3: f64 = _tara_powi(f_l, 3);
+    var l4: f64 = _tara_powi(f_l, 4);
+    var l5: f64 = _tara_powi(f_l, 5);
+    var f: f64 = _tara_pow(
+      g5 + 2.69269 * g4 * f_l + 2.42843 * g3 * l2 + 4.47163 * g2 * l3 + 0.07842 * f_g * l4 + l5, 0.2);
+    # The Lorentzian's share.
+    var ratio: f64 = f_l / f;
+    var r2: f64 = _tara_powi(ratio, 2);
+    var r3: f64 = _tara_powi(ratio, 3);
+    var eta: f64 = _tara_clamp(1.36603 * ratio - 0.47719 * r2 + 0.11116 * r3, 0.0, 1.0);
+    var lorentzian: f64 = tara_lorentzian_profile(wavelength, center, f / 2.0);
+    var gaussian: f64 = tara_gaussian_profile(wavelength, center, f / (2.0 * root));
+    return eta * lorentzian + (1.0 - eta) * gaussian;
+}

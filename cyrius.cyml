@@ -36,6 +36,9 @@ modules = [
     "src/star.cyr",
     "src/classification.cyr",
     "src/luminosity.cyr",
+    "src/atmosphere.cyr",
+    "src/spectral.cyr",
+    "src/bridge.cyr",
     "src/sse_data.cyr",
 ]
 
