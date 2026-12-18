@@ -6,6 +6,20 @@
 
 Core library for star classification, stellar evolution, nucleosynthesis, spectral analysis, and atmosphere modeling. Provides cross-crate bridges to other AGNOS crates (falak, prakash, tanmatra) and visualization data structures for soorat rendering.
 
+## Status
+
+**Tara is being ported from Rust to Cyrius, and the port has no library modules yet.** It ships as 2.0.0. Progress is in
+[`state.md`](docs/development/state.md), and the [port plan](docs/development/tara-port-plan.md) says what comes when.
+
+Until then, use the Rust crate. 1.1.0 is the final Rust release; it stays on crates.io and receives no new features.
+
+```toml
+[dependencies]
+tara = { version = "1.1.0", features = ["soorat-compat"] }
+```
+
+The modules and features below are 1.1.0's, which is the port's functional spec.
+
 ## Modules
 
 | Module | Purpose |
@@ -32,16 +46,8 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 | `thermal` | Reserved for a future ushma bridge (no-op today) |
 | `nuclear` | Reserved for a future kimiya bridge (no-op today) |
 
-```toml
-[dependencies]
-tara = { version = "1.1.0", features = ["soorat-compat"] }
-```
-
-## Status
-
-1.1.0 is the final Rust release: Tara is being ported to Cyrius. The crate
-remains available; new work happens in the port (see
-[the roadmap](docs/development/roadmap.md)).
+In 2.0.0, `soorat-compat` is part of the one core bundle, `logging` becomes the build flag `-D TARA_LOGGING`, and the
+three reserved names stay reserved until the port is complete.
 
 ## Consumers
 
@@ -53,10 +59,16 @@ See [CLAUDE.md](CLAUDE.md) for development process, conventions, and work loop.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ```sh
-make check    # fmt + clippy + test + audit
-make bench    # run benchmarks
-make doc      # build documentation
+cyrius deps                             # resolve dependencies (vendors lib/)
+cyrius build src/main.cyr build/tara    # compile
+cyrius test                             # run the suites
+cyrius audit                            # fmt, lint, docs, tests, bench
 ```
+
+## Citation
+
+The `sse` module implements the single-star evolution formulae of Hurley, Pols & Tout (2000), with the zero-age main
+sequence fits of Tout et al. (1996). Cite them when you use its results.
 
 ## License
 

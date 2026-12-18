@@ -4,7 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [1.1.0] — Unreleased
+## [Unreleased]
+
+The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/tara-port-plan.md)). `VERSION` stays at 1.1.0
+until the release milestone.
+
+### Added
+
+- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.21): `cyrius.cyml` and its lock, the vendored stdlib leaves in
+  `lib/`, the scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
+- ADRs 001–005: the port and its decisions, the divergence register, correct rounding, JSON compatibility, and SSE's
+  references.
+- `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 57 benchmarks as the Rust column.
+
+### Changed
+
+- The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
+- `CLAUDE.md`, the README, the roadmap and the architecture overview describe the port; the roadmap's backlog is ordered
+  by 2.x release.
+
+## [1.1.0] — 2026-12-12
 
 Final Rust release: Tara is being ported to Cyrius. The remaining roadmap items move to the port's backlog.
 

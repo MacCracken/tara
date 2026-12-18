@@ -1,10 +1,9 @@
 # Tara Roadmap
 
-> **1.1.0 is the final Rust release.** Tara is being ported to Cyrius; the
-> Rust crate stays available but receives no new features. Everything under
-> "Carried to the Cyrius port" is the port's backlog, not planned Rust work.
-> The port's plan of record (decisions accepted 2026-12-18; M0 not begun) is
-> [`tara-port-plan.md`](tara-port-plan.md).
+> **The port to Cyrius is under way** (M0 began 2026-12-18). 1.1.0 is the final Rust release; it stays on crates.io and
+> receives no new features. The plan of record is [`tara-port-plan.md`](tara-port-plan.md), and progress is in
+> [`state.md`](state.md). Nothing below 2.0.0 folds into the port (D14): each model change lands afterwards with its own
+> ADR, golden rows and benchmark numbers.
 
 ## Completed
 
@@ -25,45 +24,52 @@
   rejuvenation, a constant-mass analytic mode, a reusable `SseModel` and
   `evolve_track` for sampling one integration
 
-## Carried to the Cyrius port
+## 2.0.0 — the Cyrius port
 
-### From the 1.0.1 audit
+Everything 1.1.0 does, at correctly rounded accuracy, f64 only.
 
-- The reserved `optics` / `thermal` / `nuclear` features get real prakash /
-  ushma / kimiya bridges (decided 2026-12-18, port plan D5): reserved in 2.0.0,
-  and built only after the port is complete, as the first 2.1 work
-- Consider switching `pp_chain_rate` / `cno_cycle_rate` from local power laws to
-  the full non-resonant (Gamow) rate forms with screening, valid across 5–50 MK
+| Milestone | Content |
+|---|---|
+| M0 | Scaffold, the oracle (Python model, MPFR, Hurley's Fortran), probes P1–P7 |
+| M1 | Foundation: math wrappers, constants, errors, logging, JSON, owned arrays |
+| M2 | Closed-form physics: star, classification, luminosity, atmosphere, spectral, nucleosynthesis, evolution, bridge |
+| M3 | SSE main sequence |
+| M4 | SSE giant branch and timescales |
+| M5 | `hrdiag` and constant-mass evolution |
+| M6 | The winds integrator |
+| M7 | soorat structs |
+| M8 | Release |
 
-### SSE follow-ups
+## 2.0.x
 
-- Convective envelope mass, radius and gyration radius (SSE `mrenv`), and
-  stellar spin / magnetic braking (SSE `evolv1` spin terms)
-- Modern wind prescriptions beyond SSE's own (below)
-- Faster wind integration: most of the ~1.4 µs per step is `star()`
-  recomputed as the current mass changes; splitting it into its
-  initial-mass and current-mass parts would cut late-phase `evolve` calls
-  (~1 ms) substantially
+- The post-release audit; then the maintainer deletes `rust-old/`
 
-### Stellar Winds & Mass Loss
+## 2.1
 
-SSE's own winds shipped in 1.1.0 (Reimers, Vassiliadis & Wood 1993,
-Nieuwenhuijzen & de Jager 1990, WR-like, helium-star and LBV terms).
-Remaining, as alternatives to them:
+- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash), `thermal` (ushma), `nuclear` (kimiya)
+- Faster wind integration: most of 1.1.0's ~1.4 µs per step is `star()` recomputed as the current mass changes. Splitting
+  it into its initial-mass and current-mass parts would cut late-phase `evolve` calls substantially
 
-- Bloecker (1995) AGB mass loss
-- Vink et al. (2001) OB star line-driven winds
-- Nugis & Lamers (2000) Wolf-Rayet winds
-- de Jager et al. (1988) general fallback prescription
+## 2.2
 
-### Remnant Formation
+- Convective envelope mass, radius and gyration radius (SSE `mrenv`), and stellar spin / magnetic braking (SSE `evolv1`
+  spin terms)
+- Alternatives to SSE's own winds, as `SseOptions` choices, with SSE's staying the default:
+  - Bloecker (1995) AGB mass loss
+  - Vink et al. (2001) OB star line-driven winds
+  - Nugis & Lamers (2000) Wolf-Rayet winds
+  - de Jager et al. (1988) general fallback prescription
+- Full non-resonant (Gamow) rate forms with screening for `pp_chain_rate` / `cno_cycle_rate`, valid across 5–50 MK, in
+  place of the local power laws
+
+## 2.3 — Remnant formation
 
 - Fryer et al. (2012) rapid/delayed core-collapse remnant mass prescriptions
 - Pair-instability and pulsational pair-instability supernova mass gaps
 - Cummings et al. (2018) updated WD initial-final mass relation
 - Metallicity-dependent remnant type boundaries
 
-## Port backlog — Binary Evolution & Population Tools
+## 3.x — Binary evolution and population tools
 
 ### Binary Stellar Evolution (BSE)
 
@@ -92,7 +98,7 @@ Remaining, as alternatives to them:
 - Isochrone generation from evolutionary tracks
 - Interstellar extinction: Cardelli, Clayton & Mathis (1989), Fitzpatrick (1999)
 
-## Port backlog — Observational Interface
+## 3.x — Observational interface
 
 ### Compact Object Properties
 

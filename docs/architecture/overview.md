@@ -1,6 +1,26 @@
 # Tara Architecture
 
-## Module Map
+Tara is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust
+1.1.0 crate they are ported from. What has landed is in [`state.md`](../development/state.md).
+
+## Module map: Cyrius 2.0.0 (planned)
+
+One core bundle, `dist/tara.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes
+another.
+
+| Module | Milestone | Content |
+|---|---|---|
+| `mathx` | M1 | correctly rounded `exp`, `expm1`, `ln`, `log10`, `pow`, `powi`; Rust's NaN rules (ADR 003) |
+| `constants` | M1 | generated from the spec record |
+| `error`, `logging`, `json`, `owned` | M1 | `TARA_ERR_*` and `TaraError`; events under `-D TARA_LOGGING`; the JSON layer (ADR 004); owned arrays |
+| `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge` | M2 | one per Rust module |
+| `sse_data`, `sse_ms` | M3 | the generated coefficient tables; ZAMS, TMS and main-sequence fits |
+| `sse_giant`, `sse_track` | M4 | `zcnsts` / `zfuncs`; `star.f`'s timescales |
+| `sse_hrdiag`, `sse` | M5 | `hrdiag` at constant mass; the public API |
+| `sse_evolv`, `sse_model` | M6 | `evolv1`, `mlwind`, `deltat`; `TaraSseModel` and `evolve_track` |
+| `soorat` | M7 | visualization structs |
+
+## The functional spec: Rust 1.1.0 (`rust-old/src/`)
 
 ```
 tara (lib)
@@ -46,14 +66,15 @@ tara (lib)
 - **joshua** — science pipeline
 - **Simulation apps** — downstream applications consuming tara types
 
-## Design Decisions
+## Design decisions
 
-- Flat library crate — no nested sub-crates
-- Feature-gated optional dependencies — consumers pull only what they need
-- All public types are `Serialize + Deserialize` for data interchange
-- `#[non_exhaustive]` on all public enums and structs for forward compatibility
-- Zero `unwrap`/`panic` in library code — all fallible operations return `Result`
-- SSE coefficients and formulae ported from Hurley's SSE Fortran (zcnsts.f, zfuncs.f, star.f, hrdiag.f; as shipped with AMUSE and COSMIC). Fortran 1-based array numbering is kept in `giant`/`track`/`hrdiag` so the code can be checked line by line
-- `sse::evolve` integrates SSE with its winds using SSE's own time-step control (a literal port of `evolv1`, including its by-reference trial `hrdiag` calls). With winds off (η = 0) a stateless analytic evaluator is used instead: phase events are located analytically rather than by time-stepping. Like COSMIC, masses above 100 M☉ are not capped
-- `#[must_use]` on all pure functions
-- `#![forbid(unsafe_code)]`
+Decisions and their reasons are in [`../adr/`](../adr/). What the port keeps from 1.1.0's design:
+
+- A flat library; consumers pay only for what they call (dead code is eliminated)
+- Every public type has a JSON form (1.x's, byte for byte), and enums are append-only
+- No abort path in library code: every fallible operation returns an error
+- SSE keeps the Fortran's 1-based array numbering, so it can be checked line by line against `zcnsts.f`, `zfuncs.f`,
+  `star.f`, `hrdiag.f` and `evolv1.f`
+- `evolve` integrates SSE with its winds using SSE's own time-step control, including its by-reference trial `hrdiag`
+  calls. With winds off (η = 0) a stateless analytic evaluator is used instead. Like COSMIC, masses above 100 M☉ are not
+  capped

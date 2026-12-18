@@ -1,0 +1,78 @@
+# tara — Current State
+
+> Refreshed every milestone part. `CLAUDE.md` is preferences, process and procedures (durable); this file is **state**
+> (volatile).
+
+## Version
+
+**1.1.0** in `VERSION`, which stays there until the port's release milestone (M8) sets 2.0.0. The Rust crate 1.1.0 (tag
+`1.1.0`, crates.io 2026-12-12) is the last Rust release and the port's functional spec.
+
+## Port progress
+
+The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1–D19 are in
+[ADR 001](../adr/001-cyrius-port-rust-spec-accuracy-reference.md).
+
+| Part | Status |
+|---|---|
+| M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18, awaiting the maintainer's commit |
+| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | next |
+| M0 part 3: the SSE model, `libm_model`, the Fortran build; P3–P6 | — |
+| M0 part 4: `gates.sh`, the ledgers, upstream drafts; CI runs the gates | — |
+| M1–M8 | — |
+
+The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M0 part 1, 2026-12-18
+
+- **Step 0, the freeze**
+  - 1.1.0 is on crates.io (created 2026-12-12T00:12:41Z); its CHANGELOG entry is dated. kiran 1.0.0 is still the only
+    reverse dependency.
+  - The zugot recipe (`marketplace/tara.cyml`) moved from 1.0.0 to 1.1.0, with the tag tarball's sha256
+    `7b36f3d2079ea740eed02df3364ad8426d97da365793c698adf5e372adda8f2c`. Uncommitted in that repo.
+  - The 2026-12-11T23:08:14Z record (57 benches) is the Rust column of
+    [`benchmarks-rust-v-cyrius.md`](../benchmarks-rust-v-cyrius.md).
+- **Step 1, the scaffold**
+  - `cargo clean` removed 2.6 GB of build output, then `cyrius port .` ran at 6.7.21. `BENCHMARKS.md`,
+    `scripts/bench-history.sh` and `scripts/version-bump.sh` were moved by hand.
+  - `rust-old/` was compared with git: all 36 moved files equal HEAD's, and the 26 files of `src/`, `benches/`, `tests/`,
+    `examples/` and `Cargo.toml` equal the tag's.
+  - `rust-old/Cargo.lock` is not in git, and never was: it is only on this host. ADR 004 records the versions that
+    define 1.x's JSON bytes.
+- **Step 2, repairs**
+  - 6.7.21 overwrote no project document, as its changelog says. It did add an ignore exception that would have tracked
+    `rust-old/Cargo.lock`, against §5 step 1; `.gitignore` drops it.
+  - vidya's `ecosystem.cyml` lists tara among the ports in progress. Uncommitted in that repo.
+- **Step 3, the manifest**
+  - `[deps] stdlib` holds only what the scaffold calls. The leaves the plan names join with their first caller.
+  - `[lib]` is added with the first module (M1), so the plan's step 6 build of an empty `[lib]` does not apply.
+- **An early look at the pin** (a scratch project, not kept; it does not replace P2): all the plan's stdlib leaves build
+  together at 6.7.21, and six values of ganita's correctly rounded tier (`exp`, `expm1`, `ln`, `log10`, two `pow`) equal
+  MPFR's bits on x86_64 ELF, aarch64 (qemu) and PE (wine).
+
+## Toolchain
+
+- **Cyrius pin**: 6.7.21 (`cyrius.cyml` `[package].cyrius`)
+- **Reference tooling** (from M0 part 2): Python 3 and MPFR 4.2.2 through ctypes; gfortran 16.2.1 for SSE. No Rust.
+
+## Source
+
+- **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
+- **Cyrius port**: the scaffold only (`src/main.cyr` and the test, bench and fuzz stubs).
+
+## Tests
+
+The smoke suite has 2 assertions. The Rust test ledger stands at 0 of 212 (200 unit, 11 integration, 1 doc).
+
+## Dependencies
+
+stdlib only: string, fmt, alloc, vec, str, syscalls, io; for tests, assert and bench.
+
+## Consumers
+
+No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
+
+## Next
+
+M0 part 2: the oracle core, then P1 (language forms and array layouts), P2 (ganita's tier over tara's arguments) and P7
+(Rust's `{}` text).

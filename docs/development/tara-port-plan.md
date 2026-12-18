@@ -2,9 +2,9 @@
 
 > **Plan of record.** The maintainer accepted D1–D19 (§0.2) on 2026-12-18 ("Accept all"), with one change to D5: the
 > reserved `optics`, `thermal` and `nuclear` features are kept, not retired ("keep as they are probably roadmapped to
-> incorporate the other libs when they came online that hadn't happend yet"). ADR 001 records the decisions at M0.
-> **M0 has not begun**: for now the work is the plan itself (the maintainer, 2026-12-18: "We are just creating the port
-> plan right now").
+> incorporate the other libs when they came online that hadn't happend yet"). ADR 001 records the decisions.
+> **M0 began on 2026-12-18** (the maintainer: "lets begin the porting of the project"). Progress is in
+> [`state.md`](state.md).
 >
 > **Accuracy is the standard.** The maintainer, 2026-12-18: "Accuracy is the standard for the port, port transfer of
 > rust is in functionalities and features if items need repair for oracle we will do it." Rust 1.1.0 decides *what*
@@ -570,4 +570,5 @@ Each model change lands with its own ADR, its own golden rows and its benchmark 
   1.1.0's measured (§3).
 - **Left to M0** (each recorded in `state.md` when settled): the AMUSE and COSMIC commits to pin; D19's array layout
   (P1); P4's record of how far correct rounding moves the pinned rows (§3).
-- **Not begun**: M0 starts when the maintainer says so.
+- **2026-12-18, the start**: the maintainer opened M0 ("lets begin the porting of the project"), which settles D18. Part
+  1 (steps 0–3) is recorded in `state.md`.

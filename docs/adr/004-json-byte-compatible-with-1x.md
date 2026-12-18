@@ -1,0 +1,40 @@
+# 004 — JSON byte-compatible with 1.x
+
+**Status**: Accepted (D6). P3 verifies the forms before M1; its result is appended here.
+**Date**: 2026-12-18
+
+## Context
+
+1.1.0 derives serde on 26 types, and stored documents exist in 1.x's form. Cyrius's `#derive` JSON has no `default`,
+`Option` or tagged-enum forms.
+
+## Decision
+
+Hand-written codecs on bayan's value tree, byte-compatible with 1.x's serde_json output in both directions, for every
+value its reader keeps:
+
+- field names and order as declared, `StarBuilder`'s private fields included;
+- unit enums as their variant names (`"G"`, `"MainSequence"`); `TaraError` externally tagged
+  (`{"InvalidParameter":"…"}`); `Option` as `null` or the value;
+- `#[serde(default)]`: a 1.0.x `StellarState` without `stellar_type`, `mass_solar` or `core_mass_solar` reads with their
+  defaults, and `SseOptions` without `reimers_eta` or `helium_wind` reads 0.5;
+- floats as their shortest round-trip text, binary64 or binary32 by the field's type (`bayan_f64_to_json_serde`,
+  `bayan_f32_to_json_serde`); a non-finite float writes `null`, which no reader takes.
+
+**The versions that define 1.x's bytes**, recorded from `rust-old/Cargo.lock` so they outlive it (the lockfile is not
+tracked in git):
+
+| Crate | Version | sha256 in the lockfile |
+|---|---|---|
+| serde | 1.0.230 | `8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9` |
+| serde_json | 1.0.157 | `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc` |
+| zmij (serde_json's float formatter) | 1.0.23 | `29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b` |
+
+## Consequences
+
+- **Positive** — 1.x documents read unchanged, and a soorat consumer sees the same bytes.
+- **Negative** — 26 codecs to write and test by hand; each type needs a byte round-trip test.
+
+## Alternatives considered
+
+- **`#derive` JSON.** Rejected for the missing forms above, and because it writes f32 fields widened.

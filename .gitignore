@@ -1,5 +1,25 @@
-target/
+# Build artifacts
+/build/
+
+# The golden corpus is generated, never committed (port plan D2); scripts/oracle/digests.txt is.
+/tests/golden/
+
+# Hurley's SSE Fortran (port plan D3): fetched and hashed at a pinned commit, never committed.
+/scripts/oracle/fortran/src/
+
+# Python bytecode from the reference tooling
+**/__pycache__/
+
+# The frozen Rust crate (port plan §5 step 1): its lockfile and build output stay untracked
+/rust-old/target/
 Cargo.lock
+
+# Debugging (a crash under qemu-aarch64 writes qemu_<name>_<date>_<pid>.core into the working directory)
+core
+core.*
+*.core
+
+# Editor / OS files
 *.swp
 .DS_Store
 coverage/
