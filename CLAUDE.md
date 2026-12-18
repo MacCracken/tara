@@ -36,7 +36,7 @@ cyrius deps                                   # resolve dependencies (vendors li
 cyrius build src/main.cyr build/tara          # compile
 cyrius test                                   # run tests/*.tcyr
 cyrius bench                                  # run benchmarks
-cyrius audit                                  # fmt, lint, docs, tests, bench
+bash scripts/gates.sh                         # every gate, on three targets: what CI runs
 ```
 
 The reference tooling is `scripts/oracle/` (its [README](scripts/oracle/README.md) lists every command): Python 3 standard
@@ -48,7 +48,7 @@ python3 -I -B scripts/oracle/gen.py --write .
 ```
 
 Generated files are never edited by hand: `src/constants.cyr`, `src/sse_data.cyr`, `tests/parity_const.cyr`,
-`scripts/oracle/spec_facts.txt`, `scripts/oracle/digests.txt` and `dist/`. Tools read the Rust spec only through
+`scripts/oracle/spec_facts.txt`, `scripts/oracle/digests.txt`, `docs/development/rust-test-ledger.md` and `dist/`. Tools read the Rust spec only through
 `rustsrc.py`'s recorded facts, never directly.
 
 ## Development Process
@@ -81,9 +81,11 @@ cyrius deps --locked
 cyrius audit                    # never pipe it: you would read the last command's exit status
 ```
 
-Also `cyrius distlib` then `cyrius distlib --check`, `scripts/literals.py --check .` and `bash scripts/probes/run.sh`. When
-they land: `cyrius coverage --exec` at 80 % or more, and `bash scripts/gates.sh`, which runs everything on three targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu),
-one at a time. Wine can truncate output and still exit 0, so read the summary lines, not only the status.
+`bash scripts/gates.sh` runs all of these and the rest: the reference checks, the ledgers, the probes and the suites on three
+targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu). CI runs the same script, and a part is done when it passes. It
+verifies and never repairs, so first regenerate (`gen.py --write .`), rebundle (`cyrius distlib`) and rewrite the test ledger
+(`rust_test_ledger.py .`). `cyrius lint` exits 0 with warnings, so read its output. Wine can lose output and still exit 0, so
+read the summary lines, not only the status.
 
 Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 
@@ -99,7 +101,8 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 7. Deeper tests/benchmarks from review observations
 8. Run benchmarks again — prove the wins
 9. If review heavy → return to step 5
-10. Documentation — update CHANGELOG, `state.md`, roadmap, docs
+10. Documentation — update CHANGELOG, `state.md`, roadmap, docs. A landed module joins `LANDED` in
+    `scripts/oracle/milestones.py`, which makes its whole surface and every Rust test of it due
 11. Version check — `VERSION`, `cyrius.cyml` (`${file:VERSION}`) and the zugot recipe all in sync
 12. Return to step 1
 
@@ -135,7 +138,8 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 
 - Never skip benchmarks. Speed is measured, not gated; a claim carries its numbers
 - Every type has a JSON codec and a byte round-trip test
-- Tests are named by topic, never by sequence
+- Tests are named by topic, never by sequence. A test names the Rust tests it ports in its comment:
+  `# rust src/star.rs: star_serde_roundtrip, sun_convenience`
 
 ### Cyrius forms of the Rust rules
 
@@ -182,7 +186,8 @@ docs/:
   development/tara-port-plan.md — the port plan of record
   development/state.md — live state: each part's status and checks
   development/roadmap.md — completed, backlog, future
-  development/port-parity.md — the probes' records and class F reports (from M0 part 2)
+  development/port-parity.md — the probes' records and class F reports
+  development/rust-test-ledger.md — generated: every Rust test, its milestone and what ports it
   benchmarks-rust-v-cyrius.md — the Rust record and the Cyrius twins
   architecture/overview.md — module map, data flow, consumers
   adr/NNN-title.md — architectural decision records

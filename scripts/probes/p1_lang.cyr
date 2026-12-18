@@ -76,6 +76,7 @@ fn p1_seven(x: f64, out: *P1Seven): i64 {
 
 # A raw address as a typed pointer: assigning one directly warns, and a fn's typed return is the silent form.
 fn p1_as_track(p): *P1Track { return p; }
+# The same for a block of f64 cells.
 fn p1_as_f64s(p): *f64 { return p; }
 
 # A Result whose payload is a record's address, or an error code.

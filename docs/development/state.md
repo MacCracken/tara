@@ -17,11 +17,29 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 |---|---|
 | M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18 (a62d326) |
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18 (814a8a6) |
-| M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18, awaiting the maintainer's commit |
-| M0 part 4: `gates.sh`, the ledgers, upstream drafts; CI runs the gates | next |
-| M1–M8 | — |
+| M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18 (1165a08, whose title says part 4) |
+| M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18, awaiting the maintainer's commit |
+| M1: the foundation | next |
+| M2–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M0 part 4, 2026-12-18
+
+- **`scripts/gates.sh`** runs every gate on three targets, and CI runs it whole. The read-only Python checks and the Fortran
+  comparison run beside the toolchain's chain, and everything is joined before the benches. It verifies and never repairs.
+  A full run takes about 3 minutes here. Its own test: nine faults planted in a copy (an edited `rust-old/`, a wrong model
+  digit, a stale bundle, a warning in a suite, output that differs on one target, and so on) were each named, two digest
+  faults were refused, and a tampered `lib/` file and a stale generated file each stopped the run and were left as they were.
+- **`surface_parity.py`**: 1.1.0's public surface is 344 items under D4's names. The 31 public constants are carried, and
+  `From<std::io::Error>` has its ADR 002 row. A module's items fall due when it joins `LANDED` in
+  `scripts/oracle/milestones.py`.
+- **`rust_test_ledger.py`**: 212 tests, 0 ported. It settled how `sse.rs`'s 76 tests split over M3–M6 (39, 3, 12 and 22),
+  and moved two functions with them: `mc_fraction_tms` to M4 and `timescales` to M5, by what they call.
+- **`upstream_ledger.py`**: no draft is needed. L1, the array field, is already a cyrius proposal, picked for 6.7.22 on
+  2026-12-18, and P1's named fields do not need it. L2 and L3 are still open upstream.
+- **On CI three checks are SKIPped or unverified, by name**: the Fortran comparison (no gfortran), serde_json's recorded
+  text (no ../bayan) and the upstream requests (no ../cyrius). The workflow has not run on GitHub yet.
 
 ### M0 part 3, 2026-12-18
 
@@ -41,7 +59,7 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ### M0 part 2, 2026-12-18
 
-- **The spec's record** (D12): 164 facts (171 since part 3) read from `rust-old/` by a tokenizer and item parser (`rustsrc.py`). Its counts
+- **The spec's record** (D12): 164 facts (172 since part 4) read from `rust-old/` by a tokenizer and item parser (`rustsrc.py`). Its counts
   equal the plan's separate `grep` survey: 147 consts (31 public), 108 public functions, 14 public structs, 13 public
   enums, 26 serde types, 230 `powf`, 64 `powi`, 16 events, 211 `#[test]`s and 57 benches. The record also holds each Rust
   file's sha256, so an edit to `rust-old/` fails `spec_facts.py --check`.
@@ -105,6 +123,5 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M0 part 4, the last of M0: `scripts/gates.sh` on three targets, with CI running it; `surface_parity.py`,
-`rust_test_ledger.py` and `upstream_ledger.py`; and the upstream draft for the array field type (plan §10, L1). L1 needs a
-second look first: named fields (P1) removed the reason tara had for it. Then M1, the foundation.
+M1, the foundation (plan §7): `mathx.cyr` (the correctly rounded wrappers, `powi`, Rust's `min` / `max` / `clamp`), then
+`error.cyr`, `logging.cyr`, `json.cyr` and `owned.cyr`, each a part, with the golden `math` module and the first Rust tests.

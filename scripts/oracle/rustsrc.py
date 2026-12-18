@@ -503,6 +503,21 @@ def tests():
 
 
 @fact()
+def test_names_used():
+    """{file: {test: names}}: for every Rust test, the library's fn and type names its body mentions, sorted."""
+    known = {i["name"] for f in FILES for i in _lib_items(f) if i["kind"] in ("fn", "struct", "enum")} - {"new", "default"}
+    out = {}
+    for file, test in tests.live():
+        toks = _file_tokens(file)
+        k = next(k for k in range(len(toks) - 1) if toks[k] == ("id", "fn") and toks[k + 1] == ("id", test))
+        while toks[k] != ("op", "{"):
+            k += 1
+        body = toks[k:_skip(toks, k)]
+        out.setdefault(file, {})[test] = sorted({t for kind, t in body if kind == "id" and t in known})
+    return out
+
+
+@fact()
 def pinned_sse_rows():
     """The 32 SSE reference rows of sse.rs's tests, by test: the tuples of `let cases = [...]`, as floats and the kw.
     Constant mass: (Z, M, age in Myr, kw, Mc, L, R). Winds: (Z, M, age in Myr, kw, Mt, Mc, L, R)."""

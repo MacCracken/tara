@@ -16,9 +16,11 @@ const TS = offsetof(P1Named, tscls_0);
 const LU = offsetof(P1Named, lums_0);
 const GB = offsetof(P1Named, gb_0);
 
-# Cell i of each block, by call: the accessor form.
+# Cell i of tscls, by call: the accessor form.
 fn ts_at(p, i): f64 { return load64(p + TS + i * 8); }
+# Cell i of lums.
 fn lu_at(p, i): f64 { return load64(p + LU + i * 8); }
+# Cell i of gb.
 fn gb_at(p, i): f64 { return load64(p + GB + i * 8); }
 
 # The step through *f64 fields.
@@ -65,8 +67,9 @@ fn step_local(t: *P1Ptr, x: f64): f64 {
     return r * t.tm + t.tn;
 }
 
-# A raw address as the named-field record, and as a block of f64 cells.
+# A raw address as the named-field record.
 fn as_named(p): *P1Named { return p; }
+# A raw address as a block of f64 cells.
 fn as_f64s(p): *f64 { return p; }
 
 # The harness's own cost: the same loop on an f64 fn that reads nothing.

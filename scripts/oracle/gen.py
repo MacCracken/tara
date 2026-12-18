@@ -2,6 +2,7 @@
 
     python3 -I -B scripts/oracle/gen.py --write .      # tests/golden/ (never committed) and the committed generated files
     python3 -I -B scripts/oracle/gen.py --check .      # regenerate in memory: every file on disk is byte-identical
+    python3 -I -B scripts/oracle/gen.py --committed .  # the same for the committed files alone (before --write)
     python3 -I -B scripts/oracle/gen.py --digests .    # tests/golden/ against scripts/oracle/digests.txt
     python3 -I -B scripts/oracle/gen.py --record .     # record the digests (after --write, and a review of what changed)
 
@@ -193,7 +194,7 @@ DIGEST_HEAD = """# sha256 of every file gen.py writes to tests/golden/ (D2: the 
 
 
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("--write", "--check", "--digests", "--record"):
+    if len(argv) != 3 or argv[1] not in ("--write", "--check", "--committed", "--digests", "--record"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     mode, root = argv[1], Path(argv[2]).resolve()
@@ -214,6 +215,8 @@ def main(argv):
     files, modules = build()
     files.update({f"tests/golden/{n}.tsv": m.render() for n, m in modules.items()})
     files["tests/golden/modules.txt"] = "".join(f"{n}\n" for n in modules)
+    if mode == "--committed":
+        files = {rel: text for rel, text in files.items() if not rel.startswith("tests/golden/")}
     bad = 0
     for rel, text in files.items():
         path = root / rel
@@ -224,7 +227,7 @@ def main(argv):
             bad += 1
             print(f"  not current: {rel}")
     rows = sum(len(m.rows) for m in modules.values())
-    print(f"gen {mode}: {len(files)} files, {rows} golden rows" + (f", {bad} not current" if mode == "--check" else ""))
+    print(f"gen {mode}: {len(files)} files, {rows} golden rows" + (f", {bad} not current" if mode in ("--check", "--committed") else ""))
     return 1 if bad else 0
 
 

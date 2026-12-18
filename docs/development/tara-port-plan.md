@@ -227,16 +227,17 @@ targets.
 |---|---|---|---|---|---|
 | M1 | `constants`, `error`, `logging`, `lib`, `integration/mod` *(plus the math wrappers, JSON and owned arrays)* | 88 | 6 | — | `mathx.cyr` (ganita's `_cr` wrappers, `powi`, Rust's NaN rules), `constants.cyr` (generated), `error.cyr`, `logging.cyr`, `json.cyr`, `owned.cyr` |
 | M2 | `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge` | 840 | 98 | 28 | one `.cyr` each |
-| M3 | `sse.rs` (ZAMS / TMS anchors, `t_bgb`, MS lifetime, MS L and R with the hook, `ms_properties`, `lbgb`, `rgb_radius`, `mc_fraction_tms`), `sse/tables.rs` | part of 1,418; 215 | part of 76 | 13 | `sse_data.cyr` (generated), `sse_ms.cyr` |
-| M4 | `sse/giant.rs` (zcnsts GB part, zfuncs), `sse/track.rs` (star.f), `timescales`, `hg_*` / `rgb_luminosity` | 342; 205 | part of 76 | 2 | `sse_giant.cyr`, `sse_track.cyr` |
-| M5 | `sse/hrdiag.rs`; `evolve_with` at η = 0 (the analytic path), `evolve_helium_star(_with)` | 629 | part of 76 | 2 | `sse_hrdiag.cyr`, `sse.cyr` (public API) |
-| M6 | `sse/evolv.rs` (evolv1, mlwind, deltat): `evolve`, `evolve_with` with winds, `SseModel`, `evolve_track` | 510 | part of 76 | 8 | `sse_evolv.cyr`, `sse_model.cyr` |
+| M3 | `sse.rs` (ZAMS / TMS anchors, `t_bgb`, MS lifetime, MS L and R with the hook, `ms_properties`, `lbgb`, `rgb_radius`), `sse/tables.rs` | part of 1,418; 215 | 39 | 10 | `sse_data.cyr` (generated), `sse_ms.cyr` |
+| M4 | `sse/giant.rs` (zcnsts GB part, zfuncs), `sse/track.rs` (star.f), `mc_fraction_tms`, `hg_*` / `rgb_luminosity` | 342; 205 | 3 | 3 | `sse_giant.cyr`, `sse_track.cyr` |
+| M5 | `sse/hrdiag.rs`; `timescales`; `evolve_with` and `evolve_helium_star_with` at η = 0 (the analytic path); the types and options | 629 | 12 | 3 | `sse_hrdiag.cyr`, `sse.cyr` (public API) |
+| M6 | `sse/evolv.rs` (evolv1, mlwind, deltat): `evolve` and `evolve_helium_star` (winds by default), `evolve_with` with winds, `SseModel`, `evolve_track` | 510 | 22 | 9 | `sse_evolv.cyr`, `sse_model.cyr` |
 | M7 | `integration/soorat.rs` | 212 | 20 | 4 | `soorat.cyr` |
 | M8 | `tests/integration.rs`, the doc test (`sse.rs:21`), the 3 examples | — | 11 integration, 1 doc | — | `docs/examples/*.cyr` + `.expected` |
 
 **Totals:** 4,459 lines; 108 of 108 public functions and methods ported or mapped to an ADR 002 row; 200 unit,
-11 integration and 1 doc test; 57 of 57 benches. The split of `sse.rs`'s 1,418 lines and 76 tests across M3–M6 is
-settled by the ledger at M0 (`rust_test_ledger.py`), by which function each test calls. Each module's JSON codecs,
+11 integration and 1 doc test; 57 of 57 benches. The split of `sse.rs`'s 76 tests across M3–M6 was
+settled by the ledger at M0 (`rust_test_ledger.py`), by which function each test calls, and two functions moved with it:
+`mc_fraction_tms` calls `giant.rs` (M4), and `timescales` calls `hrdiag.rs`'s `remnant_formation_time` (M5). Each module's JSON codecs,
 `_eq` and range-edge rows land in that module's part.
 
 ### 4.2 Rust features → Cyrius
@@ -415,9 +416,9 @@ This proves "Rust is the functionality" without running Rust.
 |---|---|---|
 | **M1 Foundation** | `mathx.cyr` (the `_cr` wrappers, `powi`, Rust's `max` / `min` / `clamp`); the generated constants; `TARA_ERR_*`, `TaraError` and its Display with Rust's f64 `{}`; logging; the JSON layer and owned arrays | each primitive over the model's logged argument ranges plus midpoints; the helpers over NaN, ±inf and ±0; every error text; P3's documents |
 | **M2 Closed-form physics** | `Star`, `StarBuilder`, `SpectralClass`; classification; luminosity; atmosphere; spectral; nucleosynthesis; evolution; bridge; each type's codec | every function over its documented range and edges; class F (1) for each |
-| **M3 SSE main sequence** | `sse_data.cyr`; ZAMS and TMS anchors; t_BGB and the MS lifetime; MS L and R with the hook; `ms_properties`; `lbgb`, `rgb_radius`, `mc_fraction_tms` | M ∈ [0.1, 250] × Z ∈ {10⁻⁴, 10⁻³, 0.004, 0.008, 0.02, 0.03} and the clamps; τ edges |
-| **M4 SSE giant branch and timescales** | `zcnsts`' GB part and `zfuncs`; `star.f`'s timescales and characteristic luminosities; `timescales()`; `hg_*`, `rgb_luminosity` | 1.1.0's verification shape: every zpars value at 7 metallicities, `star()` for 210 stars and 84 helium stars |
-| **M5 `hrdiag` and constant-mass evolution** | `hrdiag` as a stateless evaluator; `evolve_with` at η = 0; `evolve_helium_star(_with)`; `SseOptions` and its enums | the 966-row constant-mass grid (class C per row); the 16 pinned constant-mass rows, repaired to the oracle (gated) and measured against 1.1.0 (F (3)) |
+| **M3 SSE main sequence** | `sse_data.cyr`; ZAMS and TMS anchors; t_BGB and the MS lifetime; MS L and R with the hook; `ms_properties`; `lbgb`, `rgb_radius` | M ∈ [0.1, 250] × Z ∈ {10⁻⁴, 10⁻³, 0.004, 0.008, 0.02, 0.03} and the clamps; τ edges |
+| **M4 SSE giant branch and timescales** | `zcnsts`' GB part and `zfuncs`; `star.f`'s timescales and characteristic luminosities; `mc_fraction_tms`, `hg_*`, `rgb_luminosity` | 1.1.0's verification shape: every zpars value at 7 metallicities, `star()` for 210 stars and 84 helium stars |
+| **M5 `hrdiag` and constant-mass evolution** | `hrdiag` as a stateless evaluator; `timescales()`; `evolve_with` and `evolve_helium_star_with` at η = 0; `SseOptions` and its enums | the 966-row constant-mass grid (class C per row); the 16 pinned constant-mass rows, repaired to the oracle (gated) and measured against 1.1.0 (F (3)) |
 | **M6 Winds integrator** | `evolv1` / `mlwind` / `deltat`; `evolve`; `SseModel`; `evolve_track`; the `star()` memo | the 1,056-row winds grid as trajectories (class T); the 16 pinned winds rows, repaired to the oracle (gated) and measured against 1.1.0 (F (3)); F (2) against the Fortran |
 | **M7 soorat** | the five viz structs, `temperature_to_rgb`, `temperature_to_bv` (closed form), `from_sse_ms`, `from_star_blackbody`, their codecs | the f32 narrowings at ties; RGB across 1,000–40,000 K; tracks |
 | **M8 Release 2.0.0** | the 11 integration tests and the doc test; the 3 examples as `docs/examples/*.cyr` + `.expected`; the ledger at 212 of 212; the surface diff at zero; `docs/benchmarks-rust-v-cyrius.md` with 57 twins; `docs/guides/migration-2.0.md` (ADR 002's register); `VERSION` 2.0.0 with the maintainer's word; the zugot recipe and `agnosticos/docs/applications/libs/tara.md` | the full corpus on the three targets |
@@ -492,9 +493,9 @@ pending sibling drafts). Checked against `cyrius/docs/development/issues/` (57 o
 
 | # | Upstream | Request | Existing issue | Stand-in | Status |
 |---|---|---|---|---|---|
-| L1 | cyrius (compiler) | a fixed-size array field type (`a: f64[78]` inside a struct) | none found by name; checked again before drafting | D19's blocks (P1) | new draft at M0 |
-| L2 | cyrius (compiler) | f32 returns (`fn f(): f32`) | I/2026-11-15-f32-returns-consts-and-f16 (soorat's) | out-records for the soorat helpers (D19) | open; tara adds an addendum only if its shape adds something |
-| L3 | cyrius (compiler) | `#inline` for small helpers with a pointer parameter | I/2026-11-11-inline-refuses-small-numeric-helpers | plain calls; measured | open; addendum with P1's accessor cost if it matters |
+| L1 | cyrius (compiler) | a fixed-size array field type (`a: f64[78]` inside a struct) | P/2026-12-02-inline-fixed-array-struct-fields (mastishk's), picked for 6.7.22 on 2026-12-18 | named fields (D19, P1), which tara would keep: they were the fastest layout | not filed: already proposed, and tara does not need it |
+| L2 | cyrius (compiler) | f32 returns (`fn f(): f32`) | I/2026-11-15-f32-returns-consts-and-f16 (soorat's) | out-records for the soorat helpers (D19), at M7 | open; tara adds an addendum only if its shape adds something |
+| L3 | cyrius (compiler) | `#inline` for small helpers with a pointer parameter | I/2026-11-11-inline-refuses-small-numeric-helpers | plain calls; measured | open; no addendum: P1's accessor calls cost 3.2×, and named fields avoid them |
 | L4 | cyrius (compiler) | more than three return values | none: a documented limit (G, Multi-Return) | an out-record for `rgamma_coeffs` | not filed unless the maintainer wants it |
 | L5 | cyrius (lexer) | exponent-form float literals | none: deliberately refused with a clear error since 6.7.20 (I/2026-11-16-exponent-literal-diagnostic-never-says-exponent, archived) | positional literals, `literals.py --check` | not filed: a design choice |
 | L6 | ganita | `pow_cr(sNaN, ±0)` and `pow_cr(1, sNaN)` answer 1, not a quiet NaN (found by P2) | fixed in ganita 1.5.1 (2026-12-18), after the pin's 1.5.0 | none: tara never makes a signalling NaN | not filed: resolved upstream, arrives with a later pin |
@@ -573,4 +574,6 @@ Each model change lands with its own ADR, its own golden rows and its benchmark 
   and P4 found that correct rounding moves no pinned row past its 1.1.0 tolerance (worst 6.5e-13 against 1e-9).
 - **2026-12-18, the start**: the maintainer opened M0 ("lets begin the porting of the project"), which settles D18. Part
   1 (steps 0–3) is recorded in `state.md`.
+- **2026-12-18, M0 is complete**: the scaffold, the oracle, probes P1–P7, the ledgers and the gates. `mc_fraction_tms`
+  moved to M4 and `timescales` to M5, because of what they call (§4.1), and no upstream draft was needed (§10).
 - **2026-12-18, D19's layout** (P1): the private SSE blocks become named fields, not `*f64` blocks or accessors.

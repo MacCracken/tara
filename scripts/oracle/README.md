@@ -16,6 +16,10 @@ python3 -I -B scripts/oracle/model_check.py            # the SSE model spells wh
 python3 -I -B scripts/oracle/sse_ref.py                # the model, on MPFR and on glibc, against Hurley's Fortran
 python3 -I -B scripts/literals.py --check .            # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                             # the gated probes (P1, P3, P7)
+python3 -I -B scripts/surface_parity.py .              # 1.1.0's public surface under D4's names
+python3 -I -B scripts/rust_test_ledger.py . --check    # every Rust test accounted for
+python3 -I -B scripts/upstream_ledger.py --check       # the plan's §10 against src/ and ../cyrius
+bash scripts/gates.sh                                  # all of these, and the toolchain's gates on three targets
 ```
 
 | File | What it holds |
@@ -24,6 +28,7 @@ bash scripts/probes/run.sh                             # the gated probes (P1, P
 | `golden.py` | the golden row format (its docstring is the specification), and Rust's `{}` text of a float by exact search |
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D12). Every tool reads the record, so deleting `rust-old/` breaks nothing |
+| `milestones.py` | which milestone carries each spec item, and `LANDED`, the modules whose surface and tests are due |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
 | `model/` | the accurate models, one module per Rust module: SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`), and `jsontext`, serde_json's text of the 26 types. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |

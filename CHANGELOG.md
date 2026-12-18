@@ -20,6 +20,9 @@ until the release milestone.
 - **M0 part 3, the SSE model** (`scripts/oracle/model/`, `sse_ref.py`): 1.1.0's SSE in correctly rounded Python, checked
   against Hurley's Fortran: the same stellar type in all 2,160 rows of two grids. Correct rounding changes no stellar type
   and moves no value by more than 5.7e-8, and 1.1.0's 32 pinned SSE rows hold.
+- **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
+  probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
+  `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.
 - ADRs 001–005: the port and its decisions, the divergence register, correct rounding, JSON compatibility, and SSE's
   references.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 57 benchmarks as the Rust column.
