@@ -1,0 +1,72 @@
+# mathx.bcyr — the cost of each correctly rounded primitive, the floor under every formula that calls it (port plan
+# §9). criterion has no twin for these: 1.1.0 called glibc. Each runs over 1,024 arguments in the ranges tara's formulas
+# reach.
+
+include "src/mathx.cyr"
+
+const ARGS = 1024;
+const CALLS = 65536;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var xs: f64[ARGS];
+var ys: f64[ARGS];
+var sink = 0;
+
+# One primitive by number; 0 is the loop's floor.
+fn call(which, x: f64, y: f64): f64 {
+    if (which == 1) { return _tara_exp(0.0 - x); }
+    if (which == 2) { return _tara_expm1(x); }
+    if (which == 3) { return _tara_ln(x); }
+    if (which == 4) { return _tara_log10(x); }
+    if (which == 5) { return _tara_pow(x, y); }
+    if (which == 6) { return _tara_powi(x, 5); }
+    if (which == 7) { return _tara_powi(x, 2); }
+    if (which == 8) { return _tara_max(x, y); }
+    return x;
+}
+
+# Times WINDOWS windows of CALLS calls of primitive `which`.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    var r: f64 = 0.0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            r = call(which, xs[i & 1023], ys[i & 1023]);
+            sink = sink ^ load64(&r);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Masses from 0.1 to 102.4 and exponents from -5.12 to 5.11, in an order the branch predictor cannot learn.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ARGS) {
+        var j = (k * 619 + 37) & 1023;
+        xs[k] = f64_from(j + 1) * 0.1;
+        ys[k] = f64_from(((k * 347 + 11) & 1023) - 512) * 0.01;
+        k = k + 1;
+    }
+    measure("mathx_floor", 0);
+    measure("mathx_exp", 1);
+    measure("mathx_expm1", 2);
+    measure("mathx_ln", 3);
+    measure("mathx_log10", 4);
+    measure("mathx_pow", 5);
+    measure("mathx_powi_5", 6);
+    measure("mathx_powi_2", 7);
+    measure("mathx_max", 8);
+    if (sink == 1) { println("sink"); }
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

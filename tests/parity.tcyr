@@ -4,7 +4,10 @@
 # the accurate ones (ADR 001). The reader and the comparison are tests/parity_core.cyr; this file holds the
 # dispatchers, one golden module each, and a new module joins both lists below.
 
+include "src/mathx.cyr"
 include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
 include "src/sse_data.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
@@ -22,22 +25,105 @@ fn _par_constants(fp, n): i64 {
     return 1;
 }
 
-# Runs one row's function: 1, or 0 for a function this suite does not know.
-fn _par_dispatch(fp, n): i64 {
-    if (_par_module == 0) { return _par_constants(fp, n); }
+# Records an f64 output.
+fn _par_got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# math: the primitives of src/mathx.cyr by their Rust names, the sqrt builtin, and lib/math.cyr's two predicates.
+fn _par_math(fp, n): i64 {
+    var x: f64 = load64(&_par_in_val);
+    var y: f64 = load64(&_par_in_val + 8);
+    var z: f64 = load64(&_par_in_val + 16);
+    if (_par_eq(fp, n, "f64::exp") == 1) { _par_got_f(_tara_exp(x)); return 1; }
+    if (_par_eq(fp, n, "f64::exp_m1") == 1) { _par_got_f(_tara_expm1(x)); return 1; }
+    if (_par_eq(fp, n, "f64::ln") == 1) { _par_got_f(_tara_ln(x)); return 1; }
+    if (_par_eq(fp, n, "f64::log10") == 1) { _par_got_f(_tara_log10(x)); return 1; }
+    if (_par_eq(fp, n, "f64::powf") == 1) { _par_got_f(_tara_pow(x, y)); return 1; }
+    if (_par_eq(fp, n, "f64::powi") == 1) { _par_got_f(_tara_powi(x, load64(&_par_in_val + 8))); return 1; }
+    if (_par_eq(fp, n, "f64::sqrt") == 1) { _par_got_f(f64_sqrt(x)); return 1; }
+    if (_par_eq(fp, n, "f64::max") == 1) { _par_got_f(_tara_max(x, y)); return 1; }
+    if (_par_eq(fp, n, "f64::min") == 1) { _par_got_f(_tara_min(x, y)); return 1; }
+    if (_par_eq(fp, n, "f64::clamp") == 1) { _par_got_f(_tara_clamp(x, y, z)); return 1; }
+    if (_par_eq(fp, n, "f64::is_nan") == 1) { _par_got(105, f64_is_nan(x)); return 1; }
+    if (_par_eq(fp, n, "f64::is_finite") == 1) { _par_got(105, f64_is_finite(x)); return 1; }
     return 0;
 }
 
-# Replays every module; a missing or empty golden file fails.
+# The TARA_ERR_* code an `e:TaraError.<Variant>` token names, or -1.
+#must_use
+fn _par_error_code(k): i64 {
+    var p = load64(&_par_in_val + k * 8);
+    var n = load64(&_par_in_len + k * 8);
+    if (n < 11 || memeq(p, "TaraError.", 10) == 0) { return 0 - 1; }
+    var c = TARA_ERR_NONE;
+    while (c <= TARA_ERR_BUFFER_TOO_SMALL) {
+        if (_par_eq(p + 10, n - 10, tara_error_name(c)) == 1) { return c; }
+        c = c + 1;
+    }
+    return 0 - 1;
+}
+
+# Records the bytes of `b` as a text output, copied so that the buffer can be dropped.
+fn _par_got_buf(b: *TaraBuf): i64 {
+    var p = alloc(b.len + 1);
+    memcpy(p, b.ptr, b.len);
+    return _par_got_bytes(115, p, b.len);
+}
+
+# error: TaraError's Display text, and the message of a rejected value.
+fn _par_error(fp, n): i64 {
+    var err: TaraError;
+    var out: TaraBuf;
+    tara_error_init(&err, 0);
+    tara_buf_init(&out, 0);
+    var known = 0;
+    var len = 0;
+    if (_par_eq(fp, n, "TaraError::to_string") == 1) {
+        var text = _par_in_text(1, &len);
+        var code = _par_error_code(0);
+        if (text != 0 && code > 0 && tara_error_set(&err, code, text, len) == code) {
+            if (tara_error_display(&err, &out) == TARA_ERR_NONE) { _par_got_buf(&out); }
+        }
+        known = 1;
+    }
+    if (_par_eq(fp, n, "star::invalid") == 1) {
+        var x: f64 = load64(&_par_in_val + 16);
+        var name = tara_error_name(_tara_error_invalid(&err, _par_in_text(0, &len), _par_in_text(1, &len), x));
+        _par_got_bytes(69, name, strlen(name));
+        _par_got_buf(_tara_error_msg(&err));
+        known = 1;
+    }
+    tara_error_drop(&err);
+    tara_buf_drop(&out);
+    return known;
+}
+
+# Runs one row's function: 1, or 0 for a function this suite does not know.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_module == 0) { return _par_constants(fp, n); }
+    if (_par_module == 1) { return _par_math(fp, n); }
+    if (_par_module == 2) { return _par_error(fp, n); }
+    return 0;
+}
+
+# Replays golden module `k`, at `path`; a missing or empty file fails.
+fn _par_replay(k, path): i64 {
+    _par_module = k;
+    assert_eq(_par_file(path) > 0, 1, path);
+    return 0;
+}
+
+# Replays every module, and checks that the corpus names exactly those.
 fn main() {
     alloc_init();
-    test_group("golden corpus");
-    _par_module = 0;
-    assert_eq(_par_file("tests/golden/constants.tsv") > 0, 1, "tests/golden/constants.tsv has rows (gen.py --write .)");
-    # The corpus names exactly the modules replayed above.
+    test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
+    _par_replay(0, "tests/golden/constants.tsv");
+    _par_replay(1, "tests/golden/math.tsv");
+    _par_replay(2, "tests/golden/error.tsv");
     var size = 0;
     var list = file_read_whole("tests/golden/modules.txt", &size);
-    assert_eq(list > 0 && size == 10 && memeq(list, "constants\n", 10), 1, "modules.txt lists what this suite replays");
+    assert_streq(list, "constants\nmath\nerror\n", "modules.txt lists what this suite replays");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");
     assert_eq(_par_ok, _par_rows, "every golden row was judged");

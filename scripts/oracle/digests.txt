@@ -1,4 +1,6 @@
 # sha256 of every file gen.py writes to tests/golden/ (D2: the corpus is never committed; these are). A correctly
 # rounded value does not depend on the host, so a mismatch is a changed generator, spec record or model.
 4dcba13cdbb99d7fb726c7a6e4468e713532bb4123298a3edeb3b78218c76c1a  constants.tsv
-fb2c216b9424a1d031ce1ba735143379f4c54b360f7049d2c1ed6caccc5a7b94  modules.txt
+af771e9f405db2eaed545375905a1d1f832893bb0ebdfe0a6310f8407cbe17e5  error.tsv
+8fdcda9a4757ba3bba970ef109d13cc23a6cf431f675a48272c57409f5b011a5  math.tsv
+94d6214fcdf9d00456f39fb8e865eee6723ba04a92f88c76ac96182c9dbb7a48  modules.txt

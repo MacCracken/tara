@@ -4,11 +4,11 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**0 of 212 ported.** `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**4 of 212 ported.** `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Ported |
 |---|---:|---:|
-| M1 | 6 | 0 |
+| M1 | 6 | 4 |
 | M2 | 98 | 0 |
 | M3 | 39 | 0 |
 | M4 | 3 | 0 |
@@ -51,10 +51,10 @@
 | `src/classification.rs` | `sun_hr_region` | M2 | — |
 | `src/classification.rs` | `luminosity_class_serde_roundtrip` | M2 | — |
 | `src/classification.rs` | `hr_region_serde_roundtrip` | M2 | — |
-| `src/constants.rs` | `gm_sun_consistent` | M1 | — |
-| `src/constants.rs` | `stefan_boltzmann_solar_luminosity` | M1 | — |
-| `src/constants.rs` | `wien_solar_peak` | M1 | — |
-| `src/constants.rs` | `spectral_boundaries_ordered` | M1 | — |
+| `src/constants.rs` | `gm_sun_consistent` | M1 | `tests/constants.tcyr:13` |
+| `src/constants.rs` | `stefan_boltzmann_solar_luminosity` | M1 | `tests/constants.tcyr:13` |
+| `src/constants.rs` | `wien_solar_peak` | M1 | `tests/constants.tcyr:13` |
+| `src/constants.rs` | `spectral_boundaries_ordered` | M1 | `tests/constants.tcyr:25` |
 | `src/error.rs` | `tara_error_serde_roundtrip` | M1 | — |
 | `src/error.rs` | `io_error_converts` | M1 | — |
 | `src/evolution.rs` | `solar_luminosity_from_mass` | M2 | — |

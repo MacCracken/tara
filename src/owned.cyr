@@ -1,0 +1,93 @@
+# owned.cyr — owned, growable memory: what stands in for Rust's `Vec` and `String` fields (D8, ADR 002 row 5).
+#
+# A TaraBuf holds bytes or records; the code that owns it knows the element size and passes it. It records the
+# Allocator its block came from, so growing, dropping and cloning go back to the same one. With no Allocator named,
+# that is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
+# TARA_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process.
+
+# `ptr` is 0 while nothing is allocated; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
+# freelist. Call tara_buf_init on a new record before anything else: a struct local starts with whatever the stack
+# held.
+struct TaraBuf { ptr; len; cap; owner; }
+
+# The most bytes one buffer may hold: past any track or label, and small enough that no size computed here overflows.
+const _TARA_BUF_MAX = 1099511627776;
+
+# Makes `b` empty, its memory to come from the Allocator `owner` (0: the freelist). It frees nothing: use it on a new
+# record, and tara_buf_drop on one that holds memory. Returns TARA_ERR_NONE.
+fn tara_buf_init(b: *TaraBuf, owner): i64 {
+    b.ptr = 0;
+    b.len = 0;
+    b.cap = 0;
+    b.owner = owner;
+    return TARA_ERR_NONE;
+}
+
+# Frees what `b` holds and leaves it empty, with the same owner. Dropping an empty buffer does nothing.
+fn tara_buf_drop(b: *TaraBuf): i64 {
+    if (b.ptr != 0) { free_via(_tara_buf_owner(b), b.ptr); }
+    return tara_buf_init(b, b.owner);
+}
+
+# The Allocator `b` draws from.
+#must_use
+fn _tara_buf_owner(b: *TaraBuf): i64 {
+    if (b.owner != 0) { return b.owner; }
+    return fl_allocator();
+}
+
+# Makes room for `need` elements of `esize` bytes: at least twice the capacity, so appending one at a time costs a
+# constant number of copies an element. The contents and the length stay. TARA_ERR_OUT_OF_MEMORY leaves `b` as it was.
+#must_use
+fn _tara_buf_reserve(b: *TaraBuf, need, esize): i64 {
+    if (need <= b.cap) { return TARA_ERR_NONE; }
+    var most = _TARA_BUF_MAX / esize;
+    if (need > most) { return TARA_ERR_OUT_OF_MEMORY; }
+    var cap = 2 * b.cap;
+    if (cap < 4) { cap = 4; }
+    if (cap * esize < 32) { cap = 32 / esize; }
+    if (cap > most) { cap = most; }
+    if (cap < need) { cap = need; }
+    var a = _tara_buf_owner(b);
+    var p = alloc_via(a, cap * esize);
+    if (p == 0) { return TARA_ERR_OUT_OF_MEMORY; }
+    if (b.len > 0) { memcpy(p, b.ptr, b.len * esize); }
+    if (b.ptr != 0) { free_via(a, b.ptr); }
+    b.ptr = p;
+    b.cap = cap;
+    return TARA_ERR_NONE;
+}
+
+# Appends the `n` elements of `esize` bytes at `src`, which must not lie in `b` itself: growing frees the old block.
+# TARA_ERR_OUT_OF_MEMORY leaves `b` as it was.
+#must_use
+fn _tara_buf_append(b: *TaraBuf, src, n, esize): i64 {
+    if (n <= 0) { return TARA_ERR_NONE; }
+    if (n > _TARA_BUF_MAX) { return TARA_ERR_OUT_OF_MEMORY; }
+    var e = _tara_buf_reserve(b, b.len + n, esize);
+    if (e != TARA_ERR_NONE) { return e; }
+    memcpy(b.ptr + b.len * esize, src, n * esize);
+    b.len = b.len + n;
+    return TARA_ERR_NONE;
+}
+
+# Appends the C string `s`, without its NUL.
+#must_use
+fn _tara_buf_cstr(b: *TaraBuf, s: cstring): i64 {
+    return _tara_buf_append(b, s, strlen(s), 1);
+}
+
+# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
+# TARA_ERR_OUT_OF_MEMORY leaves `dst` empty.
+#must_use
+fn _tara_buf_clone(dst: *TaraBuf, src: *TaraBuf, esize): i64 {
+    tara_buf_init(dst, src.owner);
+    if (src.len == 0) { return TARA_ERR_NONE; }
+    var p = alloc_via(_tara_buf_owner(src), src.len * esize);
+    if (p == 0) { return TARA_ERR_OUT_OF_MEMORY; }
+    memcpy(p, src.ptr, src.len * esize);
+    dst.ptr = p;
+    dst.len = src.len;
+    dst.cap = src.len;
+    return TARA_ERR_NONE;
+}

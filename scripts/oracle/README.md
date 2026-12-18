@@ -29,6 +29,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D12). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `milestones.py` | which milestone carries each spec item, and `LANDED`, the modules whose surface and tests are due |
+| `emit/` | one emitter per golden module, each returning its rows |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
 | `model/` | the accurate models, one module per Rust module: SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`), and `jsontext`, serde_json's text of the 26 types. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
@@ -43,6 +44,8 @@ bash scripts/gates.sh                                  # all of these, and the t
 | Module | Rows | Class | What it is |
 |---|---:|---|---|
 | `constants` | 630 | A | every const of the spec, table cells one by one, and pi |
+| `math` | 5,025 | A, B, C | `exp`, `exp_m1`, `ln`, `log10`, `powf`, `powi`, `sqrt`, and Rust's `max` / `min` / `clamp` / `is_nan` / `is_finite`: specials, hard cases, ties, tara's ranges and a sample of what the SSE model passes |
+| `error` | 279 | A | `TaraError`'s Display text, and the message of a rejected value |
 
 `tests/parity.tcyr` replays every module at 0 ulp. The thirteen consts with no row are named in `gen.py`'s `SKIP`: twelve
 views of `XG`, and `StellarType`'s variant list, which the enum carries.

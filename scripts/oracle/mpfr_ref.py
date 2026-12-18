@@ -242,7 +242,7 @@ def self_checks():
 # ── the golden corpus's class-C rows ────────────────────────────────────────────────────────────────────────────────
 
 # Golden function name → its model: one call of one primitive.
-CR_FN = {"f64::exp": exp, "f64::exp_m1": expm1, "f64::ln": log, "f64::log10": log10, "f64::powf": pow}
+CR_FN = {"f64::exp": exp, "f64::exp_m1": expm1, "f64::ln": log, "f64::log10": log10, "f64::powf": pow, "f64::powi": powi}
 
 
 def check(root):
@@ -263,7 +263,7 @@ def check(root):
                 other += 1
                 continue
             rows += 1
-            args = [from_bits(int(t[2:], 16)) for t in ins.split(" ")]
+            args = [int(t[2:]) if t[0] == "i" else from_bits(int(t[2:], 16)) for t in ins.split(" ")]
             if not same(CR_FN[fn](*args), from_bits(int(outs[2:], 16))):
                 bad += 1
                 print(f"FAILED {path.name}:{n}: {fn}{tuple(args)}")

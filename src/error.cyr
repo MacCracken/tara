@@ -1,0 +1,137 @@
+# error.cyr — tara's errors (D7, ADR 002 row 2): a code for the program, and the text Rust 1.1.0's `TaraError`
+# carries.
+#
+# A fallible function returns a code, TARA_ERR_NONE when it succeeded, and takes an `err: *TaraError`, which may be 0,
+# for the text: `var e = tara_star_new(&star, …, &err);`. Codes 1 to 5 are 1.1.0's variants in order; the rest are the
+# port's own. They are append-only and never renumbered.
+
+enum TaraErrorCode {
+    TARA_ERR_NONE = 0;
+    # An invalid parameter was provided.
+    TARA_ERR_INVALID_PARAMETER = 1;
+    # A mathematical computation failed.
+    TARA_ERR_MATH = 2;
+    # A spectral analysis operation failed.
+    TARA_ERR_SPECTRAL = 3;
+    # A model computation failed.
+    TARA_ERR_MODEL = 4;
+    # An I/O error occurred. tara does no I/O: the code is kept so a 1.x error document still reads (ADR 002 row 3).
+    TARA_ERR_IO = 5;
+    # An allocation was refused, where Rust aborts the process.
+    TARA_ERR_OUT_OF_MEMORY = 6;
+    # A JSON document was malformed or did not fit the type.
+    TARA_ERR_DESERIALIZE = 7;
+    # A caller's buffer was too small for the result.
+    TARA_ERR_BUFFER_TOO_SMALL = 8;
+}
+
+# An error: its code and its message's bytes. Call tara_error_init on a new record before anything else (a struct
+# local starts with whatever the stack held), and tara_error_drop when done with it.
+struct TaraError { code; msg: TaraBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn tara_error_init(err: *TaraError, owner): i64 {
+    var m: *TaraBuf = _tara_error_msg(err);
+    err.code = TARA_ERR_NONE;
+    return tara_buf_init(m, owner);
+}
+
+# Frees the message and makes `err` no error.
+fn tara_error_drop(err: *TaraError): i64 {
+    var m: *TaraBuf = _tara_error_msg(err);
+    err.code = TARA_ERR_NONE;
+    return tara_buf_drop(m);
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _tara_error_msg(err: *TaraError): *TaraBuf {
+    var p = err;
+    return p + offsetof(TaraError, msg);
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `TaraError::MathError(text)` does in Rust.
+# Returns `code`, so a function can end `return tara_error_set(err, …);`. `err` may be 0. A message that cannot be
+# allocated is left empty: the code, which is what a program acts on, stands (ADR 002 row 14).
+fn tara_error_set(err: *TaraError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *TaraBuf = _tara_error_msg(err);
+    err.code = code;
+    m.len = 0;
+    if (_tara_buf_append(m, p, n, 1) != TARA_ERR_NONE) { m.len = 0; }
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 5 (their JSON tag, ADR 004), then the port's own.
+#must_use
+#pure
+fn tara_error_name(code): cstring {
+    match code {
+        TARA_ERR_NONE => { return "None"; }
+        TARA_ERR_INVALID_PARAMETER => { return "InvalidParameter"; }
+        TARA_ERR_MATH => { return "MathError"; }
+        TARA_ERR_SPECTRAL => { return "SpectralError"; }
+        TARA_ERR_MODEL => { return "ModelError"; }
+        TARA_ERR_IO => { return "Io"; }
+        TARA_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        TARA_ERR_DESERIALIZE => { return "Deserialize"; }
+        TARA_ERR_BUFFER_TOO_SMALL => { return "BufferTooSmall"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says before its message.
+#must_use
+#pure
+fn _tara_error_kind(code): cstring {
+    match code {
+        TARA_ERR_NONE => { return "no error"; }
+        TARA_ERR_INVALID_PARAMETER => { return "invalid parameter"; }
+        TARA_ERR_MATH => { return "math error"; }
+        TARA_ERR_SPECTRAL => { return "spectral error"; }
+        TARA_ERR_MODEL => { return "model error"; }
+        TARA_ERR_IO => { return "I/O error"; }
+        TARA_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        TARA_ERR_DESERIALIZE => { return "deserialize error"; }
+        TARA_ERR_BUFFER_TOO_SMALL => { return "buffer too small"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "invalid parameter: " and the message. The port's own
+# codes leave out the colon when there is no message. Returns TARA_ERR_OUT_OF_MEMORY, with `out` as it was, if the
+# text does not fit.
+#must_use
+fn tara_error_display(err: *TaraError, out: *TaraBuf): i64 {
+    var m: *TaraBuf = _tara_error_msg(err);
+    var before = out.len;
+    var e = _tara_buf_cstr(out, _tara_error_kind(err.code));
+    var colon = m.len > 0;
+    if (err.code >= TARA_ERR_INVALID_PARAMETER && err.code <= TARA_ERR_IO) { colon = true; }
+    if (e == TARA_ERR_NONE && colon) { e = _tara_buf_cstr(out, ": "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_append(out, m.ptr, m.len, 1); }
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# The longest Display text of an f64 is 327 bytes (the negative smallest subnormal's); bayan asks for 330.
+const _TARA_F64_TEXT = 336;
+
+# Makes `err` the InvalidParameter of a rejected value: "<name> must be <requirement>, got <value>", the value as
+# Rust's `{}` writes an f64 (star.rs's `invalid`). Returns TARA_ERR_INVALID_PARAMETER.
+fn _tara_error_invalid(err: *TaraError, name: cstring, requirement: cstring, value: f64): i64 {
+    tara_error_set(err, TARA_ERR_INVALID_PARAMETER, 0, 0);
+    if (err == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var m: *TaraBuf = _tara_error_msg(err);
+    var text[_TARA_F64_TEXT];
+    var n = bayan_f64_to_display(load64(&value), &text);
+    var e = _tara_buf_cstr(m, name);
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, " must be "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, requirement); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, ", got "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_append(m, &text, n, 1); }
+    if (e != TARA_ERR_NONE) { m.len = 0; }
+    return TARA_ERR_INVALID_PARAMETER;
+}

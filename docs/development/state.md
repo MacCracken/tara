@@ -18,11 +18,28 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18 (a62d326) |
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18 (814a8a6) |
 | M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18 (1165a08, whose title says part 4) |
-| M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18, awaiting the maintainer's commit |
-| M1: the foundation | next |
+| M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18 (bcba10d) |
+| M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18, awaiting the maintainer's commit |
+| M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for the JSON reader and `TARA_LOG` | next |
 | M2–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M1 part 1, 2026-12-18
+
+- **`src/mathx.cyr`**: thin typed wrappers over ganita's correctly rounded tier, `powi` as xⁿ rounded once, and `max` /
+  `min` / `clamp` with Rust's NaN rules. The stdlib's versions return untyped words, which cannot stand in an f64
+  expression without a warning; a test holds the two to the same answers.
+- **`src/owned.cyr`**: `TaraBuf`, owned memory with fallible growth, on the stdlib's freeing allocator
+  (`fl_allocator()`, new in 6.7.21) or any the caller names. No stand-in was needed.
+- **`src/error.cyr`**: the codes, `TaraError`, its Display text, and the message of a rejected value for `star` (M2). Its
+  JSON codec is part 2's, so `error.rs` has not landed.
+- **The golden corpus** has 5,934 rows, all bit-identical on the four configurations. The `math` inputs are made with
+  MPFR, never with Python's `**`, so the digests do not depend on the host.
+- **The leak checks were vacuous at first**: `fl_live_count()` counts only in poison mode. The suites now turn it on.
+- The scaffold's smoke suite and no-op bench gave way to real ones.
+- **Benches**: `tests/mathx.bcyr` times the primitives. The host was busy, so the figures are upper values. Recording them
+  showed that `bench-history.sh` dropped every bench over 100 ns; it now refuses to record unless every bench is read.
 
 ### M0 part 4, 2026-12-18
 
@@ -107,15 +124,16 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: the generated constants and SSE tables; the scaffold binary and its bench and fuzz stubs.
+- **Cyrius port**: `mathx`, `owned`, `error`, and the generated constants and SSE tables; the scaffold binary and fuzz stub.
 
 ## Tests
 
-Two suites: the scaffold's smoke test, and the golden corpus (630 rows). The Rust test ledger stands at 0 of 212 (200 unit, 11 integration, 1 doc).
+Three suites: `constants`, `foundation`, and `parity`, which replays the golden corpus (5,934 rows). The Rust test ledger
+stands at 4 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan; for tests, assert and bench.
+stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist; for tests, assert and bench.
 
 ## Consumers
 
@@ -123,5 +141,5 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M1, the foundation (plan §7): `mathx.cyr` (the correctly rounded wrappers, `powi`, Rust's `min` / `max` / `clamp`), then
-`error.cyr`, `logging.cyr`, `json.cyr` and `owned.cyr`, each a part, with the golden `math` module and the first Rust tests.
+M1 part 2, the rest of the foundation: `json.cyr` on bayan's tree with the first codec (`TaraError`'s), `logging.cyr`
+behind `-D TARA_LOGGING`, and fuzzing of both readers. `error.rs` and `logging.rs` land then.

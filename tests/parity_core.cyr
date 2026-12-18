@@ -9,12 +9,15 @@ const PAR_FILE_MAX = 67108864;   # bytes a golden file may have
 
 var _par_in_kind: i64[PAR_MAX];
 var _par_in_val: i64[PAR_MAX];
+var _par_in_len: i64[PAR_MAX];
 var _par_in_n = 0;
 var _par_want_kind: i64[PAR_MAX];
 var _par_want_val: i64[PAR_MAX];
+var _par_want_len: i64[PAR_MAX];
 var _par_want_n = 0;
 var _par_got_kind: i64[PAR_MAX];
 var _par_got_val: i64[PAR_MAX];
+var _par_got_len: i64[PAR_MAX];
 var _par_got_n = 0;
 
 var _par_rows = 0;
@@ -30,9 +33,15 @@ fn _par_eq(p, n, s): i64 {
 
 # Records one output of the port: `kind` is the token's letter ('f', 'i'), `v` its 64 bits.
 fn _par_got(kind, v): i64 {
+    return _par_got_bytes(kind, v, 0);
+}
+
+# Records one output that is bytes: 's' a text, 'E' an error's variant name.
+fn _par_got_bytes(kind, p, n): i64 {
     if (_par_got_n < PAR_MAX) {
         store64(&_par_got_kind + _par_got_n * 8, kind);
-        store64(&_par_got_val + _par_got_n * 8, v);
+        store64(&_par_got_val + _par_got_n * 8, p);
+        store64(&_par_got_len + _par_got_n * 8, n);
     }
     _par_got_n = _par_got_n + 1;
     return 0;
@@ -45,11 +54,68 @@ fn _par_field(p, end, sep): i64 {
     return p;
 }
 
-# One token's value: 16 hex digits of an f64, or a decimal integer. Returns (1, value), or (0, 0) if malformed.
+# The byte the percent-encoded text at p + k spells, and how many characters it took; (-1, 0) at a malformed escape.
+#must_use
+fn _par_pct(p, n, k): (i64, i64) {
+    var c = load8(p + k);
+    if (c != 37) { return (c, 1); }
+    if (k + 2 >= n) { return (0 - 1, 0); }
+    var v = 0;
+    var i = 1;
+    while (i < 3) {
+        var d = load8(p + k + i);
+        if (d >= 48 && d <= 57) { d = d - 48; } elif (d >= 65 && d <= 70) { d = d - 55; } else { return (0 - 1, 0); }
+        v = v * 16 + d;
+        i = i + 1;
+    }
+    return (v, 3);
+}
+
+# Input token k, an `s:` token, as a fresh buffer of its bytes with a NUL after them, its length stored at `len_out`;
+# 0 if it is no text.
+fn _par_in_text(k, len_out): i64 {
+    if (k >= _par_in_n || load64(&_par_in_kind + k * 8) != 115) { return 0; }
+    var p = load64(&_par_in_val + k * 8);
+    var n = load64(&_par_in_len + k * 8);
+    var out = alloc(n + 1);
+    if (out == 0) { return 0; }
+    var i = 0;
+    var m = 0;
+    while (i < n) {
+        var c, used = _par_pct(p, n, i);
+        if (c < 0) { return 0; }
+        store8(out + m, c);
+        m = m + 1;
+        i = i + used;
+    }
+    store8(out + m, 0);
+    store64(len_out, m);
+    return out;
+}
+
+# 1 if the golden text token at `w` (percent-encoded, wn characters) spells the gn bytes at g.
+#must_use
+fn _par_text_is(w, wn, g, gn): i64 {
+    var i = 0;
+    var m = 0;
+    while (i < wn) {
+        var c, used = _par_pct(w, wn, i);
+        if (c < 0 || m >= gn) { return 0; }
+        if (load8(g + m) != c) { return 0; }
+        m = m + 1;
+        i = i + used;
+    }
+    return m == gn;
+}
+
+# One token's value: 16 hex digits of an f64, a decimal integer, or the address of a text, enum or error token's body,
+# whose length is n - 2. Returns (1, value), or (0, 0) if malformed.
 #must_use
 fn _par_token(p, n): (i64, i64) {
-    if (n < 3 || load8(p + 1) != 58) { return (0, 0); }
+    if (n < 2 || load8(p + 1) != 58) { return (0, 0); }
     var kind = load8(p);
+    if (kind == 115 || kind == 101 || kind == 69) { return (1, p + 2); }
+    if (n < 3) { return (0, 0); }
     var v = 0;
     var k = 2;
     if (kind == 102) {
@@ -86,7 +152,7 @@ fn _par_token(p, n): (i64, i64) {
 
 # A column's tokens into the kind and value arrays; returns their count, or -1 if one is malformed or there are too
 # many.
-fn _par_tokens(p, end, kinds, vals): i64 {
+fn _par_tokens(p, end, kinds, vals, lens): i64 {
     if (end - p == 1 && load8(p) == 45) { return 0; }
     var n = 0;
     while (p < end) {
@@ -95,6 +161,7 @@ fn _par_tokens(p, end, kinds, vals): i64 {
         if (ok == 0 || n >= PAR_MAX) { return 0 - 1; }
         store64(kinds + n * 8, load8(p));
         store64(vals + n * 8, v);
+        store64(lens + n * 8, q - p - 2);
         n = n + 1;
         p = q + 1;
     }
@@ -111,7 +178,10 @@ fn _par_same(): i64 {
         var w = load64(&_par_want_val + k * 8);
         var g = load64(&_par_got_val + k * 8);
         if (load64(&_par_got_kind + k * 8) != kind) { return 0; }
-        if (w != g) {
+        if (kind == 115 || kind == 69) {
+            var wn = load64(&_par_want_len + k * 8);
+            if (_par_text_is(w, wn, g, load64(&_par_got_len + k * 8)) == 0) { return 0; }
+        } elif (w != g) {
             if (kind != 102) { return 0; }
             if ((w & 0x7FFFFFFFFFFFFFFF) <= 0x7FF0000000000000) { return 0; }
             if ((g & 0x7FFFFFFFFFFFFFFF) <= 0x7FF0000000000000) { return 0; }
@@ -128,10 +198,17 @@ fn _par_fail(why, p, end): i64 {
     print(why, strlen(why));
     print(p, end - p);
     println("");
-    if (_par_got_n > 0) {
+    var k = 0;
+    while (k < _par_got_n && k < PAR_MAX) {
         print("    got ", 8);
-        fmt_hex(load64(&_par_got_val));
+        var kind = load64(&_par_got_kind + k * 8);
+        if (kind == 115 || kind == 69) {
+            print(load64(&_par_got_val + k * 8), load64(&_par_got_len + k * 8));
+        } else {
+            fmt_hex(load64(&_par_got_val + k * 8));
+        }
         println("");
+        k = k + 1;
     }
     return 0;
 }
@@ -145,8 +222,8 @@ fn _par_row(p, end): i64 {
     var f3 = _par_field(f2 + 1, end, 9);
     var f4 = _par_field(f3 + 1, end, 9);
     if (f4 >= end) { return _par_fail("MALFORMED ", p, end); }
-    _par_in_n = _par_tokens(f2 + 1, f3, &_par_in_kind, &_par_in_val);
-    _par_want_n = _par_tokens(f3 + 1, f4, &_par_want_kind, &_par_want_val);
+    _par_in_n = _par_tokens(f2 + 1, f3, &_par_in_kind, &_par_in_val, &_par_in_len);
+    _par_want_n = _par_tokens(f3 + 1, f4, &_par_want_kind, &_par_want_val, &_par_want_len);
     if (_par_in_n < 0 || _par_want_n < 1) { return _par_fail("MALFORMED ", p, end); }
     if (_par_dispatch(p, f1 - p) == 0) { return _par_fail("UNKNOWN ", p, end); }
     if (_par_same() == 0) { return _par_fail("DIFFERS ", p, end); }

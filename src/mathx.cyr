@@ -1,0 +1,75 @@
+# mathx.cyr — the primitives every formula goes through: correctly rounded transcendentals, and Rust's float rules
+# (D10, ADR 003).
+#
+# tara calls these and never the compiler's exp / ln builtins, which are neither correctly rounded nor the same on
+# every target. Each wraps one function of ganita's correctly rounded tier, so a change of provider is this file.
+# Their special values are C99 Annex F's, as glibc's are. `sqrt` is the f64_sqrt builtin, which the hardware rounds
+# correctly.
+
+# e^x, correctly rounded: Rust's `x.exp()`.
+#must_use
+fn _tara_exp(x: f64): f64 {
+    return ganita_f64_exp_cr(x);
+}
+
+# e^x - 1, correctly rounded, with no cancellation near 0: Rust's `x.exp_m1()`.
+#must_use
+fn _tara_expm1(x: f64): f64 {
+    return ganita_f64_expm1_cr(x);
+}
+
+# The natural logarithm, correctly rounded: Rust's `x.ln()`.
+#must_use
+fn _tara_ln(x: f64): f64 {
+    return ganita_f64_ln_cr(x);
+}
+
+# The base-10 logarithm, correctly rounded: Rust's `x.log10()`.
+#must_use
+fn _tara_log10(x: f64): f64 {
+    return ganita_f64_log10_cr(x);
+}
+
+# x^y, correctly rounded: Rust's `x.powf(y)`. 10^x is `_tara_pow(10.0, x)`, as 1.1.0 spells it.
+#must_use
+fn _tara_pow(x: f64, y: f64): f64 {
+    return ganita_f64_pow_cr(x, y);
+}
+
+# x^n for an integer n, rounded once. Rust's `x.powi(n)` multiplies repeatedly and rounds each time, so from n = 3 on
+# it can be an ulp or more away (ADR 002 row 11). x * x is one rounding, so it is already x^2 correctly rounded.
+#must_use
+fn _tara_powi(x: f64, n): f64 {
+    if (n == 2) { return x * x; }
+    return ganita_f64_pow_cr(x, f64_from(n));
+}
+
+# The larger of a and b: Rust's `a.max(b)`. A NaN operand is ignored, so the result is a NaN only when both are. Equal
+# operands, zeros of either sign included, give b. These three are lib/math.cyr's f64_max, f64_min and f64_clamp with
+# typed operands and results, so they can stand in an expression.
+#must_use
+#pure
+fn _tara_max(a: f64, b: f64): f64 {
+    if (b != b) { return a; }
+    if (a > b) { return a; }
+    return b;
+}
+
+# The smaller of a and b, by the same rules: Rust's `a.min(b)`.
+#must_use
+#pure
+fn _tara_min(a: f64, b: f64): f64 {
+    if (b != b) { return a; }
+    if (a < b) { return a; }
+    return b;
+}
+
+# x held to [lo, hi]: Rust's `x.clamp(lo, hi)`. A NaN x passes through, and a zero keeps its sign. Rust panics when lo
+# > hi or a bound is a NaN; every call in tara has constant, ordered bounds.
+#must_use
+#pure
+fn _tara_clamp(x: f64, lo: f64, hi: f64): f64 {
+    if (x < lo) { return lo; }
+    if (x > hi) { return hi; }
+    return x;
+}

@@ -147,6 +147,11 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - **`#must_use`** on all pure functions
 - **No abort path in library code**: no `+?` / `-?` / `*?`, `assert_fatal`, `panic`, `unwrap` or `vec_push` in `src/`;
   errors carry a `TARA_ERR_*` code (D7)
+- **Fallible functions** return a `TARA_ERR_*` code (`TARA_ERR_NONE` is 0), write results through out-pointers, and take
+  `err: *TaraError`, which may be 0, for the message (ADR 002 row 2)
+- **Owned memory is a `TaraBuf`** (`src/owned.cyr`): initialise a new record first (`tara_buf_init`, `tara_error_init`),
+  because a struct local starts with whatever the stack held, and drop it after
+- **Leak and overrun checks need `fl_poison_enable()`**: `fl_live_count()` is always 0 without it
 - **Names** (D4): `tara_*` functions, `Tara*` structs, `_tara_*` private helpers, `TARA_*` constants
 - No `src/` file includes another; the order is `[lib] modules` in `cyrius.cyml`
 - Keep the dependency list lean: a stdlib leaf joins with its first caller
@@ -160,7 +165,8 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - No exponent form in literals; write them positionally (D19). A hand-written module names its Rust files in a `# spec:`
   line, and `scripts/literals.py` holds its literals to them
 - A raw address becomes a `*T` through a fn declared `: *T`; assigning it directly warns
-- Transcendentals go through the `_tara_*` wrappers on ganita's correctly rounded tier, never the builtins (ADR 003)
+- Transcendentals go through `src/mathx.cyr`'s `_tara_*` wrappers, never the builtins, and `max` / `min` / `clamp`
+  through its typed ones (ADR 003)
 
 ## DO NOT
 

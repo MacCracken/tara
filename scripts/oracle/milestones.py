@@ -6,7 +6,7 @@ calls giant.rs, so it is M4's, and `timescales` calls hrdiag.rs's remnant_format
 """
 
 # Module files whose part has landed; an SSE step as "sse:M3" … "sse:M6".
-LANDED = []
+LANDED = ["constants.rs"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]
 FILES = {

@@ -71,3 +71,23 @@ Figures are ns per call. "—" is a twin not yet landed.
 | `soorat_temperature_to_bv_hot` | 6 | ± 0 | — |
 | `soorat_temperature_to_rgb` | 16 | ± 0 | — |
 | `soorat_star_viz_from_star` | 44 | ± 5 | — |
+
+## Cyrius only: the primitives
+
+`tests/mathx.bcyr`. criterion has no twin for these, because 1.1.0 called glibc. They are the floor under every formula that
+calls them.
+
+| Primitive | ns a call, least of 15 windows | less the loop's floor |
+|---|---:|---:|
+| `_tara_exp` | 70.7 | 65.1 |
+| `_tara_expm1` | 72.5 | 66.9 |
+| `_tara_ln` | 114.0 | 108.4 |
+| `_tara_log10` | 143.0 | 137.4 |
+| `_tara_pow` | 198.0 | 192.4 |
+| `_tara_powi(x, 5)` | 209.0 | 203.4 |
+| `_tara_powi(x, 2)` | 7.3 | 1.6 |
+| `_tara_max` | 9.2 | 3.5 |
+
+Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load average of 14.72 on 16 threads from another
+session's work, so read them as upper values. P5 timed the same functions, also under load, at 46 (`exp`), 57 (`ln`), 82
+(`log10`) and 151 (`pow`) ns ([port-parity.md](development/port-parity.md)).

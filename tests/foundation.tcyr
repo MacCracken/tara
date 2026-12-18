@@ -1,0 +1,182 @@
+# foundation.tcyr — owned memory, errors, and the float helpers' agreement with the stdlib's. Values are
+# parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+
+var edges: f64[8] = {0.0, -0.0, 1.0, -1.0, 2.5, 0.000001, 1000000.0, 0.0};
+
+# Edge k of the cross product below: the table's, then a NaN and the infinities.
+#must_use
+fn edge(k): f64 {
+    var x: f64 = 0x7FF8000000000000;
+    if (k < 8) { x = edges[k]; }
+    if (k == 9) { x = 0x7FF0000000000000; }
+    if (k == 10) { x = 0xFFF0000000000000; }
+    return x;
+}
+
+# 1 when a and b are the same bits, or both a NaN.
+#must_use
+fn same(a: f64, b: f64): i64 {
+    if (f64_is_nan(a) == 1 && f64_is_nan(b) == 1) { return 1; }
+    return load64(&a) == load64(&b);
+}
+
+# The typed max, min and clamp answer as lib/math.cyr's untyped ones at every pair of edges.
+fn float_helpers() {
+    test_group("max, min and clamp against lib/math.cyr");
+    var bad = 0;
+    var i = 0;
+    while (i < 11) {
+        var j = 0;
+        while (j < 11) {
+            var a: f64 = edge(i);
+            var b: f64 = edge(j);
+            var m: f64 = f64_max(a, b);
+            var n: f64 = f64_min(a, b);
+            if (same(_tara_max(a, b), m) == 0 || same(_tara_min(a, b), n) == 0) { bad = bad + 1; }
+            j = j + 1;
+        }
+        var x: f64 = edge(i);
+        var c: f64 = f64_clamp(x, -1.0, 2.5);
+        if (same(_tara_clamp(x, -1.0, 2.5), c) == 0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "no difference at 121 pairs and 11 clamps");
+    return 0;
+}
+
+# A buffer grows, keeps its contents, clones apart, and gives every block back.
+fn buffers() {
+    test_group("owned buffers");
+    fl_poison_enable();          # the live-block count and the overrun checks work only in this mode
+    var live = fl_live_count();
+    var b: TaraBuf;
+    tara_buf_init(&b, 0);
+    assert_eq(tara_buf_drop(&b), TARA_ERR_NONE, "dropping an empty buffer does nothing");
+    var bad = 0;
+    var i = 0;
+    while (i < 1000) {
+        var rec: i64[3];
+        rec[0] = i;
+        rec[1] = i * i;
+        rec[2] = 0 - i;
+        if (_tara_buf_append(&b, &rec, 1, 24) != TARA_ERR_NONE) { bad = bad + 1; }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < 1000) {
+        var p = b.ptr + i * 24;
+        if (load64(p) != i || load64(p + 8) != i * i || load64(p + 16) != 0 - i) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "1,000 records of 24 bytes appended and read back");
+    assert_eq(b.len, 1000, "the length counts records");
+    assert_eq(fl_live_count(), live + 1, "growing frees each outgrown block");
+
+    var c: TaraBuf;
+    assert_eq(_tara_buf_clone(&c, &b, 24), TARA_ERR_NONE, "a clone");
+    store64(c.ptr, 77);
+    assert_eq(load64(b.ptr), 0, "a write to the clone leaves the original");
+    assert_eq(c.cap, 1000, "a clone's capacity is its length");
+    tara_buf_drop(&b);
+    assert_eq(load64(c.ptr + 24 * 999), 999, "the clone outlives the original");
+    tara_buf_drop(&c);
+    assert_eq(fl_live_count(), live, "every block was given back");
+    assert_eq(b.ptr + b.len + b.cap, 0, "a dropped buffer is empty");
+
+    assert_eq(_tara_buf_append(&b, 0, 0, 1), TARA_ERR_NONE, "appending nothing");
+    assert_eq(b.ptr, 0, "... allocates nothing");
+    assert_eq(_tara_buf_clone(&c, &b, 1), TARA_ERR_NONE, "cloning an empty buffer");
+    var huge = 0x7FFFFFFFFFFFFFFF;
+    assert_eq(_tara_buf_reserve(&b, huge, 24), TARA_ERR_OUT_OF_MEMORY, "a size past the limit is refused");
+    assert_eq(_tara_buf_append(&b, "x", huge, 1), TARA_ERR_OUT_OF_MEMORY, "... and so is an append of it");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+    return 0;
+}
+
+# A refused allocation is an error code, and leaves what was there.
+fn refusals() {
+    test_group("refused allocations");
+    var a = fail_after_n_allocs(1);
+    var b: TaraBuf;
+    tara_buf_init(&b, a);
+    assert_eq(_tara_buf_cstr(&b, "thirty-two bytes fit the first..."), TARA_ERR_NONE, "the first block is granted");
+    var p = b.ptr;
+    var n = b.len;
+    assert_eq(_tara_buf_append(&b, "this text is too long for what is left of it, so it must grow", 61, 1),
+        TARA_ERR_OUT_OF_MEMORY, "the second is refused");
+    assert(b.ptr == p && b.len == n, "the buffer is as it was");
+    var c: TaraBuf;
+    assert_eq(_tara_buf_clone(&c, &b, 1), TARA_ERR_OUT_OF_MEMORY, "a refused clone");
+    assert_eq(c.ptr + c.len, 0, "... is empty");
+
+    var err: TaraError;
+    tara_error_init(&err, fail_after_n_allocs(0));
+    assert_eq(tara_error_set(&err, TARA_ERR_MODEL, "diverged", 8), TARA_ERR_MODEL, "the code stands without its text");
+    assert_eq(err.msg.len, 0, "... and the message is empty");
+    var e = _tara_error_invalid(&err, "mass_solar", "finite", 1.0);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "the same for a value");
+    assert_eq(err.msg.len, 0, "... with no half-written message");
+    var out: TaraBuf;
+    tara_buf_init(&out, fail_after_n_allocs(0));
+    assert_eq(tara_error_display(&err, &out), TARA_ERR_OUT_OF_MEMORY, "a Display text that cannot be allocated");
+    assert_eq(out.len, 0, "... writes nothing");
+    return 0;
+}
+
+# The error's text as a C string, in a fresh buffer.
+fn shown(err: *TaraError): i64 {
+    var b: TaraBuf;
+    tara_buf_init(&b, 0);
+    if (tara_error_display(err, &b) != TARA_ERR_NONE) { return "refused"; }
+    var p = alloc(b.len + 1);
+    memcpy(p, b.ptr, b.len);
+    store8(p + b.len, 0);
+    tara_buf_drop(&b);
+    return p;
+}
+
+# An error record is reused, replaced and dropped; a caller that wants no text passes 0.
+fn errors() {
+    test_group("errors");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: TaraError;
+    tara_error_init(&err, 0);
+    assert_streq(shown(&err), "no error", "a new record is no error");
+    tara_error_set(&err, TARA_ERR_IO, "file not found", 14);
+    assert_streq(shown(&err), "I/O error: file not found", "an I/O error keeps its text");
+    tara_error_set(&err, TARA_ERR_MATH, "overflow", 8);
+    assert_streq(shown(&err), "math error: overflow", "a shorter message replaces a longer one");
+    tara_error_set(&err, TARA_ERR_MATH, "", 0);
+    assert_streq(shown(&err), "math error: ", "1.1.0's variants keep their colon");
+    tara_error_set(&err, TARA_ERR_OUT_OF_MEMORY, "", 0);
+    assert_streq(shown(&err), "out of memory", "the port's codes have none without a message");
+    tara_error_set(&err, 99, "from a newer tara", 17);
+    assert_streq(shown(&err), "unknown error: from a newer tara", "a code this build does not know");
+    assert_streq(tara_error_name(99), "Unknown", "... and its name");
+    assert_eq(tara_error_set(0, TARA_ERR_MODEL, "x", 1), TARA_ERR_MODEL, "no record: the code alone");
+    assert_eq(_tara_error_invalid(0, "x", "y", 1.0), TARA_ERR_INVALID_PARAMETER, "... for a rejected value too");
+    tara_error_drop(&err);
+    assert_eq(err.code, TARA_ERR_NONE, "a dropped record is no error");
+    assert_eq(fl_live_count(), live, "every message was given back");
+    assert_eq(fl_poison_violations(), 0, "... and none was overrun");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    float_helpers();
+    buffers();
+    refusals();
+    errors();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

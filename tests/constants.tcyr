@@ -1,0 +1,50 @@
+# constants.tcyr — the physical relations between the constants (constants.rs's tests). Their bits are parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+
+# |a - b| / |b|.
+#must_use
+fn rel(a: f64, b: f64): f64 {
+    return f64_abs((a - b) / b);
+}
+
+# The constants agree with each other and with the Sun.
+# rust src/constants.rs: gm_sun_consistent, stefan_boltzmann_solar_luminosity, wien_solar_peak
+fn physical_relations() {
+    test_group("physical relations");
+    assert(rel(TARA_G * TARA_M_SUN, TARA_GM_SUN) < 0.000001, "G * M_sun is GM_sun to 1e-6");
+    var l: f64 = 4.0 * _TARA_PI * TARA_R_SUN * TARA_R_SUN * TARA_SIGMA_SB * _tara_powi(TARA_T_SUN, 4);
+    assert(rel(l, TARA_L_SUN) < 0.01, "4 pi R^2 sigma T^4 is L_sun to 1%");
+    var peak: f64 = TARA_WIEN_B_NM / TARA_T_SUN;
+    assert(f64_abs(peak - 502.0) < 5.0, "the Sun's spectrum peaks near 502 nm");
+    return 0;
+}
+
+# The spectral classes run from hot to cool.
+# rust src/constants.rs: spectral_boundaries_ordered
+fn spectral_boundaries() {
+    test_group("spectral class boundaries");
+    assert(TARA_T_W_MIN > TARA_T_O_MIN, "W above O");
+    assert(TARA_T_O_MIN > TARA_T_B_MIN, "O above B");
+    assert(TARA_T_B_MIN > TARA_T_A_MIN, "B above A");
+    assert(TARA_T_A_MIN > TARA_T_F_MIN, "A above F");
+    assert(TARA_T_F_MIN > TARA_T_G_MIN, "F above G");
+    assert(TARA_T_G_MIN > TARA_T_K_MIN, "G above K");
+    assert(TARA_T_K_MIN > TARA_T_M_MIN, "K above M");
+    assert(TARA_T_M_MIN > TARA_T_L_MIN, "M above L");
+    assert(TARA_T_L_MIN > TARA_T_T_MIN, "L above T");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    physical_relations();
+    spectral_boundaries();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
