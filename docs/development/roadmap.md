@@ -3,6 +3,8 @@
 > **1.1.0 is the final Rust release.** Tara is being ported to Cyrius; the
 > Rust crate stays available but receives no new features. Everything under
 > "Carried to the Cyrius port" is the port's backlog, not planned Rust work.
+> The port's plan of record (decisions accepted 2026-12-18; M0 not begun) is
+> [`tara-port-plan.md`](tara-port-plan.md).
 
 ## Completed
 
@@ -27,8 +29,9 @@
 
 ### From the 1.0.1 audit
 
-- Decide whether the reserved `optics` / `thermal` / `nuclear` features get real
-  prakash / ushma / kimiya bridges, or are retired
+- The reserved `optics` / `thermal` / `nuclear` features get real prakash /
+  ushma / kimiya bridges (decided 2026-12-18, port plan D5): reserved in 2.0.0,
+  and built only after the port is complete, as the first 2.1 work
 - Consider switching `pp_chain_rate` / `cno_cycle_rate` from local power laws to
   the full non-resonant (Gamow) rate forms with screening, valid across 5–50 MK
 
