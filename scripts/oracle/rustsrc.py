@@ -433,6 +433,32 @@ def method_calls(file):
     return {n: out[n] for n in names if n in out}
 
 
+@fact(lambda: [(f,) for f in FILES if f.startswith("sse")])
+def fn_calls(file):
+    """{fn: {callee: count}} of every library fn of an SSE file: the math methods it calls, and the fns of these files
+    (by their last name; `new` and `default` by their type, as `GbCoeffs::new`)."""
+    own = {i["name"] for f in FILES if f.startswith("sse") for i in _lib_items(f) if i["kind"] == "fn"}
+    own -= {"new", "default"}
+    math = {"powf", "powi", "log10", "ln", "exp", "exp_m1", "sqrt", "abs", "max", "min", "clamp"}
+    out = {}
+    for owner, body in _bodies(file):
+        n = out.setdefault(owner, {})
+        for k in range(len(body) - 1):
+            if body[k][0] != "id" or body[k + 1] != ("op", "("):
+                continue
+            before = body[k - 1] if k else None
+            name, method = body[k][1], before == ("op", ".")
+            if name == "new" and before == ("op", "::"):
+                name = f"{body[k - 2][1]}::new"
+                if not any(i["owner"] == body[k - 2][1] and i["name"] == "new" for f in FILES if f.startswith("sse")
+                           for i in _lib_items(f)):
+                    continue
+            elif not (name in own or method and name in math):
+                continue
+            n[name] = n.get(name, 0) + 1
+    return {o: dict(sorted(n.items())) for o, n in out.items()}
+
+
 @fact(_each_file)
 def powi_exponents(file):
     """[(fn, exponent)] of every `.powi(n)` in library fns; an exponent that is no integer literal raises."""
@@ -473,6 +499,24 @@ def tests():
         for k in range(len(toks) - 5):
             if [t for _, t in toks[k:k + 5]] == ["#", "[", "test", "]", "fn"]:
                 out.append((file, toks[k + 5][1]))
+    return out
+
+
+@fact()
+def pinned_sse_rows():
+    """The 32 SSE reference rows of sse.rs's tests, by test: the tuples of `let cases = [...]`, as floats and the kw.
+    Constant mass: (Z, M, age in Myr, kw, Mc, L, R). Winds: (Z, M, age in Myr, kw, Mt, Mc, L, R)."""
+    toks = _file_tokens("src/sse.rs")
+    out = {}
+    for test in ("evolve_matches_sse_reference", "evolve_with_winds_matches_sse_reference"):
+        k = toks.index(("id", test))
+        while toks[k:k + 3] != (("id", "cases"), ("op", "="), ("op", "[")):
+            k += 1
+        end = _skip(toks, k + 2)
+        rows = []
+        for part in _split(list(toks[k + 3:end - 1])):
+            rows.append(tuple(_eval(tuple(cell), "sse.rs") for cell in _split(part[1:-1])))
+        out[test] = rows
     return out
 
 

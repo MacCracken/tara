@@ -12,8 +12,10 @@ python3 -I -B scripts/oracle/gen.py --check .          # every generated file is
 python3 -I -B scripts/oracle/gen.py --digests .        # the corpus matches digests.txt
 python3 -I -B scripts/oracle/mpfr_ref.py --check .     # every single-primitive class-C row against MPFR
 python3 -I -B scripts/oracle/cr_verify.py --quick      # ganita's correctly rounded tier on three targets
+python3 -I -B scripts/oracle/model_check.py            # the SSE model spells what its Rust twin spells
+python3 -I -B scripts/oracle/sse_ref.py                # the model, on MPFR and on glibc, against Hurley's Fortran
 python3 -I -B scripts/literals.py --check .            # every float literal in src/ has the spec's value
-bash scripts/probes/run.sh                             # the gated probes (P1, P7)
+bash scripts/probes/run.sh                             # the gated probes (P1, P3, P7)
 ```
 
 | File | What it holds |
@@ -23,7 +25,10 @@ bash scripts/probes/run.sh                             # the gated probes (P1, P
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D12). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
-| `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments |
+| `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
+| `model/` | the accurate models, one module per Rust module: SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`), and `jsontext`, serde_json's text of the 26 types. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
+| `model_check.py` | each model function against its Rust twin's literals and calls |
+| `fortran/`, `sse_ref.py` | Hurley's SSE at pinned hashes (fetched, never committed), its driver, and the comparison (P4, P6) |
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.
@@ -37,4 +42,5 @@ bash scripts/probes/run.sh                             # the gated probes (P1, P
 `tests/parity.tcyr` replays every module at 0 ulp. The thirteen consts with no row are named in `gen.py`'s `SKIP`: twelve
 views of `XG`, and `StellarType`'s variant list, which the enum carries.
 
-Still to come in M0: the SSE model (`model/`), `libm_model.py` and the Fortran comparison (part 3).
+**`sse_ref.py` needs gfortran and the network once**: it checks every Fortran file against its pinned sha256, and
+`fortran/fetch.py` downloads what is missing. Its grids are measured (class F). Only a stellar type that disagrees fails it.

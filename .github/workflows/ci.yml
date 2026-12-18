@@ -49,6 +49,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libmpfr6 >/dev/null
           python3 -I -B scripts/oracle/mpfr_ref.py
           python3 -I -B scripts/oracle/spec_facts.py --check .
+          python3 -I -B scripts/oracle/model_check.py
           python3 -I -B scripts/oracle/gen.py --write .
           python3 -I -B scripts/oracle/gen.py --digests .
           git diff --exit-code -- src tests

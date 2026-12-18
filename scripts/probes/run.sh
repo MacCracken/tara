@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The M0 probes that gate: P1's language forms and P7's number text, on x86_64 ELF, aarch64 (qemu) and PE (wine), one
-# target at a time. P2 is scripts/oracle/cr_verify.py. Every log is in build/probes/.
+# The M0 probes that gate: P1's language forms, P3's JSON and P7's number text, on x86_64 ELF, aarch64 (qemu) and PE (wine), one
+# target at a time. P2 is scripts/oracle/cr_verify.py; P4 and P6 are scripts/oracle/sse_ref.py; P5 is p5_cost.py, a
+# measurement, by hand. Every log is in build/probes/.
 #
 #   bash scripts/probes/run.sh              # the gated checks
 #   bash scripts/probes/run.sh --timing     # P1's layout costs only: alone on the host, one pinned core, five processes
@@ -52,6 +53,7 @@ for t in elf aarch64 pe; do
     fi
     cmp -s "$OUT/p1-elf.txt" "$OUT/p1-$t.txt" || { echo "FAIL: p1_lang's output on $t differs from ELF's"; fail=1; }
 done
+python3 -I -B scripts/probes/p3_json.py || fail=1
 python3 -I -B scripts/probes/p7_display.py || fail=1
 [ "$fail" -eq 0 ] && echo "probes: all pass"
 exit "$fail"

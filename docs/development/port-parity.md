@@ -1,7 +1,7 @@
 # Port parity: the probes' records
 
-What was measured, how, and what it decided. The plan's probe list is [§5 step 5](tara-port-plan.md); P3–P6 join at M0
-part 3. Class F reports join as modules land.
+What was measured, how, and what it decided. The plan's probe list is [§5 step 5](tara-port-plan.md). Class F reports join
+as modules land.
 
 ## P1 — the language forms, and D19's layout (2026-12-18, cyrius 6.7.21)
 
@@ -39,23 +39,22 @@ index out of range is a compile error. The plan had expected one of the other tw
 
 ## P2 — ganita's correctly rounded tier (2026-12-18, ganita 1.5.0 in cyrius 6.7.21, MPFR 4.2.2)
 
-`scripts/oracle/cr_verify.py`, the full run: **2,690,357 arguments on each of the three targets, 0 mismatches**, and the
-same bits and the same fast-path decisions on every target.
+`scripts/oracle/cr_verify.py`, the full run: **3,234,641 arguments on each of the three targets, 0 mismatches**, and the
+same bits and the same fast-path decisions on every target. (Part 2 ran it on 2,690,357, before the model existed.)
 
-| Function | Arguments a target | From tara's ranges | Fell back to the accurate path | Accurate path forced on |
-|---|---:|---:|---:|---:|
-| `exp` | 449,996 | 200,000 | 13 | 20,049 |
-| `expm1` | 399,997 | 150,000 | 1,064 | 20,049 |
-| `ln` | 449,997 | 200,000 | 421 | 20,041 |
-| `log10` | 469,997 | 220,000 | 4 | 20,041 |
-| `pow` | 599,997 | 350,000 | 45 | 20,427 |
-| `powi` (`pow_cr(x, n)`, and `x * x` at n = 2) | 320,373 | 140,000 | 9 | — |
+| Function | Arguments a target | From tara's ranges | Logged from SSE | Fell back to the accurate path | Accurate path forced on |
+|---|---:|---:|---:|---:|---:|
+| `exp` | 472,544 | 200,000 | 22,548 | 15 | 20,049 |
+| `expm1` (Planck's only; SSE calls none) | 399,997 | 150,000 | 0 | 1,064 | 20,049 |
+| `ln` | 488,196 | 200,000 | 38,199 | 421 | 20,041 |
+| `log10` | 551,064 | 220,000 | 81,067 | 4 | 20,041 |
+| `pow` | 891,362 | 350,000 | 291,365 | 49 | 20,427 |
+| `powi` (`pow_cr(x, n)`, and `x * x` at n = 2) | 431,478 | 140,000 | 111,105 | 12 | — |
 
-`powi` covers the twelve exponents 1.1.0 uses, and 106,644 of its references were also checked against the exact rational
-power rounded once. The script's self-test (`--tamper`) reports the planted error and exits 1.
-
-**Not yet covered**: the arguments SSE really passes. The plan's P2 takes them from the model's log, and the model is M0
-part 3. tara's ranges above come from the spec's formulas, literals and tables.
+The logged arguments are what the SSE model passes for 88 wind runs to 20 Gyr and 92 constant-mass stars at 12 ages each:
+every distinct one, or an even sample of about 3,000 a star and function. `powi` covers the twelve exponents 1.1.0 uses, and
+143,678 of its references were also checked against the exact rational power rounded once. The script's self-test
+(`--tamper`) reports the planted error and exits 1.
 
 **One known difference, with no stand-in**: `pow(sNaN, ±0)` and `pow(1, sNaN)` give 1, where IEEE 754-2019 gives a quiet
 NaN. ganita 1.5.1 (2026-12-18) fixes it; the pin has 1.5.0. Nothing in tara makes a signalling NaN, and JSON cannot carry
@@ -66,3 +65,103 @@ one. Plan §10, L6.
 `scripts/probes/p7_display.py`: **64,028 values on each target, 0 differ** from `golden.rust_display`, an exact-rational
 search for the shortest digits under core::fmt's tie rule. The values are the specials, every power of two and of ten, the
 spec's literals, the neighbours of 2^53 and 60,000 random ones.
+
+## The SSE model (2026-12-18)
+
+`scripts/oracle/model/` transcribes `sse.rs` and `sse/{giant,track,hrdiag,evolv}.rs`, one Python module each, under the
+Rust names. Two independent checks hold it:
+
+- **Its text**, by `model_check.py`: 116 functions, each spelling the same float literals as its Rust twin and making the
+  same number of calls to every math method and every function of these files. 107 are identical; the other 9 differ in a
+  listed way (a zeroed array written as a constructor, for example).
+- **Its values**, by `sse_ref.py`: against Hurley's Fortran, below.
+
+## P4 — how far correct rounding moves SSE (2026-12-18)
+
+`scripts/oracle/sse_ref.py` runs the model twice: on MPFR (the reference), and on glibc's functions with
+square-and-multiply `powi`, which is 1.1.0 as it ran.
+
+| Grid | Rows | Stellar type differs | Equal | Within 1e-12 | Worst relative difference in M, M_c, L, R |
+|---|---:|---:|---:|---:|---|
+| winds, 0.5–150 M☉ | 1,056 | 0 | 590 | 1,053 | 5.7e-8 (Z = 0.03, 60 M☉, the black hole) |
+| constant mass, 0.5–250 M☉ | 1,104 | 0 | 869 | 1,104 | 2.0e-15 |
+
+The step count differs in 2 wind runs. **The 32 pinned rows stay within 1.1.0's tolerance**, which is 1e-9 for both tests
+(the plan says 1e-10 for one): every type holds, 27 rows are within 2e-16 of 1.1.0's value, and the worst is 6.5e-13
+(Z = 0.001, 1.5 M☉, TP-AGB). So the rows take the oracle's values (ADR 005) and no divergence row is needed for them.
+
+## P6 and class F (2) — against Hurley's Fortran (2026-12-18)
+
+AMUSE's copy at commit `9f8c7af0`, built by gfortran 16.2.1 at `-O0 -ffp-contract=off` with `fortran/driver.f90`.
+
+- **The pinned rows**: all 32 reproduced, 27 to the last digit, the worst 9.8e-14.
+- **Coefficients**: `zpars` at 7 metallicities is bit-identical; `star` for 210 stars and 84 helium stars is within 4.2e-16
+  of the model on glibc's rounding, and 1.4e-15 of the accurate model.
+- **Integer powers**: gfortran's `x**n` gave exactly square-and-multiply's value, for 400 arguments at each of 12
+  exponents, so 1.1.0's `powi` and the Fortran agree, and neither is a cause of residue here. Both miss the correctly
+  rounded power often: in 109 of 400 at n = 3, and 381 of 400 at n = 40. That is ADR 002 row 11, measured.
+
+| Grid | Model on | Type differs | Within 1e-12 | Within 1e-9 | Worst |
+|---|---|---:|---:|---:|---|
+| winds | glibc | 0 of 1,056 | 1,047 | 1,056 | 1.7e-11 |
+| winds | MPFR | 0 of 1,056 | 1,046 | 1,054 | 5.7e-8 |
+| constant mass | glibc | 0 of 1,104 | 935 | 945 | see below |
+| constant mass | MPFR | 0 of 1,104 | 935 | 945 | see below |
+
+**The 159 constant-mass rows past 1e-9 are all accounted for**, and 1.1.0's CHANGELOG had named each cause:
+- 96 massless remnants: 1.1.0 reports no core where SSE leaves M_c,max in the variable.
+- 3 rows at 250 M☉, Z = 10⁻⁴, where SSE's R_TMS fit is negative and its radius NaN; 1.1.0 floors it.
+- 60 rows near phase ends, where `evolv1` steps past an event that 1.1.0's constant-mass path locates exactly. This was a
+  claim, and is now checked: the model's own integrator at η = 0 agrees with the Fortran to 1e-9 in every row but the 3 NaNs.
+
+**A difference from Hurley's original that 1.1.0 did not record.** Besides the two mass caps, `star.f` gives a star of 100
+M☉ or more no nuclear timescale past helium ignition; at constant mass the original then stops with a FATAL ERROR. COSMIC
+comments that rule out with the caps, and 1.1.0 follows it. The comparison from 100 M☉ up uses a build without the three.
+
+The grids are rebuilt: 1.1.0's CHANGELOG gives its ranges (1,056 and 966 rows), not its rows.
+
+## P3 — 1.x JSON (2026-12-18, bayan in cyrius 6.7.21)
+
+`scripts/probes/p3_json.py`, on x86_64 ELF, aarch64 (qemu) and PE (wine):
+- **1,644 documents of the 26 serde types, 0 differ.** The model writes each from the types' recorded Rust declarations
+  (`model/jsontext.py`); a Cyrius driver parses it with bayan, walks the tree and writes it back, each leaf as its declared
+  type, byte for byte. They include every enum variant, `TaraError`'s tagged form, `null` options, empty and nested arrays,
+  f32 fields, escapes, controls and non-ASCII text.
+- **80,040 f64 and f32 values, 0 differ**, the non-finite ones written `null`.
+
+The model's float text was itself checked against **25,837 values recorded from the real serde_json and Rust** by bayan's
+own oracle (zmij 1.0.23, the formatter 1.1.0 locks): 0 differ. That check found a slip in the first version of the model,
+which wrote `1.8e16` where serde_json writes `1.8e+16`.
+
+Not covered, because it is the codecs' work (M1 onward): missing fields, wrong types and refusals.
+
+## P5 — what SSE will cost (2026-12-18)
+
+`scripts/probes/p5_cost.py` counts each SSE bench's transcendentals in the model and multiplies by each primitive's cost in
+Cyrius, timed over arguments logged from SSE. It is a floor: arithmetic and calls come on top.
+
+- **A step of the wind integrator makes about 102 transcendental calls**, 73 of them `pow` and 16 `powi` (the Sun to 20 Gyr:
+  943 steps).
+- **Cost a call**, ns: `exp` 46, `ln` 57, `log10` 82, `pow` 151, and 151 at an integer exponent.
+
+| Bench | 1.1.0, ns | transcendentals | floor in Cyrius, ns | against 1.1.0 |
+|---|---:|---:|---:|---:|
+| `sse_zams_luminosity` | 58 | 8 | 1,142 | 19.7× |
+| `sse_t_bgb` | 67 | 2 | 233 | 3.5× |
+| `sse_ms_properties` | 901 | 64 | 8,786 | 9.8× |
+| `sse_model_new` | 2,613 | 129 | 18,030 | 6.9× |
+| `sse_timescales` | 4,214 | 206 | 28,781 | 6.8× |
+| `sse_evolve_constant_mass_core_he_burning` | 4,952 | 258 | 36,037 | 7.3× |
+| `sse_evolve` (main sequence) | 19,456 | 1,349 | 185,988 | 9.6× |
+| `sse_evolve_core_he_burning` | 1,277,896 | 62,202 | 8,728,281 | 6.8× |
+| `sse_evolve_tp_agb` | 1,708,797 | 83,656 | 11,729,781 | 6.9× |
+| `sse_evolve_white_dwarf` | 1,295,295 | 96,688 | 13,557,049 | 10.5× |
+| `sse_model_evolve_track_40_ages` | 1,561,634 | 97,168 | 13,624,895 | 8.7× |
+
+**What it means**: expect SSE in Cyrius at about 7 to 10 times 1.1.0's time, and 9–14 ms for a late-phase `evolve` with
+winds. Speed is measured, not gated (plan §9). `pow` and `powi` are 94–95 % of the integrator's floor, so the two ways to
+lower it are the plan's own: fewer calls (splitting `star`, 2.1) and a faster correctly rounded integer power.
+
+**Read the costs to about 15 %.** The host was busy with another session's work (load average 13.5 on 16 threads) and the
+processes' minima spread 43–75 %. The least values are 6–18 % above kimiya's record from a quiet host (39, 77 and 133 ns for
+`exp`, `log10` and `pow`), so the floors above are, if anything, slightly high.

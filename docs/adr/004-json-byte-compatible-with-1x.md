@@ -1,6 +1,6 @@
 # 004 — JSON byte-compatible with 1.x
 
-**Status**: Accepted (D6). P3 verifies the forms before M1; its result is appended here.
+**Status**: Accepted (D6), its forms verified by P3
 **Date**: 2026-12-18
 
 ## Context
@@ -19,7 +19,8 @@ value its reader keeps:
 - `#[serde(default)]`: a 1.0.x `StellarState` without `stellar_type`, `mass_solar` or `core_mass_solar` reads with their
   defaults, and `SseOptions` without `reimers_eta` or `helium_wind` reads 0.5;
 - floats as their shortest round-trip text, binary64 or binary32 by the field's type (`bayan_f64_to_json_serde`,
-  `bayan_f32_to_json_serde`); a non-finite float writes `null`, which no reader takes.
+  `bayan_f32_to_json_serde`); a non-finite float writes `null`, which no reader takes. Large exponents are written
+  `1.5e+16`, with the sign.
 
 **The versions that define 1.x's bytes**, recorded from `rust-old/Cargo.lock` so they outlive it (the lockfile is not
 tracked in git):
@@ -34,6 +35,12 @@ tracked in git):
 
 - **Positive** — 1.x documents read unchanged, and a soorat consumer sees the same bytes.
 - **Negative** — 26 codecs to write and test by hand; each type needs a byte round-trip test.
+
+## P3's result (2026-12-18)
+
+1,644 documents of the 26 types, written by the model from their recorded Rust declarations, came back byte for byte through
+bayan's tree and printers on the three targets, and so did 80,040 single values. The model's float text equals 25,837 values
+recorded from serde_json with zmij 1.0.23 ([port-parity.md](../development/port-parity.md), P3).
 
 ## Alternatives considered
 

@@ -23,10 +23,10 @@ CLASSES = ("A", "B", "C", "D", "T", "F")
 
 # ── shortest round-trip digits, by exact search ─────────────────────────────────────────────────────────────────────
 
-def shortest_digits(x, single=False):
+def shortest_digits(x, single=False, even=False):
     """(digits, k) with |x| = 0.d1d2… × 10^k: the fewest decimal digits that read back as x, the nearest such value, and
-    on a tie the larger one, which is core::fmt's rule (flt2dec's shortest mode). x is finite and non-zero; `single`
-    means a binary32 value. The search is exact rational arithmetic, so it shares nothing with a printer it checks."""
+    on a tie the larger one, which is core::fmt's rule (flt2dec's shortest mode), or with `even` the one ending in an even
+    digit, which is zmij's, serde_json's formatter. x is finite and non-zero; `single` means a binary32 value. The search is exact rational arithmetic, so it shares nothing with a printer it checks."""
     x = abs(x)
     b = M.f32_bits(x) if single else M.bits(x)
     of = M.from_bits32 if single else M.from_bits
@@ -49,7 +49,7 @@ def shortest_digits(x, single=False):
         q = v // unit
         best = [c for c in (q, q + 1) if c > 0 and inside(c * unit)]
         if best:
-            c = min(best, key=lambda c: (abs(c * unit - v), -c))
+            c = min(best, key=lambda c: (abs(c * unit - v), c % 2 if even else -c))
             text = str(c)
             return text.rstrip("0"), k + len(text) - n
     raise AssertionError(f"no short form of {x!r}")
@@ -68,6 +68,23 @@ def rust_display(x, single=False):
     if k <= 0:
         return f"{sign}0.{'0' * -k}{d}"
     return sign + (d + "0" * (k - len(d)) if k >= len(d) else f"{d[:k]}.{d[k:]}")
+
+
+def serde_text(x, single=False):
+    """serde_json's text of an f64 field (or an f32 one with `single`): `null` unless finite; positional, always with a
+    fraction, for decimal exponents -5 to 15 (f32: -6 to 12); otherwise `1.5e-7`, `1.5e+16`. Checked against serde_json's
+    own recorded output by scripts/probes/p3_json.py."""
+    if x != x or math.isinf(x):
+        return "null"
+    sign = "-" if math.copysign(1.0, x) < 0 else ""
+    if x == 0:
+        return sign + "0.0"
+    d, k = shortest_digits(x, single, even=True)
+    if not (-6 if single else -5) <= k - 1 <= (12 if single else 15):
+        return f"{sign}{d[0]}{'.' + d[1:] if len(d) > 1 else ''}e{k - 1:+d}"
+    if k <= 0:
+        return f"{sign}0.{'0' * -k}{d}"
+    return f"{sign}{d}{'0' * (k - len(d))}.0" if k >= len(d) else f"{sign}{d[:k]}.{d[k:]}"
 
 
 # ── tokens and rows ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,5 +143,9 @@ def self_checks():
     assert rust_display(M.f32(0.1), single=True) == "0.1" and rust_display(M.f32(16777216.0), single=True) == "16777216"
     # 2^-44 = 5.6843418860808014…e-14, a power of two: …801 lies below its narrow lower gap (2^-98), …802 inside the upper.
     assert rust_display(2.0 ** -44) == "0.00000000000005684341886080802"
+    for x, want in ((1.0, "1.0"), (1e15, "1000000000000000.0"), (1e16, "1e+16"), (1.5e-5, "0.000015"), (1.5e-6, "1.5e-6"),
+                    (-0.0, "-0.0"), (math.inf, "null"), (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308")):
+        assert serde_text(x) == want, (x, serde_text(x))
+    assert serde_text(M.f32(0.1), single=True) == "0.1" and serde_text(M.f32(1e13), single=True) == "1e+13"
     for x in (0.1, 1 / 3, 5e-324, 1.5e300, 2.0 ** -1022, 2.0 ** 60, 9.5e-7):      # every form reads back
         assert float(rust_display(x)) == x and M.from_decimal(rust_display(x)) == x, x

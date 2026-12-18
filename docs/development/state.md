@@ -16,16 +16,32 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | Part | Status |
 |---|---|
 | M0 part 1: steps 0–3 (freeze, scaffold, repairs, ADRs 001–005, manifest) | done 2026-12-18 (a62d326) |
-| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18, awaiting the maintainer's commit |
-| M0 part 3: the SSE model, `libm_model`, the Fortran build; P3–P6 | next |
-| M0 part 4: `gates.sh`, the ledgers, upstream drafts; CI runs the gates | — |
+| M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18 (814a8a6) |
+| M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18, awaiting the maintainer's commit |
+| M0 part 4: `gates.sh`, the ledgers, upstream drafts; CI runs the gates | next |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
+### M0 part 3, 2026-12-18
+
+- **The SSE model** (`scripts/oracle/model/`): 1.1.0's five SSE files in Python, under their Rust names. `model_check.py`
+  compares each of 116 functions with its Rust twin (the same float literals, the same number of calls to each function).
+- **Hurley's Fortran** (`scripts/oracle/fortran/`): fetched at pinned commits and hashes, never committed, and built twice:
+  as it is, and without its three 100 M☉ rules for the rows from there up.
+- **`sse_ref.py`** compares the model, the model on glibc's rounding, and the Fortran. The plan's `libm_model.py` is the
+  `"libm"` backend of `model/num.py`, so there is no separate file.
+- **P3–P6 pass** ([port-parity.md](port-parity.md)), and P2 was rerun with 544,284 arguments logged from SSE:
+  - P4: correct rounding changes no stellar type and moves no value by more than 5.7e-8; every pinned row holds.
+  - P6: the model and the Fortran agree on type in all 2,160 grid rows.
+  - P5: expect SSE at about 7–10 times 1.1.0's time.
+  - P3: all 26 types' documents come back byte for byte.
+- **Three corrections to what was written down**: both pinned tests compare at 1e-9, not one at 1e-10; `Cargo.lock` was
+  never tracked; and 1.1.0 also leaves out a third 100 M☉ rule of Hurley's, following COSMIC, which its notes do not say.
+
 ### M0 part 2, 2026-12-18
 
-- **The spec's record** (D12): 164 facts read from `rust-old/` by a tokenizer and item parser (`rustsrc.py`). Its counts
+- **The spec's record** (D12): 164 facts (171 since part 3) read from `rust-old/` by a tokenizer and item parser (`rustsrc.py`). Its counts
   equal the plan's separate `grep` survey: 147 consts (31 public), 108 public functions, 14 public structs, 13 public
   enums, 26 serde types, 230 `powf`, 64 `powi`, 16 events, 211 `#[test]`s and 57 benches. The record also holds each Rust
   file's sha256, so an edit to `rust-old/` fails `spec_facts.py --check`.
@@ -35,8 +51,7 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
   it runs the tests.
 - **Literals** (D19): `scripts/literals.py` holds every float literal in `src/` to the spec's values. No hand-written
   module exists yet, so its per-function check has run only on its self-test.
-- **P1, P2 and P7 pass** ([port-parity.md](port-parity.md)). P1 settled D19's layout: named fields. P2 still needs the
-  arguments the SSE model passes (part 3).
+- **P1, P2 and P7 pass** ([port-parity.md](port-parity.md)). P1 settled D19's layout: named fields.
 
 ### M0 part 1, 2026-12-18
 
@@ -90,6 +105,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M0 part 3: the Python model of SSE, transcribed from the Rust text (the largest piece of M0); `libm_model.py`; Hurley's
-Fortran at a pinned AMUSE commit; then P4 (how far correct rounding moves SSE), P5 (its cost), P6 (the Fortran against the
-32 pinned rows) and P3 (the 1.x JSON forms).
+M0 part 4, the last of M0: `scripts/gates.sh` on three targets, with CI running it; `surface_parity.py`,
+`rust_test_ledger.py` and `upstream_ledger.py`; and the upstream draft for the array field type (plan §10, L1). L1 needs a
+second look first: named fields (P1) removed the reason tara had for it. Then M1, the foundation.

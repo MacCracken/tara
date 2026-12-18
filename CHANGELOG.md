@@ -17,6 +17,9 @@ until the release milestone.
   golden corpus and of `src/constants.cyr` and `src/sse_data.cyr`, the literal checker, and the verifier of ganita's
   correctly rounded tier (2,690,357 arguments on each of three targets, all correctly rounded). `tests/parity.tcyr`
   replays the corpus, and `dist/tara.cyr` is the first bundle.
+- **M0 part 3, the SSE model** (`scripts/oracle/model/`, `sse_ref.py`): 1.1.0's SSE in correctly rounded Python, checked
+  against Hurley's Fortran: the same stellar type in all 2,160 rows of two grids. Correct rounding changes no stellar type
+  and moves no value by more than 5.7e-8, and 1.1.0's 32 pinned SSE rows hold.
 - ADRs 001–005: the port and its decisions, the divergence register, correct rounding, JSON compatibility, and SSE's
   references.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 57 benchmarks as the Rust column.

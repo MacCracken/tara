@@ -18,8 +18,8 @@ lib/ganita.cyr), and `powi(x, n)` as tara computes it: `pow_cr(x, n)`, and `x * 
 
 The argument families are ganita 1.5.0's scripts/oracle/cr_verify.py's (kimiya's, rasayan's and mastishk's before it),
 seeded and deterministic, cut to a total per function with every special, hard and fast-path-failing case kept, plus
-tara's own: the ranges its call sites reach, from the spec's formulas and its coefficient tables. The arguments the SSE
-model really passes are logged and added when the model exists (M0 part 3).
+tara's own: the ranges its call sites reach, from the spec's formulas and its coefficient tables; and the arguments SSE
+really passes, logged by the model over sse_ref.py's stars (88 wind runs to 20 Gyr and 92 constant-mass stars, 12 ages each).
 
 References are computed in parallel; the targets run one at a time, so wine and qemu never overlap.
 """
@@ -288,6 +288,41 @@ SHARED = {"exp": args_exp, "expm1": args_expm1, "ln": args_log, "log10": args_lo
 OWN = {"exp": tara_exp, "expm1": tara_expm1, "ln": tara_ln, "log10": tara_log10, "pow": tara_pow, "powi": tara_powi}
 
 
+def sse_log(job):
+    """{function: arguments} the SSE model passes while evolving one star: every distinct one, or an even sample of `cap`."""
+    from model import evolv, giant, hrdiag, num, sse
+    z, m, ages, eta, cap = job
+    seen = {}
+    num.log(num.CR, seen)
+    c, opts = giant.GbCoeffs(z), sse.SseOptions(reimers_eta=eta)
+    if eta > 0:
+        evolv.evolve(c, 1, m, [ages[-1]], opts)
+    else:
+        for a in ages:
+            hrdiag.evolve(c, m, a, opts)
+    out = {}
+    for name, args in seen.items():
+        args = sorted(args, key=lambda a: tuple(bits(v) if isinstance(v, float) else v for v in a))
+        out["pow" if name == "powf" else name] = args[::max(1, len(args) // cap)]
+    return out
+
+
+def sse_arguments(pool, quick):
+    """{function: sorted distinct arguments} over sse_ref.py's two grids of stars."""
+    import sse_ref
+    jobs = []
+    for masses, eta in ((sse_ref.WIND_M, 0.5), (sse_ref.CONST_M, 0.0)):
+        rows = sse_ref.grid(masses)
+        stars = [rows[i:i + 12] for i in range(0, len(rows), 12)]
+        jobs += [(s[0][0], s[0][1], [r[2] for r in s], eta, 3000) for s in (stars[::11] if quick else stars)]
+    merged = {}
+    for got in pool.imap_unordered(sse_log, jobs, chunksize=2):
+        for name, args in got.items():
+            merged.setdefault(name, set()).update(args)
+    return {n: sorted((a if len(a) == 2 else a[0] for a in s), key=lambda a: (bits(a[0]), a[1]) if isinstance(a, tuple)
+                      else (bits(a), 0)) for n, s in merged.items()}
+
+
 def cut(rng, sections, total):
     """Every forced section whole, and a fixed sample of the rest, to about `total` arguments."""
     whole = sum(len(s) for t, s in sections if t in FORCED)
@@ -299,7 +334,7 @@ def cut(rng, sections, total):
 
 def prepare(job):
     """(sections, arguments, references, accurate-path arguments, their references) of one function: one worker each."""
-    name, quick = job
+    name, quick, logged = job
     k = list(FUNCS).index(name)
     shared = SHARED[name](random.Random(1001 + k), limits())
     disp = [tuple(map(fb, a)) if isinstance(a, tuple) else fb(a) for a in DISPATCH.get(name, [])]
@@ -308,7 +343,7 @@ def prepare(job):
     own = [(f"tara: {t}", s) for t, s in OWN[name](random.Random(7001 + k))]
     own = cut(random.Random(2101 + k), own, sum(len(s) for _, s in own) // (QUICK if quick else 1))
     sections, xs = [], []
-    for t, s in shared + own:
+    for t, s in shared + own + [("SSE's own arguments", logged)]:
         sections.append((t, len(xs), len(xs) + len(s)))
         xs += s
     acc = [] if name == "powi" else shared[0][1] + [xs[i] for i in random.Random(77).sample(
@@ -471,8 +506,9 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     M.self_checks()
     failed = False
-    with multiprocessing.Pool(min(len(names), os.cpu_count() or 1)) as pool:
-        jobs = pool.imap(prepare, [(n, quick) for n in names])
+    with multiprocessing.Pool(min(6, os.cpu_count() or 1)) as pool:
+        logged = sse_arguments(pool, quick)
+        jobs = pool.imap(prepare, [(n, quick, logged.get(n, [])) for n in names])
         build(targets, FUNCS[opt["--tamper"]][0] if "--tamper" in opt else -1)
         print(f"cr_verify: {'quick' if quick else 'full'}; MPFR {M.VERSION}; targets {', '.join(targets)}"
               + (f"; TAMPERED: {opt['--tamper']}" if "--tamper" in opt else ""))
@@ -504,7 +540,8 @@ def main():
                 print(f"{name:6} {t:8} {len(xs):9,} args, {len(bad)} mismatches; accurate path {len(acc):,}, {len(bacc)}; "
                       f"fast path {len(bfast)} differ, fell back {slow:,}; {cross} differ from {targets[0]}")
             own = sum(b - a for t, a, b in sections if t.startswith("tara:"))
-            print(f"       {own:,} of them tara's own ranges" + (f"; {exact:,} also against the exact rational power"
+            sse = sum(b - a for t, a, b in sections if t.startswith("SSE"))
+            print(f"       {own:,} of them tara's own ranges, {sse:,} logged from SSE" + (f"; {exact:,} also against the exact rational power"
                                                                if exact else ""))
     print(f"signalling NaN, reported only: pow(sNaN, 0), pow(1, sNaN), pow(sNaN, 2) = {snan_note(targets[0])}")
     print(f"cr_verify: {time.time() - t0:.0f} s; "
