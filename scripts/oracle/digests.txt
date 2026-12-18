@@ -2,5 +2,7 @@
 # rounded value does not depend on the host, so a mismatch is a changed generator, spec record or model.
 4dcba13cdbb99d7fb726c7a6e4468e713532bb4123298a3edeb3b78218c76c1a  constants.tsv
 af771e9f405db2eaed545375905a1d1f832893bb0ebdfe0a6310f8407cbe17e5  error.tsv
+3d3a7395261d6be117c342d4a56d9d048b0258ca262733a0acf4c1584c8a0df9  json.tsv
+fb71e704c529fe2365f4e9c5b3631523e7562504d9c6427837b880342ab8b07e  logging.tsv
 8fdcda9a4757ba3bba970ef109d13cc23a6cf431f675a48272c57409f5b011a5  math.tsv
-94d6214fcdf9d00456f39fb8e865eee6723ba04a92f88c76ac96182c9dbb7a48  modules.txt
+b7905daf4e441655263f3fde8f927756e584191d4580bba3365040f331880929  modules.txt

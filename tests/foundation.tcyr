@@ -1,9 +1,11 @@
-# foundation.tcyr — owned memory, errors, and the float helpers' agreement with the stdlib's. Values are
+# foundation.tcyr — owned memory, errors and their JSON, and the float helpers' agreement with the stdlib's. Values are
 # parity.tcyr's.
 
 include "src/mathx.cyr"
 include "src/owned.cyr"
+include "src/logging.cyr"
 include "src/error.cyr"
+include "src/json.cyr"
 
 var edges: f64[8] = {0.0, -0.0, 1.0, -1.0, 2.5, 0.000001, 1000000.0, 0.0};
 
@@ -107,7 +109,7 @@ fn refusals() {
     var p = b.ptr;
     var n = b.len;
     assert_eq(_tara_buf_append(&b, "this text is too long for what is left of it, so it must grow", 61, 1),
-        TARA_ERR_OUT_OF_MEMORY, "the second is refused");
+      TARA_ERR_OUT_OF_MEMORY, "the second is refused");
     assert(b.ptr == p && b.len == n, "the buffer is as it was");
     var c: TaraBuf;
     assert_eq(_tara_buf_clone(&c, &b, 1), TARA_ERR_OUT_OF_MEMORY, "a refused clone");
@@ -167,6 +169,182 @@ fn errors() {
     return 0;
 }
 
+# A region hands out room of any size, keeps what it handed out, and gives every block back at once.
+fn regions() {
+    test_group("regions");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var r: TaraRegion;
+    _tara_region_init(&r);
+    _tara_region_drop(&r);
+    assert_eq(fl_live_count(), live, "an empty region holds nothing");
+    var at: i64[400];
+    var i = 0;
+    while (i < 400) {
+        at[i] = alloc_via(&r, 1 + i * 37);             # as a library uses it: through its Allocator
+        memset(at[i], i, 1 + i * 37);
+        i = i + 1;
+    }
+    var bad = 0;
+    i = 0;
+    while (i < 400) {
+        if (load8(at[i]) != (i & 255) || load8(at[i] + i * 37) != (i & 255) || (at[i] & 7) != 0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "400 pieces of 1 to 14,764 bytes stay apart, each 8-aligned");
+    assert(fl_live_count() - live < 14, "in a block for each doubling");
+    var p = alloc_via(&r, 16);
+    store64(p, 77);
+    store64(p + 8, 88);
+    var q = realloc_via(&r, p, 16, 64);
+    assert(q != p && load64(q) == 77 && load64(q + 8) == 88, "a piece moves with its contents");
+    assert_eq(free_via(&r, q), 0, "freeing one piece does nothing");
+    assert_eq(alloc_via(&r, 0), 0, "no room for nothing");
+    assert_eq(r.refused, 0, "... which is no refusal");
+    assert_eq(alloc_via(&r, 0x7FFFFFFFFFFFFFF0), 0, "a size past the limit is refused");
+    assert_eq(r.refused, 1, "... and noted");
+    reset_via(&r);
+    assert_eq(fl_live_count(), live, "every block was given back");
+    memset(alloc_via(&r, 100000), 7, 100000);
+    assert_eq(r.at, r.end, "a piece larger than any block so far fills one of its own");
+    _tara_region_drop(&r);
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+    return 0;
+}
+
+# 1 when the text of `b` is the C string `s`.
+#must_use
+fn holds(b: *TaraBuf, s: cstring): i64 {
+    return b.len == strlen(s) && memeq(b.ptr, s, b.len) == 1;
+}
+
+# Each of 1.1.0's errors, and each of the port's own, written and read back.
+# rust src/error.rs: tara_error_serde_roundtrip
+fn error_json() {
+    test_group("errors as JSON");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var texts: i64[9];
+    texts[TARA_ERR_INVALID_PARAMETER] = "bad mass";
+    texts[TARA_ERR_MATH] = "overflow";
+    texts[TARA_ERR_SPECTRAL] = "no lines";
+    texts[TARA_ERR_MODEL] = "diverged";
+    texts[TARA_ERR_IO] = "file not found";
+    texts[TARA_ERR_OUT_OF_MEMORY] = "";
+    texts[TARA_ERR_DESERIALIZE] = "a \"quoted\" name";
+    texts[TARA_ERR_BUFFER_TOO_SMALL] = "short";
+    var one: TaraError;
+    var two: TaraError;
+    var why: TaraError;
+    var first: TaraBuf;
+    var second: TaraBuf;
+    tara_error_init(&one, 0);
+    tara_error_init(&two, 0);
+    tara_error_init(&why, 0);
+    tara_buf_init(&first, 0);
+    tara_buf_init(&second, 0);
+    var bad = 0;
+    var code = TARA_ERR_INVALID_PARAMETER;
+    while (code <= TARA_ERR_BUFFER_TOO_SMALL) {
+        first.len = 0;
+        second.len = 0;
+        tara_error_set(&one, code, texts[code], strlen(texts[code]));
+        if (tara_error_to_json(&one, &first) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (tara_error_from_json(&two, first.ptr, first.len, &why) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (tara_error_to_json(&two, &second) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (second.len != first.len || memeq(first.ptr, second.ptr, first.len) == 0) { bad = bad + 1; }
+        if (two.code != code || holds(_tara_error_msg(&two), texts[code]) == 0) { bad = bad + 1; }
+        assert_streq(shown(&two), shown(&one), "the same text after a round trip");
+        code = code + 1;
+    }
+    assert_eq(bad, 0, "eight errors come back byte for byte");
+
+    var keep = second.len;
+    tara_error_set(&one, TARA_ERR_NONE, 0, 0);
+    assert_eq(tara_error_to_json(&one, &second), TARA_ERR_INVALID_PARAMETER, "no error has no JSON");
+    tara_error_set(&one, 99, "x", 1);
+    assert_eq(tara_error_to_json(&one, &second), TARA_ERR_INVALID_PARAMETER, "nor has an unknown code");
+    assert_eq(second.len, keep, "... and nothing is written");
+
+    tara_error_set(&two, TARA_ERR_MODEL, "kept", 4);
+    var doc = "{\"MathError\":1}";
+    assert_eq(tara_error_from_json(&two, doc, strlen(doc), &why), TARA_ERR_DESERIALIZE, "a number is no message");
+    assert_eq(two.code, TARA_ERR_MODEL, "a refused document leaves the code as it was");
+    assert_eq(holds(_tara_error_msg(&two), "kept"), 1, "... and the message");
+    assert_streq(shown(&why), "deserialize error: MathError: expected a string", "... and the reason names the field");
+    tara_error_from_json(&two, "{\"MathError\" 1}", 15, &why);
+    assert_streq(shown(&why), "deserialize error: expected ':' after key at byte 13", "a malformed one says where");
+    assert_eq(tara_error_from_json(&two, "{}", 2, 0), TARA_ERR_DESERIALIZE, "no record for the reason: the code alone");
+    assert_eq(tara_error_from_json(&two, 0, 0, &why), TARA_ERR_DESERIALIZE, "no document");
+    assert_eq(tara_error_from_json(&two, "{}", -1, &why), TARA_ERR_DESERIALIZE, "a negative length");
+    tara_error_drop(&one);
+    tara_error_drop(&two);
+    tara_error_drop(&why);
+    tara_buf_drop(&first);
+    tara_buf_drop(&second);
+    assert_eq(fl_live_count(), live, "every block was given back");
+    assert_eq(fl_poison_violations(), 0, "... and none was overrun");
+    return 0;
+}
+
+# Memory refused at any point of a read or a write is TARA_ERR_OUT_OF_MEMORY, with the output as it was.
+fn json_refusals() {
+    test_group("JSON without memory");
+    fl_poison_enable();
+    var doc = "{\"ModelError\":\"a message that is longer than the one the record holds, so that it must grow\"}";
+    var e: TaraError;
+    var why: TaraError;
+    var out: TaraBuf;
+    tara_error_init(&e, 0);
+    tara_error_init(&why, 0);
+    tara_buf_init(&out, 0);
+    tara_error_set(&e, TARA_ERR_MATH, "kept", 4);
+    var room = "a block big enough for any reason that a read gives, so that setting it needs none";
+    tara_error_set(&why, TARA_ERR_MATH, room, strlen(room));
+    var live = fl_live_count();
+    var n = 0;
+    var bad = 0;
+    var code = TARA_ERR_OUT_OF_MEMORY;
+    while (code == TARA_ERR_OUT_OF_MEMORY && n < 100) {
+        fl_fail_after(n);
+        code = tara_error_from_json(&e, doc, strlen(doc), &why);
+        fl_fail_after(-1);
+        if (code != TARA_ERR_NONE) {
+            if (e.code != TARA_ERR_MATH || holds(_tara_error_msg(&e), "kept") == 0) { bad = bad + 1; }
+            if (fl_live_count() != live || why.code != code || why.msg.len == 0) { bad = bad + 1; }
+        }
+        n = n + 1;
+    }
+    assert_eq(code, TARA_ERR_NONE, "the read succeeds once nothing is refused");
+    assert(n > 1, "... and needed memory");
+    assert_eq(bad, 0, "until then the record is as it was, with a reason and no block left");
+    n = 0;
+    code = TARA_ERR_OUT_OF_MEMORY;
+    while (code == TARA_ERR_OUT_OF_MEMORY && n < 100) {
+        fl_fail_after(n);
+        code = tara_error_to_json(&e, &out);
+        fl_fail_after(-1);
+        if (code != TARA_ERR_NONE && out.len != 0) { bad = bad + 1; }
+        n = n + 1;
+    }
+    assert_eq(code, TARA_ERR_NONE, "so does the write");
+    assert(n > 1 && bad == 0, "... after refusals that wrote nothing");
+    assert_eq(holds(&out, doc), 1, "and it is the document that was read");
+    var used = alloc_used();
+    n = 0;
+    while (n < 1000) {
+        out.len = 0;
+        tara_error_from_json(&e, doc, strlen(doc), &why);
+        tara_error_to_json(&e, &out);
+        n = n + 1;
+    }
+    assert_eq(alloc_used(), used, "1,000 round trips take nothing from the heap that never frees");
+    tara_error_drop(&e);
+    tara_error_drop(&why);
+    tara_buf_drop(&out);
+    return 0;
+}
+
 # Runs the suite.
 fn main() {
     alloc_init();
@@ -174,6 +352,9 @@ fn main() {
     buffers();
     refusals();
     errors();
+    regions();
+    error_json();
+    json_refusals();
     return assert_summary();
 }
 

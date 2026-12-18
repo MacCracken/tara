@@ -9,6 +9,9 @@ include "lib/alloc.cyr"
 include "lib/freelist.cyr"
 include "lib/string.cyr"
 include "lib/bayan.cyr"
+include "lib/math.cyr"
+include "lib/fnptr.cyr"
+include "lib/str.cyr"
 
 # --- mathx.cyr ---
 
@@ -334,6 +337,244 @@ fn _tara_buf_clone(dst: *TaraBuf, src: *TaraBuf, esize): i64 {
     return TARA_ERR_NONE;
 }
 
+# The longest text bayan writes for an f64 is Display's 327 bytes (the negative smallest subnormal's); it asks for 330.
+const _TARA_F64_TEXT = 336;
+
+# Appends x as Rust's `{}` writes an f64: positional, never an exponent.
+#must_use
+fn _tara_buf_display(b: *TaraBuf, x: f64): i64 {
+    var text[_TARA_F64_TEXT];
+    return _tara_buf_append(b, &text, bayan_f64_to_display(load64(&x), &text), 1);
+}
+
+# Scratch memory given back all at once: blocks of the freelist, handed out in pieces. Its first five words are an
+# Allocator (lib/alloc.cyr's layout), so a region's address is one, for a library that takes its allocator as an
+# argument. `refused` is 1 once an allocation failed.
+struct TaraRegion { alloc_fn; realloc_fn; free_fn; reset_fn; state; block; at; end; refused; }
+
+# The first block's bytes: the freelist's largest class. Each later one is at least twice the last.
+const _TARA_REGION_BLOCK = 4096;
+
+# Makes `r` an empty region. It allocates nothing.
+fn _tara_region_init(r: *TaraRegion): i64 {
+    r.alloc_fn = &_tara_region_alloc;
+    r.realloc_fn = &_tara_region_realloc;
+    r.free_fn = &_tara_region_free;
+    r.reset_fn = &_tara_region_drop;
+    r.state = r;
+    r.block = 0;
+    r.at = 0;
+    r.end = 0;
+    r.refused = 0;
+    return 0;
+}
+
+# `size` bytes of `r`, 8-aligned, or 0 when the freelist refuses another block. Each block starts with the address of
+# the one before it.
+fn _tara_region_alloc(r: *TaraRegion, size): i64 {
+    if (size <= 0) { return 0; }
+    var n = (size + 7) & (0 - 8);
+    if (n > r.end - r.at) {
+        var want = 2 * (r.end - r.block);
+        if (want < _TARA_REGION_BLOCK) { want = _TARA_REGION_BLOCK; }
+        if (want < n + 8) { want = n + 8; }
+        var p = 0;
+        if (size <= _TARA_BUF_MAX) { p = fl_alloc(want); }
+        if (p == 0) {
+            r.refused = 1;
+            return 0;
+        }
+        store64(p, r.block);
+        r.block = p;
+        r.at = p + 8;
+        r.end = p + want;
+    }
+    var out = r.at;
+    r.at = out + n;
+    return out;
+}
+
+# A piece of `size` bytes that starts with what `old` held; `old` stays until the region is dropped.
+fn _tara_region_realloc(r: *TaraRegion, old, old_size, size): i64 {
+    var p = _tara_region_alloc(r, size);
+    var n = old_size;
+    if (size < n) { n = size; }
+    if (p != 0 && old != 0 && n > 0) { memcpy(p, old, n); }
+    return p;
+}
+
+# Nothing: a piece is given back with its region.
+fn _tara_region_free(r: *TaraRegion, p): i64 {
+    return 0;
+}
+
+# Frees every block of `r` and leaves it empty.
+fn _tara_region_drop(r: *TaraRegion): i64 {
+    var p = r.block;
+    while (p != 0) {
+        var before = load64(p);
+        fl_free(p);
+        p = before;
+    }
+    return _tara_region_init(r);
+}
+
+# --- logging.cyr ---
+
+# logging.cyr — tara's log events and the level they pass at (D9, ADR 002 row 8), on lib/sakshi.cyr. The whole file is
+# compiled only with `-D TARA_LOGGING`, 1.1.0's `logging` feature.
+#
+# Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
+# sakshi's, so it is the whole process's, as Rust's subscriber is; a program that sets sakshi up itself needs nothing
+# from here. A consumer that defines TARA_LOGGING adds `sakshi` to its own stdlib leaves.
+
+#ifdef TARA_LOGGING
+# The level already set by tara_log_init or tara_log_init_dev, or -1.
+var _tara_log_level = -1;
+
+# Sets the log level from the environment variable TARA_LOG, or to `warn` when it is unset or not understood. The first
+# call of this or tara_log_init_dev decides; a later one changes nothing. Returns the level in force.
+#
+# TARA_LOG is a comma-separated list. An item is a level, `trace` `debug` `info` `warn` `error` `off` in any case or 5
+# to 0, or `tara=<level>`, where `tara` alone means trace. The last `tara` item wins, then the last level; a list with
+# no item is off. Anything else, such as one module's level or another library's, is refused with a warning.
+#
+# Call it before starting threads: it sets a level the whole process shares.
+fn tara_log_init(): i64 {
+    return _tara_log_start(SK_WARN);
+}
+
+# tara_log_init for development: the same, with `debug` for the level when TARA_LOG does not say.
+fn tara_log_init_dev(): i64 {
+    return _tara_log_start(SK_DEBUG);
+}
+
+# Sets the level once, from TARA_LOG, or to `otherwise`. Returns the level in force.
+fn _tara_log_start(otherwise): i64 {
+    if (_tara_log_level >= 0) { return _tara_log_level; }
+    var text = getenv("TARA_LOG");
+    var level = 0 - 1;
+    if (text != 0) { level = _tara_log_list(text, strlen(text)); }
+    _tara_log_level = level;
+    if (level < 0) { _tara_log_level = otherwise; }
+    sakshi_set_level(_tara_log_level);
+    if (text != 0 && level < 0) {
+        var ev: TaraBuf;
+        if (_tara_event(&ev, SK_WARN, "tara::logging", "TARA_LOG not understood — using the default") == 1) {
+            _tara_event_send(&ev, SK_WARN);
+        }
+    }
+    return _tara_log_level;
+}
+
+# The level the `n` bytes at `p`, a TARA_LOG value, ask for, or -1 when they are refused.
+#must_use
+fn _tara_log_list(p, n): i64 {
+    var all = 0;                 # the last level on its own: off until one comes
+    var own = 0 - 1;             # the last `tara` item's
+    var at = 0;
+    while (at < n) {
+        var end = at;
+        while (end < n && load8(p + end) != 44) { end = end + 1; }
+        var q = p + at;
+        var len = end - at;
+        if (len >= 4 && memeq(q, "tara", 4) == 1 && (len == 4 || load8(q + 4) == 61)) {
+            own = SK_TRACE;
+            if (len > 5) { own = _tara_log_word(q + 5, len - 5, 1); }
+            if (own < 0) { return 0 - 1; }
+        } elif (len > 0) {
+            all = _tara_log_word(q, len, 0);
+            if (all < 0) { return 0 - 1; }
+        }
+        at = end + 1;
+    }
+    if (own >= 0) { return own; }
+    return all;
+}
+
+# The level the `n` bytes at `p`, at least one, name: a number, with `plus` after an optional `+` as Rust parses one, or
+# a word in any ASCII case. -1 for anything else.
+#must_use
+fn _tara_log_word(p, n, plus): i64 {
+    var k = 0;
+    if (plus == 1 && n > 1 && load8(p) == 43) { k = 1; }
+    var v = 0;
+    while (k < n && load8(p + k) >= 48 && load8(p + k) <= 57) {
+        if (v <= SK_TRACE) { v = v * 10 + load8(p + k) - 48; }
+        k = k + 1;
+    }
+    if (k == n) {
+        if (v > SK_TRACE) { return 0 - 1; }
+        return v;
+    }
+    v = 0;
+    while (v <= SK_TRACE) {
+        if (_tara_log_same(p, n, _tara_log_name(v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return 0 - 1;
+}
+
+# 1 when the `n` bytes at `p` are the lowercase word `w` in any ASCII case.
+#must_use
+fn _tara_log_same(p, n, w: cstring): i64 {
+    if (strlen(w) != n) { return 0; }
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        if (c != load8(w + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# The word for a level, 0 to 5.
+#must_use
+#pure
+fn _tara_log_name(level): cstring {
+    match level {
+        SK_ERROR => { return "error"; }
+        SK_WARN => { return "warn"; }
+        SK_INFO => { return "info"; }
+        SK_DEBUG => { return "debug"; }
+        SK_TRACE => { return "trace"; }
+        _ => { return "off"; }
+    }
+    return "off";
+}
+
+# Starts an event of 1.1.0's `tracing`: makes `ev`, a new buffer, hold "<target>: <message>". Returns 1, or 0 with
+# nothing built when `level` is filtered out. On 1, add the event's fields, then call _tara_event_send, which frees
+# it. A piece of text that memory refuses is left out.
+#must_use
+fn _tara_event(ev: *TaraBuf, level, target: cstring, message: cstring): i64 {
+    if (level > sakshi_get_level()) { return 0; }
+    tara_buf_init(ev, 0);
+    var e = _tara_buf_cstr(ev, target) | _tara_buf_cstr(ev, ": ") | _tara_buf_cstr(ev, message);
+    return 1;
+}
+
+# Adds the field " <key>=<text>".
+fn _tara_event_text(ev: *TaraBuf, key: cstring, text: cstring): i64 {
+    var e = _tara_buf_cstr(ev, " ") | _tara_buf_cstr(ev, key) | _tara_buf_cstr(ev, "=");
+    return e | _tara_buf_cstr(ev, text);
+}
+
+# Adds the field " <key>=<x>", x as Rust's `{}` writes it.
+fn _tara_event_f64(ev: *TaraBuf, key: cstring, x: f64): i64 {
+    return _tara_event_text(ev, key, "") | _tara_buf_display(ev, x);
+}
+
+# Sends the event to sakshi at `level` and frees it.
+fn _tara_event_send(ev: *TaraBuf, level): i64 {
+    if (level == SK_WARN) { sakshi_warn(ev.ptr, ev.len); }
+    if (level == SK_DEBUG) { sakshi_debug(ev.ptr, ev.len); }
+    if (level == SK_TRACE) { sakshi_trace(ev.ptr, ev.len); }
+    return tara_buf_drop(ev);
+}
+#endif
+
 # --- error.cyr ---
 
 # error.cyr — tara's errors (D7, ADR 002 row 2): a code for the program, and the text Rust 1.1.0's `TaraError`
@@ -454,24 +695,309 @@ fn tara_error_display(err: *TaraError, out: *TaraBuf): i64 {
     return e;
 }
 
-# The longest Display text of an f64 is 327 bytes (the negative smallest subnormal's); bayan asks for 330.
-const _TARA_F64_TEXT = 336;
+# Appends what star.rs's `invalid` says of a rejected value: "<name> must be <requirement>, got <value>", the value as
+# Rust's `{}` writes an f64.
+#must_use
+fn _tara_error_rejected(b: *TaraBuf, name: cstring, requirement: cstring, value: f64): i64 {
+    var e = _tara_buf_cstr(b, name);
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, " must be "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, requirement); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, ", got "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_display(b, value); }
+    return e;
+}
 
-# Makes `err` the InvalidParameter of a rejected value: "<name> must be <requirement>, got <value>", the value as
-# Rust's `{}` writes an f64 (star.rs's `invalid`). Returns TARA_ERR_INVALID_PARAMETER.
+# Makes `err` the InvalidParameter of a rejected value, and warns of it (star.rs's `invalid`). Returns
+# TARA_ERR_INVALID_PARAMETER.
 fn _tara_error_invalid(err: *TaraError, name: cstring, requirement: cstring, value: f64): i64 {
     tara_error_set(err, TARA_ERR_INVALID_PARAMETER, 0, 0);
-    if (err == 0) { return TARA_ERR_INVALID_PARAMETER; }
-    var m: *TaraBuf = _tara_error_msg(err);
-    var text[_TARA_F64_TEXT];
-    var n = bayan_f64_to_display(load64(&value), &text);
-    var e = _tara_buf_cstr(m, name);
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, " must be "); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, requirement); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, ", got "); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_append(m, &text, n, 1); }
-    if (e != TARA_ERR_NONE) { m.len = 0; }
+    if (err != 0) {
+        var m: *TaraBuf = _tara_error_msg(err);
+        if (_tara_error_rejected(m, name, requirement, value) != TARA_ERR_NONE) { m.len = 0; }
+    }
+    #ifdef TARA_LOGGING
+    var ev: TaraBuf;
+    if (_tara_event(&ev, SK_WARN, "tara::star", "invalid parameter: ") == 1) {
+        var e = _tara_error_rejected(&ev, name, requirement, value);
+        _tara_event_text(&ev, "parameter", name);
+        _tara_event_f64(&ev, "value", value);
+        _tara_event_send(&ev, SK_WARN);
+    }
+    #endif
     return TARA_ERR_INVALID_PARAMETER;
+}
+
+# --- json.cyr ---
+
+# json.cyr — the parts every type's JSON codec is made of (D6, ADR 004), and TaraError's codec, the first.
+#
+# A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
+# function reads what serde_json reads. Both return TARA_ERR_NONE or the code of what went wrong, and change their
+# output only when they succeed.
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each appends to `out` and returns TARA_ERR_NONE or TARA_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a failure it
+# puts `out.len` back.
+
+# Appends `"name":`, with a comma before it unless it is the object's first field.
+#must_use
+fn _tara_json_put_key(out: *TaraBuf, name: cstring): i64 {
+    var e = TARA_ERR_NONE;
+    if (out.len > 0 && load8(out.ptr + out.len - 1) != 123) { e = _tara_buf_cstr(out, ","); }
+    return e | _tara_json_put_name(out, name) | _tara_buf_cstr(out, ":");
+}
+
+# Appends `"name"`: a field's name or a unit variant, which need no escapes.
+#must_use
+fn _tara_json_put_name(out: *TaraBuf, name: cstring): i64 {
+    return _tara_buf_cstr(out, "\"") | _tara_buf_cstr(out, name) | _tara_buf_cstr(out, "\"");
+}
+
+# Appends x in its shortest form that reads back, `null` for a NaN or an infinity.
+#must_use
+fn _tara_json_put_f64(out: *TaraBuf, x: f64): i64 {
+    var text[_TARA_F64_TEXT];
+    return _tara_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
+}
+
+# Appends the integer n, which is not negative.
+#must_use
+fn _tara_json_put_int(out: *TaraBuf, n): i64 {
+    var text[24];
+    var at = 23;
+    store8(&text + at, 48 + n % 10);
+    while (n >= 10) {
+        n = n / 10;
+        at = at - 1;
+        store8(&text + at, 48 + n % 10);
+    }
+    return _tara_buf_append(out, &text + at, 24 - at, 1);
+}
+
+# Appends the `n` bytes at `p`, UTF-8 as a Rust String is, as a JSON string: the two-letter escapes, `\u00xx` for the
+# other control characters, everything else as it is.
+#must_use
+fn _tara_json_put_text(out: *TaraBuf, p, n): i64 {
+    var e = _tara_buf_cstr(out, "\"");
+    var from = 0;
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c < 32 || c == 34 || c == 92) {
+            e = e | _tara_buf_append(out, p + from, k - from, 1) | _tara_json_put_escape(out, c);
+            from = k + 1;
+        }
+        k = k + 1;
+    }
+    return e | _tara_buf_append(out, p + from, n - from, 1) | _tara_buf_cstr(out, "\"");
+}
+
+# Appends the escape of the byte c, which is below 32, a quote or a backslash.
+#must_use
+fn _tara_json_put_escape(out: *TaraBuf, c): i64 {
+    var short = 0;
+    if (c == 34 || c == 92) { short = c; }
+    if (c == 8) { short = 98; }
+    if (c == 9) { short = 116; }
+    if (c == 10) { short = 110; }
+    if (c == 12) { short = 102; }
+    if (c == 13) { short = 114; }
+    var text[8];
+    store8(&text, 92);
+    if (short != 0) {
+        store8(&text + 1, short);
+        return _tara_buf_append(out, &text, 2, 1);
+    }
+    var hex = "0123456789abcdef";
+    store8(&text + 1, 117);
+    store8(&text + 2, 48);
+    store8(&text + 3, 48);
+    store8(&text + 4, 48 + (c >> 4));
+    store8(&text + 5, load8(hex + (c & 15)));
+    return _tara_buf_append(out, &text, 6, 1);
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
+# every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
+#
+#     var r: TaraJson;
+#     var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 2);
+#     var mass: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "mass_solar"));
+#     var sub = _tara_json_int(&r, _tara_json_field(&r, v, 1, "spectral_subclass"), 0, 255);
+#     if (_tara_json_close(&r) == TARA_ERR_NONE) { … fill the output … }
+#
+# Text read from the tree lives until _tara_json_close frees it, so a codec with a String copies it first.
+
+# A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
+# last looked up.
+struct TaraJson { mem: TaraRegion; code; err; name; }
+
+# The region inside `r`, which holds the tree.
+#must_use
+fn _tara_json_mem(r: *TaraJson): *TaraRegion {
+    var p = r;
+    return p + offsetof(TaraJson, mem);
+}
+
+# Parses the `n` bytes at `p`, one JSON value with blanks around it, for `r`. Returns the tree's root, or 0 when the
+# bytes are not that or memory ran out. Pair it with _tara_json_close, whatever it returns.
+fn _tara_json_open(r: *TaraJson, p, n, err: *TaraError): i64 {
+    _tara_region_init(_tara_json_mem(r));
+    r.code = TARA_ERR_NONE;
+    r.err = err;
+    r.name = "";
+    if (p == 0 || n < 0) { return _tara_json_refuse(r, "no document"); }
+    var ps[_JP_STATE_SIZE];
+    var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads
+    var v = bayan_json_v_parse_opts_a(_tara_json_mem(r), &ps, p, n, keep, 0);
+    if (v != 0) { return v; }
+    _tara_json_refuse(r, bayan_json_state_error(&ps));
+    if (err == 0 || r.code != TARA_ERR_DESERIALIZE) { return 0; }
+    var m: *TaraBuf = _tara_error_msg(err);
+    var e = _tara_buf_cstr(m, " at byte ") | _tara_json_put_int(m, bayan_json_state_error_pos(&ps));
+    if (e != TARA_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# Frees the tree. Returns the read's outcome: TARA_ERR_NONE, TARA_ERR_DESERIALIZE or TARA_ERR_OUT_OF_MEMORY.
+fn _tara_json_close(r: *TaraJson): i64 {
+    _tara_region_drop(_tara_json_mem(r));
+    return r.code;
+}
+
+# Fails the read, unless it has failed already: "<field>: <why>" goes to the caller's record. Returns 0.
+fn _tara_json_refuse(r: *TaraJson, why: cstring): i64 {
+    if (r.code != TARA_ERR_NONE) { return 0; }
+    r.code = TARA_ERR_DESERIALIZE;
+    if (r.mem.refused == 1) { r.code = TARA_ERR_OUT_OF_MEMORY; }
+    tara_error_set(r.err, r.code, r.name, strlen(r.name));
+    if (r.err == 0) { return 0; }
+    var m: *TaraBuf = _tara_error_msg(r.err);
+    var e = TARA_ERR_NONE;
+    if (m.len > 0) { e = _tara_buf_cstr(m, ": "); }
+    e = e | _tara_buf_cstr(m, why);
+    if (e != TARA_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# The node `v` as a struct of `n` fields, which serde reads from an object by name or an array by position: v, or 0 when
+# it is neither.
+fn _tara_json_struct(r: *TaraJson, v, n): i64 {
+    if (bayan_json_v_is_obj(v)) { return v; }
+    if (bayan_json_v_is_arr(v) && bayan_json_v_arr_len(v) <= n) { return v; }
+    return _tara_json_refuse(r, "expected an object with the type's fields");
+}
+
+# Field `i`, named `name`, of the struct node `v`: its node, or 0 when it is absent or the read has failed. An object
+# that names it twice is refused; names the type does not have are passed over.
+fn _tara_json_field(r: *TaraJson, v, i, name: cstring): i64 {
+    if (r.code != TARA_ERR_NONE) { return 0; }
+    r.name = name;
+    if (bayan_json_v_is_arr(v)) { return bayan_json_v_arr_get(v, i); }
+    if (bayan_json_v_obj_count_by_cstr(v, name) > 1) { return _tara_json_refuse(r, "given twice"); }
+    return bayan_json_v_obj_get_by_cstr(v, name);
+}
+
+# The node `v` of an `Option` field: v, or 0 for None, which is `null` or no such field. serde refuses an array that
+# stops short of one; in 1.1.0's types a required field always follows, and refuses it.
+#must_use
+fn _tara_json_option(v): i64 {
+    if (bayan_json_v_is_null(v)) { return 0; }
+    return v;
+}
+
+# Refuses the node `v` as not `what`, or as missing. Returns 0.
+fn _tara_json_not(r: *TaraJson, v, what: cstring): i64 {
+    if (v == 0) { return _tara_json_refuse(r, "missing"); }
+    return _tara_json_refuse(r, what);
+}
+
+# The node `v` as an f64: any JSON number that rounds to a finite one.
+fn _tara_json_f64(r: *TaraJson, v): f64 {
+    var x: f64 = bayan_json_v_float(v);          # 0 for anything but a number
+    if (bayan_json_v_is_float(v) || bayan_json_v_is_int(v) || bayan_json_v_is_uint(v)) {
+        if (f64_is_finite(x) == 0) { _tara_json_refuse(r, "the number is out of range"); }
+    } else {
+        _tara_json_not(r, v, "expected a number");
+    }
+    return x;
+}
+
+# The node `v` as an integer from `low` to `high`. A number with a point or an exponent is none, whatever its value.
+fn _tara_json_int(r: *TaraJson, v, low, high): i64 {
+    if (bayan_json_v_is_int(v)) {
+        var n = bayan_json_v_int(v);
+        if (n >= low && n <= high) { return n; }
+        return _tara_json_refuse(r, "the integer is out of range");
+    }
+    return _tara_json_not(r, v, "expected an integer");
+}
+
+# The node `v` as text: the `Str` in the tree, or 0.
+fn _tara_json_text(r: *TaraJson, v): i64 {
+    if (bayan_json_v_is_str(v)) { return bayan_json_v_str(v); }
+    return _tara_json_not(r, v, "expected a string");
+}
+
+# The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.
+fn _tara_json_variant(r: *TaraJson, v, name, count): i64 {
+    var s = 0;
+    if (bayan_json_v_is_str(v)) { s = bayan_json_v_str(v); }
+    if (bayan_json_v_obj_len(v) == 1 && bayan_json_v_is_null(bayan_json_v_obj_val(v, 0))) {
+        s = bayan_json_v_obj_key(v, 0);
+    }
+    if (s == 0) { return _tara_json_not(r, v, "expected a variant's name"); }
+    return _tara_json_named(r, s, name, 0, count - 1);
+}
+
+# The k in `first` to `last` whose name, the C string `name(k)`, is the Str `s`.
+fn _tara_json_named(r: *TaraJson, s, name, first, last): i64 {
+    var k = first;
+    while (k <= last) {
+        var w = fncall1(name, k);
+        if (strlen(w) == str_len(s) && memeq(w, str_data(s), str_len(s)) == 1) { return k; }
+        k = k + 1;
+    }
+    return _tara_json_refuse(r, "no variant has that name");
+}
+
+# ── TaraError ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the error as JSON to `out`: serde's tagged form, `{"MathError":"overflow"}`. The port's own codes are written
+# the same way, which 1.x does not read. A record that is no error, or has a code this build does not know, is
+# TARA_ERR_INVALID_PARAMETER.
+fn tara_error_to_json(err: *TaraError, out: *TaraBuf): i64 {
+    var code = err.code;
+    if (code < TARA_ERR_INVALID_PARAMETER || code > TARA_ERR_BUFFER_TOO_SMALL) { return TARA_ERR_INVALID_PARAMETER; }
+    var m: *TaraBuf = _tara_error_msg(err);
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, tara_error_name(code));
+    e = e | _tara_json_put_text(out, m.ptr, m.len) | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of an error into `out`, an initialised record, whose message's buffer is kept.
+# Returns TARA_ERR_NONE, or TARA_ERR_DESERIALIZE or TARA_ERR_OUT_OF_MEMORY with `out` as it was and the reason in `err`,
+# which may be 0 and is not `out`.
+fn tara_error_from_json(out: *TaraError, p, n, err: *TaraError): i64 {
+    var r: TaraJson;
+    var v = _tara_json_open(&r, p, n, err);
+    if (bayan_json_v_obj_len(v) != 1) { _tara_json_refuse(&r, "expected one variant's name and its text"); }
+    var code = TARA_ERR_NONE;
+    if (r.code == TARA_ERR_NONE) {
+        var key = bayan_json_v_obj_key(v, 0);
+        code = _tara_json_named(&r, key, &tara_error_name, TARA_ERR_INVALID_PARAMETER, TARA_ERR_BUFFER_TOO_SMALL);
+        if (code != TARA_ERR_NONE) { r.name = tara_error_name(code); }
+    }
+    var s = _tara_json_text(&r, bayan_json_v_obj_val(v, 0));
+    if (r.code == TARA_ERR_NONE && _tara_buf_reserve(_tara_error_msg(out), str_len(s), 1) != TARA_ERR_NONE) {
+        r.mem.refused = 1;
+        _tara_json_refuse(&r, "no room for the message");
+    }
+    if (r.code == TARA_ERR_NONE) { tara_error_set(out, code, str_data(s), str_len(s)); }
+    return _tara_json_close(&r);
 }
 
 # --- sse_data.cyr ---

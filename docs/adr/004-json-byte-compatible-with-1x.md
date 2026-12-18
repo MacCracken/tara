@@ -42,6 +42,21 @@ tracked in git):
 bayan's tree and printers on the three targets, and so did 80,040 single values. The model's float text equals 25,837 values
 recorded from serde_json with zmij 1.0.23 ([port-parity.md](../development/port-parity.md), P3).
 
+## As built (M1 part 2, 2026-12-18)
+
+- **`src/json.cyr`** holds the parts: writers on a `TaraBuf`, and readers on bayan's tree. A codec is a list of fields; its
+  reader keeps the first thing wrong and answers once at the end, with a message that names the field or the byte.
+- **The reader's rules are serde's**, transcribed from the sources of serde_json 1.0.157 and serde_derive 1.0.230
+  (`scripts/oracle/model/jsonread.py`), read as text: an object by name or an array by position, a repeated field refused
+  and an unknown one passed over, `Option` absent from an object but not from an array, a unit variant as `"G"` or
+  `{"G":null}`, an integer field without a point, and no number that overflows. The golden module `json` holds 2,219 rows, 908
+  of them refusals.
+- **Two things bayan refuses and serde passes over** are in ADR 002 row 16. The sibling ports list three more, which bayan
+  1.11 and its parse options have since settled: an integer `-0`, integers past i64, and repeated keys in a member nobody reads.
+- **A read frees everything it took.** The tree lives in blocks of the freelist that go back together (`TaraRegion`), so it
+  takes nothing from the stdlib's heap, which never frees.
+- `TaraError`'s codec is in `json.cyr`, not `error.cyr`, because the reader's record has to be declared first.
+
 ## Alternatives considered
 
 - **`#derive` JSON.** Rejected for the missing forms above, and because it writes f32 fields widened.

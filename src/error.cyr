@@ -116,22 +116,34 @@ fn tara_error_display(err: *TaraError, out: *TaraBuf): i64 {
     return e;
 }
 
-# The longest Display text of an f64 is 327 bytes (the negative smallest subnormal's); bayan asks for 330.
-const _TARA_F64_TEXT = 336;
+# Appends what star.rs's `invalid` says of a rejected value: "<name> must be <requirement>, got <value>", the value as
+# Rust's `{}` writes an f64.
+#must_use
+fn _tara_error_rejected(b: *TaraBuf, name: cstring, requirement: cstring, value: f64): i64 {
+    var e = _tara_buf_cstr(b, name);
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, " must be "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, requirement); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(b, ", got "); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_display(b, value); }
+    return e;
+}
 
-# Makes `err` the InvalidParameter of a rejected value: "<name> must be <requirement>, got <value>", the value as
-# Rust's `{}` writes an f64 (star.rs's `invalid`). Returns TARA_ERR_INVALID_PARAMETER.
+# Makes `err` the InvalidParameter of a rejected value, and warns of it (star.rs's `invalid`). Returns
+# TARA_ERR_INVALID_PARAMETER.
 fn _tara_error_invalid(err: *TaraError, name: cstring, requirement: cstring, value: f64): i64 {
     tara_error_set(err, TARA_ERR_INVALID_PARAMETER, 0, 0);
-    if (err == 0) { return TARA_ERR_INVALID_PARAMETER; }
-    var m: *TaraBuf = _tara_error_msg(err);
-    var text[_TARA_F64_TEXT];
-    var n = bayan_f64_to_display(load64(&value), &text);
-    var e = _tara_buf_cstr(m, name);
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, " must be "); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, requirement); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_cstr(m, ", got "); }
-    if (e == TARA_ERR_NONE) { e = _tara_buf_append(m, &text, n, 1); }
-    if (e != TARA_ERR_NONE) { m.len = 0; }
+    if (err != 0) {
+        var m: *TaraBuf = _tara_error_msg(err);
+        if (_tara_error_rejected(m, name, requirement, value) != TARA_ERR_NONE) { m.len = 0; }
+    }
+    #ifdef TARA_LOGGING
+    var ev: TaraBuf;
+    if (_tara_event(&ev, SK_WARN, "tara::star", "invalid parameter: ") == 1) {
+        var e = _tara_error_rejected(&ev, name, requirement, value);
+        _tara_event_text(&ev, "parameter", name);
+        _tara_event_f64(&ev, "value", value);
+        _tara_event_send(&ev, SK_WARN);
+    }
+    #endif
     return TARA_ERR_INVALID_PARAMETER;
 }

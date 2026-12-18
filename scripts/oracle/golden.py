@@ -95,7 +95,9 @@ def i(x): return f"i:{int(x)}"
 def e(enum, variant): return f"e:{enum}.{variant}"
 def err(variant): return f"E:{variant}"
 def v(n): return f"v:{n}"
-def s(text): return "s:" + "".join(chr(c) if 0x21 <= c <= 0x7E and c != 0x25 else f"%{c:02X}" for c in text.encode())
+def s(text):
+    raw = text if isinstance(text, bytes) else text.encode()
+    return "s:" + "".join(chr(c) if 0x21 <= c <= 0x7E and c != 0x25 else f"%{c:02X}" for c in raw)
 
 
 NONE = "n:"

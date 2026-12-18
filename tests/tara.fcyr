@@ -1,18 +1,198 @@
-# tara fuzz harness
+# tara.fcyr — fuzzing what reads untrusted input: the JSON readers (ADR 004) and TARA_LOG (D9).
+#
+# `cyrius fuzz --poison=ab --bounds` runs it. Each of 60,000 seeded inputs is a seed document or list with a few bytes
+# changed, or random bytes. Beyond not crashing: an accepted document is written back and read again to the same bytes,
+# a refused one gives a reason and changes nothing, and neither leaves a block behind.
 
-# Fuzz target: checks the `len` bytes at `data`; returns 0 when they are handled.
-fn fuzz_main(data, len) {
-    if (len == 0) { return 0; }
+#define TARA_LOGGING
+
+include "src/mathx.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var read = 0;
+
+# The next pseudo-random integer in 0 to n - 1 (xorshift64*).
+fn below(n): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return ((state * 0x2545F4914F6CDD1D) >> 1) % n;
+}
+
+# Counts a broken promise, and says which the first few times.
+fn expect(held, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 10) { println(what); }
     return 0;
 }
 
-# Runs fuzz_main once on a fixed input and reports it.
+# The seeds, three for each reader: TaraError documents, struct documents, TARA_LOG lists.
+fn seed(k): cstring {
+    match k {
+        0 => { return "{\"MathError\":\"overflow\"}"; }
+        1 => { return " {\"Io\" : \"a\\u00e9\\ud83d\\ude00\\n\\\"\"} "; }
+        2 => { return "{\"Deserialize\":\"\"}"; }
+        3 => { return "[1.5e-3, 255, {\"V\":null}]"; }
+        4 => { return "{\"b\":7,\"x\":[{\"a\":[]},{\"\":1,\"\":2},1e999,-0],\"c\":\"K\",\"a\":18446744073709551615}"; }
+        5 => { return "{\"c\":{\"M\":null},\"b\":null,\"a\":1.7976931348623157e308}"; }
+        6 => { return "debug,tara=warn"; }
+        7 => { return "tara=TRACE,info,,05"; }
+        _ => { return ",tara,Off,tara="; }
+    }
+    return "";
+}
+
+# Fills `buf`, of `cap` bytes, with an input for `reader`, 0 to 2: one of its seeds under up to four edits, or one time
+# in eight random bytes. Returns its length.
+fn input(buf, cap, reader): i64 {
+    var n = 0;
+    if (below(8) == 0) {
+        n = below(40);
+        var i = 0;
+        while (i < n) {
+            store8(buf + i, below(256));
+            i = i + 1;
+        }
+        return n;
+    }
+    var s = seed(3 * reader + below(3));
+    n = strlen(s);
+    memcpy(buf, s, n);
+    var edits = below(5);
+    while (edits > 0) {
+        var at = below(n + 1);
+        var what = below(4);
+        var c = below(256);
+        if (below(4) > 0) { c = load8("{}[]:,\"\\0123456789.eE+-ntua= \t" + below(31)); }
+        if (what == 0 && at < n) { store8(buf + at, c); }
+        if (what == 1 && at < n) {
+            memmove(buf + at, buf + at + 1, n - at - 1);
+            n = n - 1;
+        }
+        if (what == 2 && n < cap) {
+            memmove(buf + at + 1, buf + at, n - at);
+            store8(buf + at, c);
+            n = n + 1;
+        }
+        if (what == 3 && below(4) == 0) { n = at; }
+        edits = edits - 1;
+    }
+    return n;
+}
+
+# A name for the variant reader: K, G, M and V.
+fn letter(k): cstring {
+    return "K\0G\0M\0V" + 2 * k;
+}
+
+# TaraError's reader and writer on the `n` bytes at `p`.
+fn fuzz_error(p, n): i64 {
+    var one: TaraError;
+    var two: TaraError;
+    var why: TaraError;
+    var first: TaraBuf;
+    var second: TaraBuf;
+    tara_error_init(&one, 0);
+    tara_error_init(&two, 0);
+    tara_error_init(&why, 0);
+    tara_buf_init(&first, 0);
+    tara_buf_init(&second, 0);
+    tara_error_set(&one, TARA_ERR_MODEL, "kept", 4);
+    var e = tara_error_from_json(&one, p, n, &why);
+    if (e == TARA_ERR_NONE) {
+        read = read + 1;
+        expect(why.code == TARA_ERR_NONE, "a document read gives no reason");
+        expect(tara_error_to_json(&one, &first) == TARA_ERR_NONE, "it is written");
+        expect(tara_error_from_json(&two, first.ptr, first.len, 0) == TARA_ERR_NONE, "and read again");
+        expect(tara_error_to_json(&two, &second) == TARA_ERR_NONE, "and written again");
+        expect(first.len == second.len && memeq(first.ptr, second.ptr, first.len) == 1, "to the same bytes");
+    } else {
+        expect(e == TARA_ERR_DESERIALIZE && why.code == e && why.msg.len > 0, "a refusal gives its reason");
+        expect(one.code == TARA_ERR_MODEL && one.msg.len == 4, "and changes nothing");
+    }
+    tara_error_drop(&one);
+    tara_error_drop(&two);
+    tara_error_drop(&why);
+    tara_buf_drop(&first);
+    tara_buf_drop(&second);
+    return 0;
+}
+
+# The struct and scalar readers on the `n` bytes at `p`: three fields of a made-up type, f64, Option of u8 and variant.
+fn fuzz_struct(p, n): i64 {
+    var why: TaraError;
+    tara_error_init(&why, 0);
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, &why), 3);
+    var a: f64 = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "a"));
+    var b = 0;
+    var has = _tara_json_option(_tara_json_field(&r, v, 1, "b"));
+    if (has != 0) { b = _tara_json_int(&r, has, 0, 255); }
+    var c = _tara_json_variant(&r, _tara_json_field(&r, v, 2, "c"), &letter, 4);
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) {
+        read = read + 1;
+        expect(f64_is_finite(a) == 1 && b >= 0 && b <= 255 && c >= 0 && c < 4, "every field is in range");
+        var out: TaraBuf;
+        tara_buf_init(&out, 0);
+        expect(_tara_json_put_f64(&out, a) == TARA_ERR_NONE, "a number is written");
+        var back: f64 = _tara_json_f64(&r, _tara_json_open(&r, out.ptr, out.len, 0));
+        expect(_tara_json_close(&r) == TARA_ERR_NONE && load64(&back) == load64(&a), "and read back to the bit");
+        tara_buf_drop(&out);
+    } else {
+        expect(e == TARA_ERR_DESERIALIZE && why.msg.len > 0, "a refused struct gives its reason");
+    }
+    return tara_error_drop(&why);
+}
+
+# TARA_LOG's reader on the `n` bytes at `p`: a level or a refusal, which an empty item before or after does not change.
+fn fuzz_log(p, n): i64 {
+    var level = _tara_log_list(p, n);
+    expect(level >= -1 && level <= SK_TRACE, "a level or a refusal");
+    var more[600];
+    store8(&more, 44);
+    memcpy(&more + 1, p, n);
+    store8(&more + 1 + n, 44);
+    expect(_tara_log_list(&more, n + 2) == level, "the same with commas around it");
+    if (level >= 0) { read = read + 1; }
+    return 0;
+}
+
+# Runs the harness: 0, or 1 when a promise was broken.
 fn main() {
     alloc_init();
-    fuzz_main("test", 4);
-    println("fuzz: ok");
-    return 0;
+    fl_poison_enable();
+    var live = fl_live_count();
+    var k = 0;
+    while (k < 60000) {
+        var text[512];
+        var n = input(&text, 512, k % 3);
+        var p = fl_alloc(n + 1);            # a block of its own, so that a write past the input is caught
+        memcpy(p, &text, n);
+        match k % 3 {
+            0 => { fuzz_error(p, n); }
+            1 => { fuzz_struct(p, n); }
+            _ => { fuzz_log(p, n); }
+        }
+        fl_free(p);
+        k = k + 1;
+    }
+    expect(fl_live_count() == live, "no block is left");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block");
+    expect(read > 12000, "a fair part of the inputs is read");
+    print("fuzz: 60000 inputs, ", 20);
+    print_num(read);
+    print(" read, ", 7);
+    print_num(bad);
+    println(" broken promises");
+    return bad > 0;
 }
 
-var r = main();
-sys_exit_group(r);
+var exit_code = main();
+sys_exit_group(exit_code);

@@ -19,11 +19,32 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M0 part 2: the oracle core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`); P1, P2, P7 | done 2026-12-18 (814a8a6) |
 | M0 part 3: the SSE model, the Fortran build; P3–P6, and P2 on SSE's arguments | done 2026-12-18 (1165a08, whose title says part 4) |
 | M0 part 4: `gates.sh`, the ledgers, the upstream review; CI runs the gates. **M0 is complete** | done 2026-12-18 (bcba10d) |
-| M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18, awaiting the maintainer's commit |
-| M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for the JSON reader and `TARA_LOG` | next |
-| M2–M8 | — |
+| M1 part 1: `mathx`, `owned`, `error`; the golden `math` and `error` modules; `constants.rs`'s tests | done 2026-12-18 (bde5c68) |
+| M1 part 2: `json` with the error codec, `logging`, and the fuzz harness for both readers. **M1 is complete** | done 2026-12-18, awaiting the maintainer's commit |
+| M2: the closed-form modules (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge`) | next |
+| M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M1 part 2, 2026-12-18
+
+- **`src/json.cyr`**: the writers and readers every codec is made of, and `TaraError`'s codec. `StarBuilder`, with a codec in
+  the parity suite until `star.cyr` lands, exercises the struct, `Option` and enum forms. f32 fields, arrays and serde's
+  defaults come with their first types (M5–M7).
+- **The models come from the sources**: serde_json's reader and tracing-subscriber's filter list are transcribed from the
+  versions `Cargo.lock` pins, read as text. They were checked against what rasayan recorded from the real crates: 1,145
+  reader decisions and 111 filter lists, 0 differ.
+- **1.1.0 did not read back its own JSON exactly**: 2,178 of 20,000 values between 1e-3 and 1e10 came back 1 ulp off. The port
+  reads every one to the bit (ADR 002 row 15).
+- **`src/logging.cyr`**: 1.1.0's events and `TARA_LOG`, on sakshi alone, compiled in only with `-D TARA_LOGGING`.
+- **`owned.cyr`** gained `TaraRegion`, scratch memory given back all at once, so that a read leaves nothing on the stdlib's
+  heap, which never frees.
+- **`tests/tara.fcyr`** fuzzes both readers: 60,000 seeded inputs, about 16,000 of them read.
+- **Ledgers**: 1.1.0's 16 log events joined its gated surface (360 items now), and the test ledger can record a test of
+  something an ADR 002 row drops.
+- **Planted faults**: 35 in the new code, one at a time. Four were missed: two showed holes in the tests, now closed, one a
+  rule no type can reach, now removed, and one changes nothing a caller can see. The run checks an unmodified copy first,
+  because its first version counted a test that was failing without any fault.
 
 ### M1 part 1, 2026-12-18
 
@@ -124,16 +145,17 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Source
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
-- **Cyrius port**: `mathx`, `owned`, `error`, and the generated constants and SSE tables; the scaffold binary and fuzz stub.
+- **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, and the generated constants and SSE tables; the scaffold
+  binary.
 
 ## Tests
 
-Three suites: `constants`, `foundation`, and `parity`, which replays the golden corpus (5,934 rows). The Rust test ledger
-stands at 4 of 212 (200 unit, 11 integration, 1 doc).
+Four suites: `constants`, `foundation`, `logging`, and `parity`. The last two replay the golden corpus (446 and 8,153 rows).
+One fuzz harness. The Rust test ledger stands at 6 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist; for tests, assert and bench.
+stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench.
 
 ## Consumers
 
@@ -141,5 +163,5 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M1 part 2, the rest of the foundation: `json.cyr` on bayan's tree with the first codec (`TaraError`'s), `logging.cyr`
-behind `-D TARA_LOGGING`, and fuzzing of both readers. `error.rs` and `logging.rs` land then.
+M2, the closed-form modules: the physics of eight Rust files, 150 items of the public surface and 98 tests, each with its
+golden rows, its JSON codec and its bench twins. It starts with the types the others use, `star` and `classification`.

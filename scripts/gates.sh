@@ -135,7 +135,8 @@ fi
 run build '^OK|OK \(' cyrius build src/main.cyr build/tara
 run scaffold-runs '^tara ready$' ./build/tara
 run distlib-check 'current: dist/tara.cyr' cyrius distlib --check
-# The bundle as a consumer takes it: included alone, built without a warning, and run on each target.
+# The bundle as a consumer takes it: included alone, built without a warning, and run on each target; then with events,
+# taking its level from the environment.
 cat > "$OUT/consumer.cyr" <<'C'
 include "dist/tara.cyr"
 
@@ -143,6 +144,10 @@ alloc_init();
 var gm: f64 = TARA_GM_SUN;
 fmt_hex(load64(&gm));
 println(" tara bundle ready");
+#ifdef TARA_LOGGING
+print_num(tara_log_init());
+println(" is the log level");
+#endif
 sys_exit_group(0);
 C
 for t in elf aarch64 pe; do
@@ -155,6 +160,10 @@ for t in elf aarch64 pe; do
     n=$(warnings "$OUT/steps/consumer-$t-build.out")
     [ "$n" -eq 0 ] || fail "consumer-$t-build ($n warnings)"
     run "consumer-$t" '^441cc70534284d5e tara bundle ready' "${how[@]}" "build/gates/consumer-$t"
+    run "consumer-$t-logging-build" 'OK \(' cyrius build "${flag[@]}" -D TARA_LOGGING build/gates/consumer.cyr "build/gates/consumer-$t-logging"
+    n=$(warnings "$OUT/steps/consumer-$t-logging-build.out")
+    [ "$n" -eq 0 ] || fail "consumer-$t-logging-build ($n warnings)"
+    run "consumer-$t-logging" '^3 is the log level' env TARA_LOG=off,tara=info "${how[@]}" "build/gates/consumer-$t-logging"
 done
 n=$(warnings "$OUT/steps/build.out")
 [ "$n" -eq 0 ] || fail "build ($n warnings)"
@@ -162,6 +171,8 @@ n=$(warnings "$OUT/steps/build.out")
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)
 told() { tr -d '\r' < "$1" | grep -vE '^note:|^warning:lib/|^ +note:'; } # a log less the compiler's own notes
+replays=$(grep -l '_par_summary();' tests/*.tcyr | wc -l) # the suites that replay golden rows; each prints a summary
+clean_summaries() { [ "$(tr -d '\r' < "$1" | grep -cE '^parity summary: [1-9][0-9]* rows, [1-9][0-9]* ok, 0 failing$')" -eq "$replays" ]; }
 for t in elf bounds aarch64 win; do
     [ $t = elf ] && flag=() || flag=("--$t")
     run "test-$t" "^$suites passed, 0 failed\$" cyrius test "${flag[@]}"
@@ -169,11 +180,18 @@ for t in elf bounds aarch64 win; do
     n=$(warnings "$log")
     [ "$n" -eq 0 ] || fail "test-$t ($n warnings)" "$log"
     grep 'parity summary' "$log"
-    grep -qE '^parity summary: [1-9][0-9]* rows, [1-9][0-9]* ok, 0 failing' <(tr -d '\r' < "$log") || fail "test-$t (no clean parity summary)"
+    clean_summaries "$log" || fail "test-$t (a golden suite has no clean summary)"
     if [ $t != elf ] && ! diff <(told "$OUT/steps/test-elf.out") <(told "$log") > "$OUT/steps/test-$t.diff"; then
         fail "test-$t (its output differs from ELF's)" "$OUT/steps/test-$t.diff"
     fi
 done
+
+# The suites again with tara's log events compiled in: every event is built, and nothing else changes.
+run test-logging "^$suites passed, 0 failed\$" cyrius test -D TARA_LOGGING
+log=$OUT/steps/test-logging.out
+n=$(warnings "$log")
+[ "$n" -eq 0 ] || fail "test-logging ($n warnings)" "$log"
+clean_summaries "$log" || fail "test-logging (a golden suite has no clean summary)"
 
 # ── 4. The probes and the correctly rounded tier, on the three targets ──────────────────────────────────────────────
 run probes '^probes: all pass$' bash scripts/probes/run.sh

@@ -108,13 +108,14 @@ fn _par_text_is(w, wn, g, gn): i64 {
     return m == gn;
 }
 
-# One token's value: 16 hex digits of an f64, a decimal integer, or the address of a text, enum or error token's body,
-# whose length is n - 2. Returns (1, value), or (0, 0) if malformed.
+# One token's value: 16 hex digits of an f64, a decimal integer, the address of a text, enum or error token's body,
+# whose length is n - 2, or 0 for None. Returns (1, value), or (0, 0) if malformed.
 #must_use
 fn _par_token(p, n): (i64, i64) {
     if (n < 2 || load8(p + 1) != 58) { return (0, 0); }
     var kind = load8(p);
     if (kind == 115 || kind == 101 || kind == 69) { return (1, p + 2); }
+    if (kind == 110 && n == 2) { return (1, 0); }
     if (n < 3) { return (0, 0); }
     var v = 0;
     var k = 2;

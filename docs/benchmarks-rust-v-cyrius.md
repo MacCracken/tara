@@ -91,3 +91,17 @@ calls them.
 Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load average of 14.72 on 16 threads from another
 session's work, so read them as upper values. P5 timed the same functions, also under load, at 46 (`exp`), 57 (`ln`), 82
 (`log10`) and 151 (`pow`) ns ([port-parity.md](development/port-parity.md)).
+
+## Cyrius only: JSON
+
+`tests/json.bcyr`. 1.1.0 benched no serde, so there is no Rust figure to set these against.
+
+| Operation | ns a call, least of 15 windows |
+|---|---:|
+| write an f64 of about 17 digits | 1,442 |
+| read a document that is one f64 of 16 digits | 315 |
+| write an error with a 46-byte message | 313 |
+| read it back | 663 |
+
+Recorded 2026-12-18 at a load average of 20.54 on 16 threads from another session's work, so read them as upper values. The
+f64's cost is bayan's shortest-digits printer; a document's cost is mostly its numbers.

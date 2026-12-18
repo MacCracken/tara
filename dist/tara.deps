@@ -5,3 +5,6 @@ alloc
 freelist
 string
 bayan
+math
+fnptr
+str

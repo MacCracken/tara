@@ -1,0 +1,125 @@
+# logging.tcyr — tara's log events and TARA_LOG (D9, ADR 002 row 8). It compiles them in whatever the command line says.
+#
+# The golden rows are the levels each TARA_LOG value gives, from the model of tracing-subscriber's filter
+# (scripts/oracle/model/logfilter.py); tests/parity_core.cyr replays them.
+
+#ifndef TARA_LOGGING
+#define TARA_LOGGING
+#endif
+
+include "src/mathx.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "tests/parity_core.cyr"
+
+# The last event sakshi passed on: its level and text, and how many there were.
+var seen = 0;
+var seen_level = 0;
+var seen_text: i64[64];
+
+# sakshi's hook: keeps the event.
+fn on_event(ts, level, category, msg, n, fields): i64 {
+    seen = seen + 1;
+    seen_level = level;
+    if (n > 500) { n = 500; }
+    memcpy(&seen_text, msg, n);
+    store8(&seen_text + n, 0);
+    return 0;
+}
+
+# logging: the level `try_init` or `try_init_dev` takes from the variable's value.
+fn _par_dispatch(fp, n): i64 {
+    var otherwise = 0 - 1;
+    if (_par_eq(fp, n, "logging::try_init") == 1) { otherwise = SK_WARN; }
+    if (_par_eq(fp, n, "logging::try_init_dev") == 1) { otherwise = SK_DEBUG; }
+    if (otherwise < 0) { return 0; }
+    var len = 0;
+    var text = _par_in_text(0, &len);
+    var level = 0 - 1;
+    if (text != 0) { level = _tara_log_list(text, len); }
+    if (level < 0) { level = otherwise; }
+    _par_got(105, level);
+    return 1;
+}
+
+# The first call sets sakshi's level, from this process's own TARA_LOG if it has one; a later one leaves it.
+fn first_call_decides() {
+    test_group("tara_log_init");
+    var want = SK_DEBUG;
+    var text = getenv("TARA_LOG");
+    if (text != 0 && _tara_log_list(text, strlen(text)) >= 0) { want = _tara_log_list(text, strlen(text)); }
+    assert_eq(tara_log_init_dev(), want, "debug, or what TARA_LOG asks for");
+    assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+    assert_eq(tara_log_init(), want, "a second call changes nothing");
+    assert_eq(sakshi_get_level(), want, "... in sakshi either");
+    return 0;
+}
+
+# A rejected value is a warning with 1.1.0's text and fields, sent when the level lets it through.
+fn rejected_value() {
+    test_group("the event of a rejected value");
+    fl_poison_enable();
+    var live = fl_live_count();
+    sakshi_set_level(SK_WARN);
+    seen = 0;
+    var e = _tara_error_invalid(0, "mass_solar", "finite and positive", -1.5);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "rejected");
+    assert_eq(seen, 1, "one event, with or without an error record");
+    assert_eq(seen_level, SK_WARN, "a warning");
+    var want = "tara::star: invalid parameter: mass_solar must be finite and positive, got -1.5";
+    assert_eq(memeq(&seen_text, want, strlen(want)), 1, "its text");
+    assert_streq(&seen_text + strlen(want), " parameter=mass_solar value=-1.5", "its fields");
+    sakshi_set_level(SK_ERROR);
+    _tara_error_invalid(0, "mass_solar", "finite and positive", -1.5);
+    assert_eq(seen, 1, "filtered out, it is not sent");
+    sakshi_set_level(SK_WARN);
+    fl_fail_after(0);
+    _tara_error_invalid(0, "mass_solar", "finite and positive", -1.5);
+    fl_fail_after(-1);
+    assert_streq(&seen_text, "", "without memory it has no text");
+    assert_eq(fl_live_count(), live, "every event was freed");
+    assert_eq(fl_poison_violations(), 0, "... and none overrun");
+    return 0;
+}
+
+# Each level's event reaches sakshi at that level, and only when it is let through.
+fn levels() {
+    test_group("events by level");
+    var level = SK_WARN;
+    var bad = 0;
+    while (level <= SK_TRACE) {
+        if (level != SK_INFO) {                       # no event of 1.1.0's is at info
+            var ev: TaraBuf;
+            sakshi_set_level(level - 1);
+            if (_tara_event(&ev, level, "tara::star", "x") != 0) { bad = bad + 1; }
+            sakshi_set_level(level);
+            seen_level = 0;
+            if (_tara_event(&ev, level, "tara::star", "x") != 1) { bad = bad + 1; }
+            _tara_event_send(&ev, level);
+            if (seen_level != level) { bad = bad + 1; }
+        }
+        level = level + 1;
+    }
+    assert_eq(bad, 0, "warn, debug and trace");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    assert_eq(sakshi_set_emit_hook(&on_event), 0, "the suite's own hook");
+    first_call_decides();
+    rejected_value();
+    levels();
+    test_group("golden levels");
+    assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

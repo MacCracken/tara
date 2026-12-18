@@ -1,0 +1,69 @@
+# json.bcyr — the cost of the JSON layer's parts (ADR 004), from which a document's is added up. criterion has no twin
+# for these: 1.1.0 benched no serde.
+
+include "src/mathx.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+
+const CALLS = 4096;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var xs: f64[256];
+var sink = 0;
+
+# One call by number: 0 writes an f64 of 17 digits, 1 reads a document of one, 2 writes an error, 3 reads one.
+fn call(which, k, err: *TaraError, out: *TaraBuf): i64 {
+    out.len = 0;
+    if (which == 0) { return _tara_json_put_f64(out, xs[k & 255]); }
+    if (which == 1) {
+        var r: TaraJson;
+        var x: f64 = _tara_json_f64(&r, _tara_json_open(&r, "4370.123456789012", 17, 0));
+        return _tara_json_close(&r) ^ load64(&x);
+    }
+    if (which == 2) { return tara_error_to_json(err, out); }
+    var doc = "{\"InvalidParameter\":\"mass_solar must be finite and positive, got -1\"}";
+    return tara_error_from_json(err, doc, strlen(doc), 0);
+}
+
+# Times WINDOWS windows of CALLS calls.
+fn measure(name, which, err: *TaraError, out: *TaraBuf) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink ^ call(which, i, err, out);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs the four.
+fn main(): i64 {
+    alloc_init();
+    var err: TaraError;
+    var out: TaraBuf;
+    tara_error_init(&err, 0);
+    tara_buf_init(&out, 0);
+    var k = 0;
+    while (k < 256) {
+        xs[k] = _tara_exp(f64_from(k) * 0.09 - 7.0);          # 0.0009 to 8,400,000, 17 digits or so each
+        k = k + 1;
+    }
+    measure("json_write_f64", 0, &err, &out);
+    measure("json_read_f64", 1, &err, &out);
+    tara_error_set(&err, TARA_ERR_INVALID_PARAMETER, "mass_solar must be finite and positive, got -1", 46);
+    measure("json_write_error", 2, &err, &out);
+    measure("json_read_error", 3, &err, &out);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

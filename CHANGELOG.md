@@ -24,6 +24,10 @@ until the release milestone.
   Rust's `max` / `min` / `clamp`), `src/owned.cyr` (`TaraBuf`, owned growable memory) and `src/error.cyr` (`TARA_ERR_*`
   codes and `TaraError`, with 1.1.0's Display text byte for byte). The golden corpus has 5,934 rows, and the first 4 of
   1.1.0's 212 tests are ported.
+- **M1 part 2, the foundation's rest**: `src/json.cyr`, the parts of every JSON codec, and `TaraError`'s; and
+  `src/logging.cyr`, 1.1.0's log events under `-D TARA_LOGGING`, with `tara_log_init` and `tara_log_init_dev` reading
+  `TARA_LOG`. The JSON reader follows serde_json's rules (2,219 golden rows) and reads every float exactly, where 1.1.0 read
+  back 1 in 9 of its own values 1 ulp off. `tests/tara.fcyr` fuzzes both readers. 6 of 1.1.0's 212 tests are accounted for.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

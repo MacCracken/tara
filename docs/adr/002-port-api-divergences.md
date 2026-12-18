@@ -22,13 +22,17 @@ counterpart nor a row fails the surface gate. `docs/guides/migration-2.0.md` (M8
 | 5 | `Vec` and `String` fields, `impl Into<String>` | owned record arrays and byte strings (`TaraBuf`) with fallible growth, `_drop` and `_clone`; a new record is initialised before use and dropped after it; an allocation failure returns `TARA_ERR_OUT_OF_MEMORY` where Rust aborts (D8) | element-wise; text as bytes, class A |
 | 6 | `#[non_exhaustive]` enums | integer `TARA_*` members, append-only, with the `_ =>` arm | class A |
 | 7 | tuple returns, e.g. `pp_branch_fractions` | Cyrius multi-value returns | per value |
-| 8 | `logging::try_init` reading `RUST_LOG` | `tara_log_init` reading `TARA_LOG` (D9) | parsing rows, class A |
+| 8 | `logging::try_init` and `try_init_dev` reading `RUST_LOG`; an error when a subscriber is already set | `tara_log_init` and `tara_log_init_dev` reading `TARA_LOG` (D9), and returning the level in force, 0 (off) to 5 (trace): the first call decides and a later one changes nothing. The level is one for the whole library, and sakshi's, so the process's. A list holds levels and `tara[=<level>]`; a directive for one module, a span or another library is refused with a warning, and the default applies | parsing rows, class A |
 | 9 | the reserved Cargo features `optics`, `thermal`, `nuclear` | reserved names, not in `cyrius.cyml` yet: a Cyrius feature must select a dependency, so each enters with its bridge after the port is complete (D5) | — |
 | 10 | glibc's `pow`, `exp`, `log`, `log10`, `expm1` | correctly rounded (ADR 003) | class F (1), listed |
 | 11 | `powi`: compiler-builtins' square-and-multiply, more than one rounding for n ≥ 3 | correctly rounded xⁿ (ADR 003) | class F (1), listed |
 | 12 | the expected values of the 32 pinned SSE test rows, from SSE on glibc's rounding | the oracle's values; 1.1.0's are measured (ADR 005) | class F (3) |
 | 13 | `Debug` text on every type | not carried: JSON is the text form (D13) | — |
 | 14 | building an error's message aborts the process when memory runs out | the code stands and the message is empty | `tests/foundation.tcyr` |
+| 15 | a float read from JSON can be off in the last place: serde_json was built without `float_roundtrip`. It misreads 1 in 9 of the values it writes itself between 1e-3 and 1e10 (2,178 of 20,000), by 1 ulp | correctly rounded, so every value written reads back to the bit | class A |
+| 16 | in a JSON member the type does not have, serde_json passes over a lone surrogate escape and nesting of any depth | such a document is refused when a string in it holds a lone surrogate escape, or past 128 open containers (bayan's limits) | 10 golden rows, class A |
+| 17 | `TaraError`'s JSON has five variants | the port's own codes are written and read in the same form, `{"OutOfMemory":""}`; 1.x refuses those | `tests/foundation.tcyr` |
+| 18 | `tracing` events, through whatever subscriber is set; `try_init_dev` adds the file and line | the same 16 events at the same levels, compiled in only with `-D TARA_LOGGING` and sent to sakshi as `<target>: <message> <key>=<value> …`, floats as `{}` writes them; sakshi's line format, with no file or line | each event's level, target and message by `surface_parity.py` |
 
 ## Consequences
 

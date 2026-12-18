@@ -4,11 +4,11 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**4 of 212 ported.** `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**6 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
-| Milestone | Tests | Ported |
+| Milestone | Tests | Accounted for |
 |---|---:|---:|
-| M1 | 6 | 4 |
+| M1 | 6 | 6 |
 | M2 | 98 | 0 |
 | M3 | 39 | 0 |
 | M4 | 3 | 0 |
@@ -55,8 +55,8 @@
 | `src/constants.rs` | `stefan_boltzmann_solar_luminosity` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `wien_solar_peak` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `spectral_boundaries_ordered` | M1 | `tests/constants.tcyr:25` |
-| `src/error.rs` | `tara_error_serde_roundtrip` | M1 | — |
-| `src/error.rs` | `io_error_converts` | M1 | — |
+| `src/error.rs` | `tara_error_serde_roundtrip` | M1 | `tests/foundation.tcyr:222` |
+| `src/error.rs` | `io_error_converts` | M1 | not carried: ADR 002 row 3 |
 | `src/evolution.rs` | `solar_luminosity_from_mass` | M2 | — |
 | `src/evolution.rs` | `massive_star_brighter` | M2 | — |
 | `src/evolution.rs` | `low_mass_dimmer` | M2 | — |

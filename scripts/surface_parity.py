@@ -16,6 +16,7 @@ The spec is read from its recorded facts, so this runs without rust-old/. D4's n
 - `Display`, written or thiserror's       -> `fn tara_<t>_display(`
 - a type that owns a Vec or a String      -> `fn tara_<t>_drop(` and `fn tara_<t>_clone(` (D8)
 - `pub const X`                           -> `TARA_X`
+- a `tracing` event                       -> the same level, target and message, given to `_tara_event` (D9)
 
 RENAMED gives the names these rules do not, and NOT_CARRIED the items an ADR 002 row drops; an entry that matches nothing is
 an error. The milestones and the landed modules are scripts/oracle/milestones.py's.
@@ -30,7 +31,9 @@ sys.path.insert(0, str(HERE / "oracle"))
 import milestones as MS  # noqa: E402
 import rustsrc as R  # noqa: E402
 
-RENAMED = {"fn logging.rs::try_init": "fn tara_log_init(", "fn logging.rs::try_init_dev": "fn tara_log_init_dev("}
+RENAMED = {"fn logging.rs::try_init": "fn tara_log_init(", "fn logging.rs::try_init_dev": "fn tara_log_init_dev(",
+           # its message is the error's text, which the port writes out after its kind
+           "event star.rs::invalid: {err}": 'SK_WARN, "tara::star", "invalid parameter: "'}
 NOT_CARRIED = {"impl From<std::io::Error> for TaraError": "ADR 002 row 3",
                "derive Debug": "ADR 002 row 13 (every type)"}
 ERRORS = {"MathError": "MATH", "SpectralError": "SPECTRAL", "ModelError": "MODEL"}      # D7's codes
@@ -82,6 +85,9 @@ def items():
             elif vis == "pub" and not owner:
                 out.append((f"fn {f}::{name}", f, name, f"fn {prefix}{name}("))
         out += [(f"const {f}::{n}", f, "const", f"TARA_{n} ") for n, vis, _, _, _ in R.consts(f) if vis == "pub"]
+        target = "tara::" + f.removesuffix(".rs").replace("/", "::")
+        out += [(f"event {f}::{fn}: {msg}", f, fn.split("::")[0], f'SK_{level.upper()}, "{target}", "{msg}"')
+                for fn, level, msg, _ in R.events(f)]
     return [(what, f, name, RENAMED.get(what, want)) for what, f, name, want in out]
 
 
@@ -89,6 +95,9 @@ def check(src, landed, complete=False):
     """(problems, {milestone: [carried, all]}) against the Cyrius text `src`, for the landed modules."""
     problems, tally = [], {}
     every = items()
+    flat = re.sub(r"\s+", " ", src)
+    has = lambda what, want: want in flat if what.startswith("event ") else re.search(
+        r"(?m)^\s*(?:public |pub )?(?:const )?" + re.escape(want.rstrip(" (")) + r"(?=[\s(<{=;])", src)
     for what, f, name, want in every:
         ms = "M0" if name == "const" else MS.of(f, name)
         t = tally.setdefault(ms, [0, 0])
@@ -97,7 +106,7 @@ def check(src, landed, complete=False):
             t[0] += 1
         elif want == "no rule":
             problems.append(f"UNKNOWN: {what}: no naming rule covers it")
-        elif re.search(r"(?m)^\s*(?:public |pub )?(?:const )?" + re.escape(want.rstrip(" (")) + r"(?=[\s(<{=;])", src):
+        elif has(what, want):
             t[0] += 1
         elif name == "const" or landed(f, name):
             problems.append(f"MISSING: {what}: no `{want.strip()}` in src/")
@@ -115,7 +124,7 @@ def self_test():
     assert check(full, lambda f, n: True, complete=True)[0] == [], check(full, lambda f, n: True)[0][:3]
     cases = 1
     for drop in ("fn tara_sse_t_bgb(", "TARA_SPECTRAL_CLASS_G ", "fn tara_star_from_json(", "fn tara_evolution_track_drop(",
-                 "TARA_L_SUN ", "TARA_ERR_MATH ", "fn tara_log_init(", "fn tara_stellar_type_from_kw(", "TARA_PP_BRANCH_PP_II "):
+                 "TARA_L_SUN ", "TARA_ERR_MATH ", "fn tara_log_init(", "fn tara_stellar_type_from_kw(", "TARA_PP_BRANCH_PP_II ", 'SK_TRACE, "tara::spectral", '):
         assert drop in full, drop
         line = next(ln for ln in full.split("\n") if ln.startswith(drop))
         got = check(full.replace(line + "\n", ""), lambda f, n: True)[0]
