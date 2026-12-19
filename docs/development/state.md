@@ -5,7 +5,7 @@
 
 ## Version
 
-**2.1.1**, 2026-12-19: the faster winds. [2.1.0](https://github.com/MacCracken/tara/releases/tag/2.1.0) (2026-12-18, a5629d8) is the three bridges. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
+**2.1.1**, [released](https://github.com/MacCracken/tara/releases/tag/2.1.1) 2026-12-19 (f760665): the faster winds. [2.1.0](https://github.com/MacCracken/tara/releases/tag/2.1.0) (2026-12-18, a5629d8) is the three bridges. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
 (2026-12-18, 99e62d5) is what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
 is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
@@ -35,7 +35,7 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | 2.0.1: the post-release audit | done 2026-12-18 (99e62d5), tagged the same day |
 | 2.1.0: the optics and thermal bridges | done 2026-12-18 (c8dc894) |
 | 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release (a5629d8) |
-| 2.1.1: faster wind integration | done 2026-12-18 |
+| 2.1.1: faster wind integration | done 2026-12-18 (f760665), released 2026-12-19 |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -365,7 +365,7 @@ and after it.
 was a bit too rarely needed for a test to show, and the code no longer needs it.
 
 **For the maintainer**: three in four `pow` calls of a late-phase evolution repeat a recent one, and keeping their results would be worth
-more than the powers were. It needs a decision on where the cache lives ([roadmap](roadmap.md), 2.1).
+more than the powers were. It needs a decision on where the cache lives: in the run itself, since [2.1.1](#211-faster-winds-2026-12-18).
 
 **`rust-old/` can be deleted.** A copy without it passes all gates: every tool reads `spec_facts.txt`, and `spec_facts.py --check` then
 says that there is no text to compare. 36 of its 37 tracked files are in the tag `1.1.0`, byte for byte, and the other is the port's own
@@ -435,8 +435,7 @@ The figures are in [the benchmarks](../benchmarks-rust-v-cyrius.md#faster-winds-
 
 ## Next
 
-The zugot recipe moves from 2.0.0 to 2.1.1 once that is released (the maintainer, 2026-12-18). It must not use `distlib --all` (ADR 006). Then 2.2.
+2.2.x: the convective envelope and spin. The [roadmap](roadmap.md) has the open work only since 2026-12-19, in release windows from 2.2.x
+to 2.13.x; what was 3.x is in them, because none of it breaks 2.x. The zugot recipe is at 2.1.1 since 2026-12-19, and builds with `cyrius distlib` without `--all` (ADR 006).
 
-Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the
-last Rust release (D16). hisab is updated after the cyrius 6.7 closeout (the maintainer, 2026-12-18); the pins of what stands on it move then,
-and the two warnings the gates let off go with it.
+Upkeep with no date (`rust-old/`, the crates.io notice, hisab's pins) is in the roadmap too.

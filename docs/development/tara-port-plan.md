@@ -529,6 +529,9 @@ literal's misleading diagnostic (6.7.20); untyped f64 closure captures
 
 ## 12. After 2.0.0
 
+**Reordered on 2026-12-19, at the maintainer's word**: what is left is in the [roadmap](roadmap.md), in windows from 2.2.x to 2.13.x, with no 3.x.
+This section stays as the plan first had it.
+
 The roadmap is rewritten for 2.x at M0 (§5 step 2). Its backlog is 1.1.0's "Carried to the Cyrius port" section, in
 this order unless the maintainer reorders it:
 - **2.0.x**: the post-release audit every sibling needed; then the maintainer deletes `rust-old/` once

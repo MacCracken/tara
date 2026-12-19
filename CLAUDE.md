@@ -190,7 +190,7 @@ Root files (required):
 docs/:
   development/tara-port-plan.md — the port plan of record
   development/state.md — live state: each part's status and checks
-  development/roadmap.md — completed, backlog, future
+  development/roadmap.md — open work only, by release window
   development/port-parity.md — the probes' records and class F reports
   development/rust-test-ledger.md — generated: every Rust test, its milestone and what ports it
   benchmarks-rust-v-cyrius.md — the Rust record and the Cyrius twins

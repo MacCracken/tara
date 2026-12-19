@@ -31,4 +31,4 @@ and beryllium's, and kimiya 2.0.3 corrected them before this shipped.
 ## Alternatives considered
 
 - **`semi_empirical_binding_energy`.** It is a fit, and poor for helium, where measured masses exist.
-- **Reaction rates on kimiya's kinetics.** Those are chemical; Gamow rates are a 2.2 item of tara's own.
+- **Reaction rates on kimiya's kinetics.** Those are chemical; Gamow rates are a 2.2 item of tara's own (2.4.x since 2026-12-19, [roadmap](../development/roadmap.md)).
