@@ -137,8 +137,8 @@ fn _par_text_is(w, wn, g, gn): i64 {
     return m == gn;
 }
 
-# One token's value: 16 hex digits of an f64, a decimal integer, the address of a text, enum or error token's body,
-# whose length is n - 2, or 0 for None. Returns (1, value), or (0, 0) if malformed.
+# One token's value: 16 hex digits of an f64 or 8 of an f32, a decimal integer, the address of a text, enum or error
+# token's body, whose length is n - 2, or 0 for None. Returns (1, value), or (0, 0) if malformed.
 #must_use
 fn _par_token(p, n): (i64, i64) {
     if (n < 2 || load8(p + 1) != 58) { return (0, 0); }
@@ -148,8 +148,8 @@ fn _par_token(p, n): (i64, i64) {
     if (n < 3) { return (0, 0); }
     var v = 0;
     var k = 2;
-    if (kind == 102) {
-        if (n != 18) { return (0, 0); }
+    if (kind == 102 || kind == 103) {
+        if (n != 18 - 8 * (kind - 102)) { return (0, 0); }
         while (k < n) {
             var c = load8(p + k);
             var d = 0 - 1;
@@ -212,6 +212,10 @@ fn _par_same(): i64 {
             var wn = load64(&_par_want_len + k * 8);
             if (_par_text_is(w, wn, g, load64(&_par_got_len + k * 8)) == 0) { return 0; }
         } elif (w != g) {
+            if (kind == 103 && (w & 0x7FFFFFFF) > 0x7F800000 && (g & 0x7FFFFFFF) > 0x7F800000) {
+                k = k + 1;
+                continue;
+            }
             if (kind != 102) { return 0; }
             if ((w & 0x7FFFFFFFFFFFFFFF) <= 0x7FF0000000000000) { return 0; }
             if ((g & 0x7FFFFFFFFFFFFFFF) <= 0x7FF0000000000000) { return 0; }

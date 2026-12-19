@@ -4,7 +4,7 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**180 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**200 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
@@ -14,7 +14,7 @@
 | M4 | 3 | 3 |
 | M5 | 12 | 12 |
 | M6 | 22 | 22 |
-| M7 | 20 | 0 |
+| M7 | 20 | 20 |
 | M8 | 12 | 0 |
 
 | File | Test | Milestone | Ported by |
@@ -74,26 +74,26 @@
 | `src/evolution.rs` | `solar_pre_main_sequence_unchanged` | M2 | `tests/evolution.tcyr:111` |
 | `src/evolution.rs` | `phases_monotonic_in_age` | M2 | `tests/evolution.tcyr:112` |
 | `src/evolution.rs` | `post_agb_phase` | M2 | `tests/evolution.tcyr:112` |
-| `src/integration/soorat.rs` | `hr_point_serde_roundtrip` | M7 | — |
-| `src/integration/soorat.rs` | `hr_point_from_star` | M7 | — |
-| `src/integration/soorat.rs` | `evolution_track_serde_roundtrip` | M7 | — |
-| `src/integration/soorat.rs` | `evolution_track_push` | M7 | — |
-| `src/integration/soorat.rs` | `star_field_serde_roundtrip` | M7 | — |
-| `src/integration/soorat.rs` | `star_field_push` | M7 | — |
-| `src/integration/soorat.rs` | `evolution_track_from_sse` | M7 | — |
-| `src/integration/soorat.rs` | `spectral_profile_serde_roundtrip` | M7 | — |
-| `src/integration/soorat.rs` | `spectral_profile_from_star` | M7 | — |
-| `src/integration/soorat.rs` | `spectral_profile_empty_on_bad_input` | M7 | — |
-| `src/integration/soorat.rs` | `star_viz_from_star` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_rgb_hot_is_blue` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_rgb_cool_is_red` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_bv_sun` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_bv_hot` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_bv_cool` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_bv_inverts_ballesteros_exactly` | M7 | — |
-| `src/integration/soorat.rs` | `temperature_to_bv_finite_and_monotonic` | M7 | — |
-| `src/integration/soorat.rs` | `star_viz_magnitude_uses_bolometric_correction` | M7 | — |
-| `src/integration/soorat.rs` | `star_field_default` | M7 | — |
+| `src/integration/soorat.rs` | `hr_point_serde_roundtrip` | M7 | `tests/soorat.tcyr:335` |
+| `src/integration/soorat.rs` | `hr_point_from_star` | M7 | `tests/soorat.tcyr:198` |
+| `src/integration/soorat.rs` | `evolution_track_serde_roundtrip` | M7 | `tests/soorat.tcyr:335` |
+| `src/integration/soorat.rs` | `evolution_track_push` | M7 | `tests/soorat.tcyr:241` |
+| `src/integration/soorat.rs` | `star_field_serde_roundtrip` | M7 | `tests/soorat.tcyr:336` |
+| `src/integration/soorat.rs` | `star_field_push` | M7 | `tests/soorat.tcyr:302` |
+| `src/integration/soorat.rs` | `evolution_track_from_sse` | M7 | `tests/soorat.tcyr:241` |
+| `src/integration/soorat.rs` | `spectral_profile_serde_roundtrip` | M7 | `tests/soorat.tcyr:336` |
+| `src/integration/soorat.rs` | `spectral_profile_from_star` | M7 | `tests/soorat.tcyr:271` |
+| `src/integration/soorat.rs` | `spectral_profile_empty_on_bad_input` | M7 | `tests/soorat.tcyr:271` |
+| `src/integration/soorat.rs` | `star_viz_from_star` | M7 | `tests/soorat.tcyr:198` |
+| `src/integration/soorat.rs` | `temperature_to_rgb_hot_is_blue` | M7 | `tests/soorat.tcyr:148` |
+| `src/integration/soorat.rs` | `temperature_to_rgb_cool_is_red` | M7 | `tests/soorat.tcyr:148` |
+| `src/integration/soorat.rs` | `temperature_to_bv_sun` | M7 | `tests/soorat.tcyr:148` |
+| `src/integration/soorat.rs` | `temperature_to_bv_hot` | M7 | `tests/soorat.tcyr:149` |
+| `src/integration/soorat.rs` | `temperature_to_bv_cool` | M7 | `tests/soorat.tcyr:149` |
+| `src/integration/soorat.rs` | `temperature_to_bv_inverts_ballesteros_exactly` | M7 | `tests/soorat.tcyr:150` |
+| `src/integration/soorat.rs` | `temperature_to_bv_finite_and_monotonic` | M7 | `tests/soorat.tcyr:149` |
+| `src/integration/soorat.rs` | `star_viz_magnitude_uses_bolometric_correction` | M7 | `tests/soorat.tcyr:198` |
+| `src/integration/soorat.rs` | `star_field_default` | M7 | `tests/soorat.tcyr:302` |
 | `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |
 | `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | `tests/luminosity.tcyr:9` |
 | `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |

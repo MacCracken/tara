@@ -7,6 +7,7 @@ off in the last place.
 """
 import math
 import re
+from fractions import Fraction
 
 import mpfr_ref as M
 import rustsrc as R
@@ -96,6 +97,18 @@ class Reader:
         if math.isinf(x):
             raise Refused("number out of range")
         return x
+
+    def f32(self):
+        """serde's f32: a number with a point or an exponent by way of its f64, and an integer at once (visit_u64, visit_i64)."""
+        if self.blank() not in tuple("-0123456789"):
+            raise Refused("not a number")
+        kind, n, t = self.number()
+        if kind != "F64":
+            return M.round_exact(Fraction(n), M.F32)
+        x = M.from_decimal(t)
+        if math.isinf(x):
+            raise Refused("number out of range")
+        return M.f32(x)
 
     def u8(self):
         if self.blank() not in tuple("-0123456789"):
@@ -277,7 +290,7 @@ class Reader:
         return value
 
     def read(self, ty):
-        if ty in ("f64", "u8"):
+        if ty in ("f64", "f32", "u8"):
             return getattr(self, ty)()
         if ty == "String":
             if self.blank() != '"':
@@ -316,6 +329,9 @@ def self_checks():
     for ty, doc, want in (("f64", b" -0 ", "-0.0"), ("f64", b"1E5", "100000.0"), ("u8", b"255", "255"),
                           ("SpectralClass", b'{"G":null}', '"G"'), ("String", rb'"\ud83d\ude00\/"', '"\U0001F600/"'),
                           ("TaraError", b'{"Io":"a"}', '{"Io":"a"}'), ("[f64;2]", b"[1,2]", "[1.0,2.0]"),
+                          ("f32", b"9007199791611905", "9.0072e+15"), ("f32", b"9007199791611905.0", "9.007199e+15"),
+                          ("f32", b"1e39", "null"), ("f32", b"-0", "-0.0"), ("StarField", b"[[[[1,2,3],4,5,6]]]",
+                           '{"stars":[{"position":[1.0,2.0,3.0],"magnitude":4.0,"color_index":5.0,"radius":6.0}]}'),
                           ("StellarState", b'["BlackHole",1,2,3,4]', '{"phase":"BlackHole","luminosity_solar":1.0,"radius_solar":2.0,'
                            '"temperature_k":3.0,"core_mass_fraction":4.0,"stellar_type":"MainSequence","mass_solar":0.0,'
                            '"core_mass_solar":0.0}')):

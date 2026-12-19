@@ -28,6 +28,7 @@ include "src/sse_hrdiag.cyr"
 include "src/sse_evolv.cyr"
 include "src/sse_model.cyr"
 include "src/sse.cyr"
+include "src/soorat.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_fns.cyr"
@@ -418,6 +419,114 @@ fn _par_evolv(fp, n): i64 {
     return 0;
 }
 
+# Records `count` f32s at `p`.
+fn _par_got_f32s(p, count): i64 {
+    var k = 0;
+    while (k < count) {
+        _par_got(103, load32(p + 4 * k));
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Records a list of elements of `width` f64s: how many, the digest of all of them, where every NaN counts as one, and
+# the first eight.
+fn _par_got_list(b: *TaraBuf, width): i64 {
+    _par_got(105, b.len);
+    _par_digest = 0xCBF29CE484222325;
+    var k = 0;
+    while (k < b.len * width) {
+        var x: f64 = load64(b.ptr + 8 * k);
+        if (f64_is_nan(x) == 1) { x = F64_NAN; }
+        _par_digest_words(&x, 1);
+        k = k + 1;
+    }
+    _par_got(105, _par_digest);
+    k = b.len;
+    if (k > 8) { k = 8; }
+    return _par_got_cells(b.ptr, k * width);
+}
+
+# soorat: what is drawn, and the narrowing to f32.
+fn _par_soorat(fp, n): i64 {
+    var x0: f64 = load64(&_par_in_val);
+    var x1: f64 = load64(&_par_in_val + 8);
+    var x2: f64 = load64(&_par_in_val + 16);
+    if (_par_eq(fp, n, "f64 as f32") == 1) {
+        _par_got(103, f32_from(x0) & 0xFFFFFFFF);
+        return 1;
+    }
+    if (_par_eq(fp, n, "integration/soorat.rs::temperature_to_rgb") == 1) {
+        var rgb: TaraF32x3;
+        tara_soorat_temperature_to_rgb(&rgb, x0);
+        _par_got_f32s(&rgb, 3);
+        return 1;
+    }
+    if (_par_eq(fp, n, "integration/soorat.rs::temperature_to_bv") == 1) {
+        _par_got_f(tara_soorat_temperature_to_bv(x0));
+        return 1;
+    }
+    var star: TaraStar;
+    tara_star_sun(&star, 0);
+    var e = TARA_ERR_NONE;
+    star.temperature_k = x0;
+    if (_par_eq(fp, n, "integration/soorat.rs::HrDiagramPoint::from_star") == 1) {
+        var point: TaraHrDiagramPoint;
+        tara_hr_diagram_point_init(&point, 0);
+        star.luminosity_solar = x1;
+        star.luminosity_class = _par_in_enum(2, &_tara_luminosity_class_name, 8);
+        e = tara_hr_diagram_point_from_star(&point, &star);
+        if (e == TARA_ERR_NONE) {
+            _par_got_f(point.temperature);
+            _par_got_f(point.luminosity);
+            _par_got_buf(_tara_hr_point_class(&point));
+            _par_got_f32s(_tara_hr_point_color(&point), 3);
+        }
+        tara_hr_diagram_point_drop(&point);
+        return 1;
+    }
+    if (_par_eq(fp, n, "integration/soorat.rs::StarViz::from_star") == 1) {
+        var viz: TaraStarViz;
+        var at: TaraF32x3;
+        star.luminosity_solar = x1;
+        star.radius_solar = x2;
+        store32(&at, load64(&_par_in_val + 24));
+        store32(&at + 4, load64(&_par_in_val + 32));
+        store32(&at + 8, load64(&_par_in_val + 40));
+        tara_star_viz_from_star(&viz, &star, &at, load64(&_par_in_val + 48));
+        _par_got_f32s(&viz, 6);
+        return 1;
+    }
+    if (_par_eq(fp, n, "integration/soorat.rs::EvolutionTrack::from_sse_ms") == 1) {
+        var track: TaraEvolutionTrack;
+        var len = 0;
+        var label = _par_in_text(2, &len);
+        tara_evolution_track_init(&track, 0);
+        e = tara_evolution_track_from_sse_ms(&track, x0, x1, label, len, load64(&_par_in_val + 24));
+        if (e == TARA_ERR_NONE) {
+            _par_got_list(_tara_soorat_buf(&track, 0), 3);
+            _par_got_list(_tara_soorat_buf(&track, 1), 1);
+            _par_got_buf(_tara_soorat_buf(&track, 2));
+        }
+        tara_evolution_track_drop(&track);
+        return 1;
+    }
+    if (_par_eq(fp, n, "integration/soorat.rs::SpectralProfile::from_star_blackbody") == 1) {
+        var light: TaraSpectralProfile;
+        tara_spectral_profile_init(&light, 0);
+        e = tara_spectral_profile_from_star_blackbody(&light, &star, x1, x2, load64(&_par_in_val + 24),
+          &_par_in_val + 32, _par_in_n - 4);
+        if (e == TARA_ERR_NONE) {
+            _par_got_list(_tara_soorat_buf(&light, 0), 1);
+            _par_got_list(_tara_soorat_buf(&light, 1), 1);
+            _par_got_list(_tara_soorat_buf(&light, 2), 1);
+        }
+        tara_spectral_profile_drop(&light);
+        return 1;
+    }
+    return 0;
+}
+
 # Records the nine fields of a star.
 fn _par_got_star(s: *TaraStar): i64 {
     _par_got_f(s.mass_solar);
@@ -474,6 +583,7 @@ fn _par_dispatch(fp, n): i64 {
     if (_par_constants_now == 1) { return _par_constants(fp, n); }
     if (_par_fn(fp, n) == 1 || _par_math(fp, n) == 1) { return 1; }
     if (_par_json(fp, n) == 1 || _par_error(fp, n) == 1 || _par_evolv(fp, n) == 1) { return 1; }
+    if (_par_soorat(fp, n) == 1) { return 1; }
     return _par_star(fp, n);
 }
 

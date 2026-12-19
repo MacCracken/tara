@@ -33,6 +33,11 @@ STRINGS = [rb'""', rb'"abc"', rb' "a" ', rb'"\"\\\/\b\f\n\r\t"', rb'"\u0041\u00e
            rb'"\u12"', rb'"\u123g"', rb'"\U0041"', rb'"\x41"', rb'"\a"', rb'"\0"', b'"\\', b'"', b'"abc', rb'"\"', b'"a\tb"', b'"a\nb"',
            b'"a\x00b"', b'"a\x1fb"', b'"a\x7fb"', '"तारा ★ 𝒯"'.encode(), b'"\xff"', b'"\xc3"', b'"\xc0\x80"', b'"\xed\xa0\x80"',
            b'"\xf4\x90\x80\x80"', b'"\xf0\x9f\x98"', b"'abc'", b"abc", b"null", b"1", b'["a"]', b'{"a":"b"}', b'"a" "b"', b'"a",']
+# An f32's texts: what it keeps and loses, ties between two of them, integers past 2^53, and the ends of its range.
+SINGLES = """0.1 16777217 16777217.0 16777219 9007199791611905 9007199791611905.0 9007199791611904 -9007199791611905 18446744073709551615
+9223372586610589696 9223372586610589697 9223372586610589696.5 4611686293305294849 -4611686293305294849 -4611686293305294849.0 -9223372586610589697
+1.00000005960464477539 1.00000005960464477540 3.4028235677973366e38
+3.4028235677973365e38 1e39 -1e39 1e308 1e309 7e-46 7.1e-46 1e-400 -0 -0.0 1e5 "1" [1] null true""".split()
 ERRORS = [b'{"MathError":"a"}', b' { "Io" : "a\\nb" } ', b'{"InvalidParameter":""}', b'{"Math\\u0045rror":"a"}', b'"MathError"', b'{}',
           b'{"MathError":null}', b'{"MathError":1}', b'{"MathError":["a"]}', b'{"MathError":"a","ModelError":"b"}',
           b'{"MathError":"a","MathError":"a"}', b'{"MathError":"a",}', b'{"MathError":"a"', b'{"mathError":"a"}', b'{"Math":"a"}',
@@ -95,9 +100,10 @@ def type_docs(ty, rng):
                                                                               f'["{names[0]}"]', f'{{"{names[0]}":0}}']
         return [d.encode() for d in docs], mutations([d.encode() for d in docs[:len(names)]], rng, 20)
     number = lambda: M.from_bits(rng.getrandbits(64)) if rng.random() < 0.2 else M.pow(10.0, rng.uniform(-12, 12))
+    single = lambda: M.from_bits32(rng.getrandbits(32)) if rng.random() < 0.2 else M.f32(M.pow(10.0, rng.uniform(-8, 8)))
     docs, rows = [], []
     for _ in range(8):
-        value = J.sample(ty, rng, number, None)
+        value = J.sample(ty, rng, number, single)
         rows.append([J.text(t, x)[0] for (_, t), x in zip(J.STRUCTS[ty], value)])
         docs.append(J.text(ty, value)[0])
     parts = [f'"{n}":{x}' for (n, _), x in zip(J.STRUCTS[ty], rows[0])]
@@ -106,6 +112,21 @@ def type_docs(ty, rng):
     for k, (n, _) in enumerate(J.STRUCTS[ty]):
         docs += [obj(parts[:k] + parts[k + 1:]), obj(parts[:k] + [f'"{n}":null'] + parts[k + 1:]), obj(parts + [parts[k]]),
                  obj(parts[:k] + [f'"{n}":true'] + parts[k + 1:])]
+    for k, (n, t) in enumerate(J.STRUCTS[ty]):                                   # arrays of every length, and of what they do not hold
+        if t[0] == "[" or t.startswith("Vec<"):
+            inner = t[4:-1] if t.startswith("Vec<") else t[1:].split(";")[0]
+            one = J.text(inner, J.sample(inner, rng, number, single))[0]
+            for x in ("[]", f"[{one}]", f"[{one},{one}]", f"[{one},{one},{one}]", f"[{one},{one},{one},{one}]", f"[{one},]", f"[{one},null]", "{}", "0",
+                      f"[{one},[]]", f'[{one},"1"]', f"[[{one}]]"):
+                docs.append(obj(parts[:k] + [f'"{n}":{x}'] + parts[k + 1:]))
+            if inner[0] == "[":                                                  # and of their elements
+                docs += [obj(parts[:k] + [f'"{n}":{x}'] + parts[k + 1:]) for x in
+                         ("[[]]", "[[1,2]]", "[[1,2,3,4]]", "[[1,2,3],[1,2]]", "[[1,2,3],[1,2,3,4]]", "[1]", "[null]", "[{}]", "[[1,2,null]]")]
+    for k, (n, t) in enumerate(J.STRUCTS[ty]):
+        if t == "f32":
+            docs += [obj(parts[:k] + [f'"{n}":{x}'] + parts[k + 1:]) for x in SINGLES]
+        elif t == "String":
+            docs += [obj(parts[:k] + [f'"{n}":{x}'] + parts[k + 1:]) for x in ('""', '"a\\n\\u0000\\ud83d\\ude00"', "null", "1", '"\\ud800"')]
     docs = [d.encode() for d in docs]
     return docs, mutations(docs[:8], rng, 60)
 

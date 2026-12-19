@@ -16,6 +16,9 @@ include "src/spectral.cyr"
 include "src/bridge.cyr"
 include "src/nucleosynthesis.cyr"
 include "src/evolution.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/soorat.cyr"
 
 const CALLS = 16384;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
@@ -48,6 +51,10 @@ var t_massive: f64[1] = {25000000.0};
 var rho_he: f64[1] = {10000.0};
 var y_he: f64[1] = {0.98};
 var t_he: f64[1] = {200000000.0};
+var t_blue: f64[1] = {20000.0};
+var ten_pc: f64[1] = {10.0};
+var the_sun: i64[9];                          # a TaraStar
+var origin: i64[2];                           # a TaraF32x3, at 0
 var sink = 0;
 
 # The floor.
@@ -229,6 +236,32 @@ fn b_triple_alpha_rate(): i64 {
     return load64(&r);
 }
 
+# tara_soorat_temperature_to_bv, of the Sun.
+fn b_soorat_temperature_to_bv(): i64 {
+    var r: f64 = tara_soorat_temperature_to_bv(t_sun[0]);
+    return load64(&r);
+}
+
+# The same, of a hot star.
+fn b_soorat_temperature_to_bv_hot(): i64 {
+    var r: f64 = tara_soorat_temperature_to_bv(t_blue[0]);
+    return load64(&r);
+}
+
+# tara_soorat_temperature_to_rgb, of the Sun.
+fn b_soorat_temperature_to_rgb(): i64 {
+    var c: TaraF32x3;
+    tara_soorat_temperature_to_rgb(&c, t_sun[0]);
+    return load64(&c);
+}
+
+# tara_star_viz_from_star, of the Sun at ten parsecs.
+fn b_soorat_star_viz_from_star(): i64 {
+    var v: TaraStarViz;
+    tara_star_viz_from_star(&v, &the_sun, &origin, ten_pc[0]);
+    return load64(&v + 8);
+}
+
 # Times WINDOWS windows of CALLS calls of the function at `f`.
 fn measure(name, f) {
     var b = bench_new(name);
@@ -250,6 +283,7 @@ fn measure(name, f) {
 # Runs every twin, in 1.1.0's order.
 fn main(): i64 {
     alloc_init();
+    tara_star_sun(&the_sun, 0);
     measure("physics_floor", &b_floor);
     measure("star_new", &b_star_new);
     measure("star_builder", &b_star_builder);
@@ -279,6 +313,10 @@ fn main(): i64 {
     measure("pp_chain_rate", &b_pp_chain_rate);
     measure("cno_cycle_rate", &b_cno_cycle_rate);
     measure("triple_alpha_rate", &b_triple_alpha_rate);
+    measure("soorat_temperature_to_bv", &b_soorat_temperature_to_bv);
+    measure("soorat_temperature_to_bv_hot", &b_soorat_temperature_to_bv_hot);
+    measure("soorat_temperature_to_rgb", &b_soorat_temperature_to_rgb);
+    measure("soorat_star_viz_from_star", &b_soorat_star_viz_from_star);
     return sink & 0;
 }
 

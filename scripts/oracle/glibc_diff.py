@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mpfr_ref as M  # noqa: E402
-from emit import physics  # noqa: E402
+from emit import physics, soorat  # noqa: E402
 from model import giant, hrdiag, num, track  # noqa: E402
 
 
@@ -36,6 +36,11 @@ def flat(v):
     return list(v) if isinstance(v, tuple) else [v]
 
 
+def numbers(v):
+    """The floats of a nested list, in order."""
+    return [v] if isinstance(v, float) else [x for part in v for x in numbers(part)] if isinstance(v, list) else []
+
+
 def main():
     print("| Function | Rows | differ | largest, ulp |\n|---|---:|---:|---:|")
     for file, name, _, _, fn, args in physics.calls():
@@ -53,6 +58,19 @@ def main():
         if other:
             k = other[0]
             print(f"| `{name}`: another type | {len(args)} | {len(other)} | {args[k]}: {kinds(want[k])} here, {kinds(got[k])} in 1.1.0 |")
+    tally = {}
+    for name, _, _, fn, args, _ in soorat.calls():
+        num.use(num.CR)
+        want = numbers(fn(*args))
+        num.use(num.libm())
+        got = numbers(fn(*args))
+        d = max(map(ulps, want, got), default=0)
+        n, differ, most = tally.get(name, (0, 0, 0))
+        tally[name] = n + 1, differ + (d > 0), max(most, d)
+    num.use(num.CR)
+    for name, (n, differ, most) in tally.items():
+        if differ:
+            print(f"| `{name.split('::', 1)[1]}` | {n} | {differ} | {most} |")
     return 0
 
 

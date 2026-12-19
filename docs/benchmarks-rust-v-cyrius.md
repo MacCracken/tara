@@ -10,77 +10,77 @@ Performance).
 **Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor
 (the same loop with no call).
 
-Figures are ns per call. "—" is a twin not yet landed. The 53 twins of M2 to M6 (2026-12-18, `tests/physics.bcyr` and
-`tests/sse.bcyr`) are the least of three runs on one core, less the 3.2 and 3.1 ns of a call that only reads its argument, at
-a load average of 15 to 17 on 16 threads from another session's work, so read them as upper values. Most of each is its
-correctly rounded primitives, as the plan's §9 expects. One `log10`, `pow` or `powi` is about 89 to 158 ns here, where Rust's
-`powi` is two to four multiplications.
+Figures are ns per call. All 57 of 1.1.0's benches have their twins (2026-12-18, `tests/physics.bcyr` and `tests/sse.bcyr`). Each is
+the least of three runs on one core, less the 3.1 and 3.7 ns of a call that only reads its argument, at a load average of 20 to 24
+on 16 threads from another session's work, so read them as upper values. Most of each is its correctly rounded primitives, as the
+plan's §9 expects. One `log10`, `pow` or `powi` is about 92 to 158 ns here, where Rust's `powi` is two to four
+multiplications.
 - `pseudo_voigt_profile` makes ten such calls. `star_new` and `star_builder` make none: theirs is validation, and records passed
   through memory.
-- The SSE twins take 5 to 22 times 1.1.0's time. `sse_model_new` makes the 92 coefficients of a metallicity in 21 µs, and so does
+- The SSE twins take 5 to 23 times 1.1.0's time. `sse_model_new` makes the 92 coefficients of a metallicity in 22 µs, and so does
   each function that takes a `z` and needs the giant branch: keep a `TaraSseModel` for many stars of one metallicity.
-- A star followed with winds to its late phases takes 9.8 to 15.5 ms, 8 to 18 times 1.1.0's; P5 had
+- A star followed with winds to its late phases takes 9.8 to 16.1 ms, 8 to 17 times 1.1.0's; P5 had
   predicted 9 to 14 ms. A track of 40 ages costs about what its last age does.
 
 | Bench | Rust 1.1.0 | spread | Cyrius |
 |---|---:|---:|---:|
-| `star_new` | 34 | ± 6 | 79 |
-| `star_builder` | 35 | ± 3 | 84 |
-| `stellar_mass_to_mu` | 1 | ± 0 | 1 |
+| `star_new` | 34 | ± 6 | 78 |
+| `star_builder` | 35 | ± 3 | 87 |
+| `stellar_mass_to_mu` | 1 | ± 0 | 2 |
 | `temperature_to_peak_wavelength` | 1 | ± 0 | 3 |
-| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 6 |
+| `surface_gravity_to_limb_darkening` | 1 | ± 0 | 9 |
 | `composition_to_lifetime_scale` | 1 | ± 0 | 6 |
 | `core_temp_to_cno_fraction` | 8 | ± 0 | 20 |
 | `luminosity_class_to_abs_magnitude` | 0 | ± 0 | 4 |
-| `luminosity_from_radius_temp` | 1 | ± 0 | 161 |
-| `absolute_bolometric_magnitude` | 6 | ± 0 | 100 |
+| `luminosity_from_radius_temp` | 1 | ± 0 | 160 |
+| `absolute_bolometric_magnitude` | 6 | ± 0 | 96 |
 | `distance_modulus` | 11 | ± 1 | 96 |
 | `bolometric_correction` | 12 | ± 1 | 126 |
-| `bolometric_correction_cool` | 14 | ± 1 | 129 |
-| `bolometric_correction_hot` | 14 | ± 1 | 132 |
-| `effective_temperature` | 18 | ± 1 | 164 |
-| `log_surface_gravity` | 12 | ± 1 | 98 |
-| `grey_atmosphere_temperature` | 15 | ± 1 | 315 |
-| `kramers_opacity` | 14 | ± 0 | 161 |
-| `mass_luminosity` | 10 | ± 1 | 153 |
-| `main_sequence_lifetime` | 11 | ± 0 | 163 |
-| `evolutionary_phase` | 15 | ± 1 | 175 |
-| `planck_radiance_nm` | 10 | ± 0 | 228 |
+| `bolometric_correction_cool` | 14 | ± 1 | 121 |
+| `bolometric_correction_hot` | 14 | ± 1 | 131 |
+| `effective_temperature` | 18 | ± 1 | 163 |
+| `log_surface_gravity` | 12 | ± 1 | 99 |
+| `grey_atmosphere_temperature` | 15 | ± 1 | 322 |
+| `kramers_opacity` | 14 | ± 0 | 172 |
+| `mass_luminosity` | 10 | ± 1 | 170 |
+| `main_sequence_lifetime` | 11 | ± 0 | 173 |
+| `evolutionary_phase` | 15 | ± 1 | 186 |
+| `planck_radiance_nm` | 10 | ± 0 | 248 |
 | `doppler_shift` | 1 | ± 0 | 7 |
-| `gaussian_profile` | 8 | ± 3 | 66 |
-| `pseudo_voigt_profile` | 45 | ± 5 | 1,415 |
-| `pp_chain_rate` | 2 | ± 0 | 157 |
-| `cno_cycle_rate` | 17 | ± 1 | 163 |
-| `triple_alpha_rate` | 9 | ± 3 | 387 |
-| `sse_zams_luminosity` | 58 | ± 12 | 1,280 |
-| `sse_zams_radius` | 101 | ± 10 | 1,299 |
-| `sse_zams_properties` | 220 | ± 43 | 2,736 |
-| `sse_t_bgb` | 67 | ± 20 | 335 |
-| `sse_ms_lifetime` | 88 | ± 23 | 828 |
-| `sse_tms_luminosity` | 71 | ± 25 | 999 |
-| `sse_tms_radius` | 206 | ± 68 | 2,160 |
-| `sse_ms_properties` | 901 | ± 163 | 9,659 |
-| `sse_lbgb` | 109 | ± 5 | 976 |
-| `sse_hg_luminosity` | 3,710 | ± 160 | 29,950 |
-| `sse_hg_radius` | 3,989 | ± 154 | 32,983 |
-| `sse_rgb_luminosity` | 3,757 | ± 221 | 30,598 |
-| `sse_rgb_radius` | 183 | ± 15 | 1,536 |
-| `sse_evolve` | 19,456 | ± 912 | 201,799 |
-| `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | 9,832,997 |
-| `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | 13,229,997 |
-| `sse_evolve_white_dwarf` | 1,295,295 | ± 369,150 | 15,108,997 |
-| `sse_evolve_helium_star` | 5,233 | ± 1,516 | 46,525 |
-| `sse_timescales` | 4,214 | ± 653 | 34,799 |
-| `sse_model_new` | 2,613 | ± 259 | 20,533 |
-| `sse_evolve_constant_mass_core_he_burning` | 4,952 | ± 325 | 40,889 |
-| `sse_evolve_constant_mass_white_dwarf` | 3,000 | ± 508 | 35,219 |
-| `sse_model_evolve_track_40_ages` | 1,561,634 | ± 131,117 | 15,466,997 |
-| `sse_model_evolve_ms` | 10,648 | ± 946 | 193,503 |
-| `sse_model_evolve_core_he_burning` | 845,759 | ± 110,712 | 10,514,997 |
-| `soorat_temperature_to_bv` | 6 | ± 0 | — |
-| `soorat_temperature_to_bv_hot` | 6 | ± 0 | — |
-| `soorat_temperature_to_rgb` | 16 | ± 0 | — |
-| `soorat_star_viz_from_star` | 44 | ± 5 | — |
+| `gaussian_profile` | 8 | ± 3 | 73 |
+| `pseudo_voigt_profile` | 45 | ± 5 | 1,542 |
+| `pp_chain_rate` | 2 | ± 0 | 172 |
+| `cno_cycle_rate` | 17 | ± 1 | 170 |
+| `triple_alpha_rate` | 9 | ± 3 | 385 |
+| `sse_zams_luminosity` | 58 | ± 12 | 1,313 |
+| `sse_zams_radius` | 101 | ± 10 | 1,366 |
+| `sse_zams_properties` | 220 | ± 43 | 2,836 |
+| `sse_t_bgb` | 67 | ± 20 | 348 |
+| `sse_ms_lifetime` | 88 | ± 23 | 848 |
+| `sse_tms_luminosity` | 71 | ± 25 | 980 |
+| `sse_tms_radius` | 206 | ± 68 | 2,132 |
+| `sse_ms_properties` | 901 | ± 163 | 9,802 |
+| `sse_lbgb` | 109 | ± 5 | 944 |
+| `sse_hg_luminosity` | 3,710 | ± 160 | 29,700 |
+| `sse_hg_radius` | 3,989 | ± 154 | 39,831 |
+| `sse_rgb_luminosity` | 3,757 | ± 221 | 35,390 |
+| `sse_rgb_radius` | 183 | ± 15 | 1,961 |
+| `sse_evolve` | 19,456 | ± 912 | 219,104 |
+| `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | 10,191,996 |
+| `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | 13,117,996 |
+| `sse_evolve_white_dwarf` | 1,295,295 | ± 369,150 | 15,903,996 |
+| `sse_evolve_helium_star` | 5,233 | ± 1,516 | 42,934 |
+| `sse_timescales` | 4,214 | ± 653 | 33,834 |
+| `sse_model_new` | 2,613 | ± 259 | 21,738 |
+| `sse_evolve_constant_mass_core_he_burning` | 4,952 | ± 325 | 45,031 |
+| `sse_evolve_constant_mass_white_dwarf` | 3,000 | ± 508 | 34,641 |
+| `sse_model_evolve_track_40_ages` | 1,561,634 | ± 131,117 | 16,068,996 |
+| `sse_model_evolve_ms` | 10,648 | ± 946 | 184,272 |
+| `sse_model_evolve_core_he_burning` | 845,759 | ± 110,712 | 9,790,996 |
+| `soorat_temperature_to_bv` | 6 | ± 0 | 25 |
+| `soorat_temperature_to_bv_hot` | 6 | ± 0 | 25 |
+| `soorat_temperature_to_rgb` | 16 | ± 0 | 189 |
+| `soorat_star_viz_from_star` | 44 | ± 5 | 367 |
 
 ## Cyrius only: the primitives
 
@@ -89,16 +89,16 @@ calls them.
 
 | Primitive | ns a call, least of 15 windows | less the loop's floor |
 |---|---:|---:|
-| `_tara_exp` | 52.1 | 46.9 |
-| `_tara_expm1` | 59.8 | 54.6 |
-| `_tara_ln` | 67.9 | 62.7 |
-| `_tara_log10` | 89.4 | 84.2 |
-| `_tara_pow` | 151.0 | 145.8 |
-| `_tara_powi(x, 5)` | 158.0 | 152.8 |
-| `_tara_powi(x, 2)` | 6.9 | 1.7 |
-| `_tara_max` | 8.5 | 3.3 |
+| `_tara_exp` | 55.0 | 49.6 |
+| `_tara_expm1` | 62.6 | 57.1 |
+| `_tara_ln` | 69.3 | 63.8 |
+| `_tara_log10` | 92.0 | 86.5 |
+| `_tara_pow` | 158.0 | 152.5 |
+| `_tara_powi(x, 5)` | 158.0 | 152.5 |
+| `_tara_powi(x, 2)` | 6.7 | 1.3 |
+| `_tara_max` | 8.5 | 3.1 |
 
-Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load average of 15 to 17 on 16 threads from another
+Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load average of 20 to 24 on 16 threads from another
 session's work, so read them as upper values. P5 timed the same functions, also under load, at 46 (`exp`), 57 (`ln`), 82
 (`log10`) and 151 (`pow`) ns ([port-parity.md](development/port-parity.md)).
 
@@ -109,9 +109,9 @@ session's work, so read them as upper values. P5 timed the same functions, also 
 | Operation | ns a call, least of 15 windows |
 |---|---:|
 | write an f64 of about 17 digits | 1,288 |
-| read a document that is one f64 of 16 digits | 300 |
-| write an error with a 46-byte message | 295 |
-| read it back | 633 |
+| read a document that is one f64 of 16 digits | 314 |
+| write an error with a 46-byte message | 313 |
+| read it back | 638 |
 
-Recorded 2026-12-18 at a load average of 15 to 17 on 16 threads from another session's work, so read them as upper values. The
+Recorded 2026-12-18 at a load average of 20 to 24 on 16 threads from another session's work, so read them as upper values. The
 f64's cost is bayan's shortest-digits printer; a document's cost is mostly its numbers.

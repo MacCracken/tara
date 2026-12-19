@@ -33,7 +33,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `emit/` | the emitters of the golden rows. `physics.py` finds every public function on plain values in the spec's record and calls it on a grid made from its parameters' names (SSE's grids are `sse.py`'s, `sse_giant.py`'s, `sse_hrdiag.py`'s and `sse_evolv.py`'s, with the fits' break points and the phases' edges read from the running model), so a landed function cannot be left out, and one it has no grid for is an error |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
-| `model/` | the accurate models, one module per Rust module: the closed-form physics (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, `nucleosynthesis`, `evolution`); SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`); `jsontext` and `jsonread`, how serde_json writes and reads the 26 types; `logfilter`, the level a `TARA_LOG` list gives. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
+| `model/` | the accurate models, one module per Rust module: the closed-form physics (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, `nucleosynthesis`, `evolution`); SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`); `soorat`; `jsontext` and `jsonread`, how serde_json writes and reads the 26 types; `logfilter`, the level a `TARA_LOG` list gives. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
 | `model_check.py` | each model function against its Rust twin's literals and calls |
 | `fortran/`, `sse_ref.py` | Hurley's SSE at pinned hashes (fetched, never committed), its driver, and the comparison (P4, P6) |
 
@@ -47,7 +47,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `constants` | 630 | A | every const of the spec, table cells one by one, and pi |
 | `math` | 5,025 | A, B, C | `exp`, `exp_m1`, `ln`, `log10`, `powf`, `powi`, `sqrt`, and Rust's `max` / `min` / `clamp` / `is_nan` / `is_finite`: specials, hard cases, ties, tara's ranges and a sample of what the SSE model passes |
 | `error` | 279 | A | `TaraError`'s Display text, and the message of a rejected value |
-| `json` | 3,399 | A | what serde_json writes, and what it reads: scalars, `TaraError`, `StarBuilder` for the struct forms at length, and documents of every other landed type, with serde's field defaults |
+| `json` | 4,046 | A | what serde_json writes, and what it reads: scalars, `TaraError`, `StarBuilder` for the struct forms at length, and documents of every other type, with serde's field defaults, nested arrays and f32s |
 | `logging` | 446 | A | the level each `TARA_LOG` value gives |
 | `star` | 1,041 | A | `Star::new`, `Star::sun` and `StarBuilder::build`: the star, or the message of what is refused |
 | `classification` | 3,853 | A | spectral class and subclass, luminosity class, HR region, the MK string |
@@ -62,6 +62,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `sse_track` | 8,886 | C | `star.f` whole, 33 numbers a row, over types 0 to 15, on each mass and current mass where it branches |
 | `sse_hrdiag` | 28,104 | B, C | `hrdiag.rs`: whole lives of 37 stars at each of six metallicities, with ages on every phase's edge and one ulp to each side, and each function under them |
 | `sse_evolv` | 11,145 | C, T | `evolv.rs`: 1,233 trajectories of 334,740 steps, each by its number of steps and of radius-control rounds, a digest of every field of every step, one step whole and the star at the end; `hrdiag` as it changes a star, on calls sampled from such runs and on every edge; the wind and the time step |
+| `soorat` | 1,281 | B, C, T | `soorat.rs`: colours and B-V over 1,000 to 40,000 K and on every edge, HR points, stars of a field, tracks and spectra, each whole by a digest of its lists; and `x as f32` at its ties and ends |
 
 `tests/parity.tcyr` replays the modules at 0 ulp, all but `logging`, which is `tests/logging.tcyr`'s. The thirteen consts with no row are named in `gen.py`'s `SKIP`: twelve
 views of `XG`, and `StellarType`'s variant list, which the enum carries.

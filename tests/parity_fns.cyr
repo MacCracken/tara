@@ -782,6 +782,44 @@ fn _par_codec(p, n, doc, len, err: *TaraError, out: *TaraBuf): (i64, i64) {
         if (e == TARA_ERR_NONE) { w = tara_remnant_type_to_json(v_remnant_type, out); }
         return (1, e | w);
     }
+    if (_par_eq(p, n, "HrDiagramPoint") == 1) {
+        var v_hr_diagram_point: TaraHrDiagramPoint;
+        tara_hr_diagram_point_init(&v_hr_diagram_point, 0);
+        e = tara_hr_diagram_point_from_json(&v_hr_diagram_point, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_hr_diagram_point_to_json(&v_hr_diagram_point, out); }
+        tara_hr_diagram_point_drop(&v_hr_diagram_point);
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "EvolutionTrack") == 1) {
+        var v_evolution_track: TaraEvolutionTrack;
+        tara_evolution_track_init(&v_evolution_track, 0);
+        e = tara_evolution_track_from_json(&v_evolution_track, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_evolution_track_to_json(&v_evolution_track, out); }
+        tara_evolution_track_drop(&v_evolution_track);
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "SpectralProfile") == 1) {
+        var v_spectral_profile: TaraSpectralProfile;
+        tara_spectral_profile_init(&v_spectral_profile, 0);
+        e = tara_spectral_profile_from_json(&v_spectral_profile, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_spectral_profile_to_json(&v_spectral_profile, out); }
+        tara_spectral_profile_drop(&v_spectral_profile);
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "StarField") == 1) {
+        var v_star_field: TaraStarField;
+        tara_star_field_init(&v_star_field, 0);
+        e = tara_star_field_from_json(&v_star_field, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_star_field_to_json(&v_star_field, out); }
+        tara_star_field_drop(&v_star_field);
+        return (1, e | w);
+    }
+    if (_par_eq(p, n, "StarViz") == 1) {
+        var v_star_viz: TaraStarViz;
+        e = tara_star_viz_from_json(&v_star_viz, doc, len, err);
+        if (e == TARA_ERR_NONE) { w = tara_star_viz_to_json(&v_star_viz, out); }
+        return (1, e | w);
+    }
     if (_par_eq(p, n, "FusionProcess") == 1) {
         var v_fusion_process = 0;
         e = tara_fusion_process_from_json(&v_fusion_process, doc, len, err);

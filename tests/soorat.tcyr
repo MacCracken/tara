@@ -1,0 +1,548 @@
+# soorat.tcyr — what soorat draws: 1.1.0's tests, the JSON a 1.x consumer reads, and that the records which own memory
+# give it back and are left as they were when there is none. The bits are parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
+include "src/spectral.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/soorat.cyr"
+include "tests/close.cyr"
+
+# The four records that own memory, as `one` to `four` of a sweep take them.
+const POINT = 0;
+const TRACK = 1;
+const PROFILE = 2;
+const FIELD = 3;
+
+var lines: f64[2] = {486.1, 656.3};
+
+# 1 when `b` holds just the bytes of the C string `s`.
+#must_use
+fn holds(b: *TaraBuf, s: cstring): i64 {
+    if (b.len != strlen(s)) { return 0; }
+    return memeq(b.ptr, s, b.len);
+}
+
+# The k-th f32 of the record at `p`.
+#must_use
+fn at32(p, k): f64 {
+    return f32_to(load32(p + 4 * k));
+}
+
+# Makes a record of the kind `k` at `p` a new one, its memory from the Allocator `owner`.
+fn make_from(k, p, owner): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_init(p, owner); }
+        TRACK => { return tara_evolution_track_init(p, owner); }
+        PROFILE => { return tara_spectral_profile_init(p, owner); }
+        _ => { return tara_star_field_init(p, owner); }
+    }
+    return 0;
+}
+
+# The same, from the freelist.
+fn make(k, p): i64 {
+    return make_from(k, p, 0);
+}
+
+# Drops it.
+fn drop(k, p): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_drop(p); }
+        TRACK => { return tara_evolution_track_drop(p); }
+        PROFILE => { return tara_spectral_profile_drop(p); }
+        _ => { return tara_star_field_drop(p); }
+    }
+    return 0;
+}
+
+# Makes `dst` a copy of `src`.
+fn copy(k, dst, src): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_clone(dst, src); }
+        TRACK => { return tara_evolution_track_clone(dst, src); }
+        PROFILE => { return tara_spectral_profile_clone(dst, src); }
+        _ => { return tara_star_field_clone(dst, src); }
+    }
+    return 0;
+}
+
+# 1 when the two are equal.
+#must_use
+fn equal(k, a, b): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_eq(a, b); }
+        TRACK => { return tara_evolution_track_eq(a, b); }
+        PROFILE => { return tara_spectral_profile_eq(a, b); }
+        _ => { return tara_star_field_eq(a, b); }
+    }
+    return 0;
+}
+
+# Writes it.
+fn write(k, p, out: *TaraBuf): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_to_json(p, out); }
+        TRACK => { return tara_evolution_track_to_json(p, out); }
+        PROFILE => { return tara_spectral_profile_to_json(p, out); }
+        _ => { return tara_star_field_to_json(p, out); }
+    }
+    return 0;
+}
+
+# Reads it.
+fn read(k, p, doc, n, err: *TaraError): i64 {
+    match k {
+        POINT => { return tara_hr_diagram_point_from_json(p, doc, n, err); }
+        TRACK => { return tara_evolution_track_from_json(p, doc, n, err); }
+        PROFILE => { return tara_spectral_profile_from_json(p, doc, n, err); }
+        _ => { return tara_star_field_from_json(p, doc, n, err); }
+    }
+    return 0;
+}
+
+# The documents of 1.1.0's round trips, as its serde_json writes them.
+fn doc(k): cstring {
+    match k {
+        POINT => {
+            return "{\"temperature\":5778.0,\"luminosity\":1.0,\"spectral_class\":\"G2V\",\"color\":[1.0,0.95,0.85]}";
+        }
+        TRACK => {
+            return "{\"points\":[[5778.0,1.0,1.0],[4500.0,100.0,50.0]],\"ages\":[0.0,10000000000.0],"
+                + "\"label\":\"Solar\"}";
+        }
+        PROFILE => {
+            return "{\"wavelengths\":[400.0,500.0,600.0,700.0],\"intensities\":[0.8,0.95,0.9,0.7],"
+                + "\"absorption_lines\":[486.1,656.3]}";
+        }
+        _ => {
+            return "{\"stars\":[{\"position\":[0.0,0.0,10.0],\"magnitude\":-1.46,\"color_index\":0.0,\"radius\":0.5}]}";
+        }
+    }
+    return "";
+}
+
+# Fills the record of kind `k` at `p` from the Sun.
+fn fill(k, p): i64 {
+    var sun: TaraStar;
+    var here: TaraF32x3;
+    tara_star_sun(&sun, 0);
+    memset(&here, 0, sizeof(TaraF32x3));
+    match k {
+        POINT => { return tara_hr_diagram_point_from_star(p, &sun); }
+        TRACK => { return tara_evolution_track_from_sse_ms(p, 1.0, TARA_Z_SUN, "Solar", 5, 20); }
+        PROFILE => { return tara_spectral_profile_from_star_blackbody(p, &sun, 300.0, 900.0, 100, &lines, 2); }
+        _ => { return tara_star_field_push(p, &sun, &here, 10.0); }
+    }
+    return 0;
+}
+
+# rust src/integration/soorat.rs: temperature_to_rgb_hot_is_blue, temperature_to_rgb_cool_is_red, temperature_to_bv_sun
+# rust src/integration/soorat.rs: temperature_to_bv_hot, temperature_to_bv_cool, temperature_to_bv_finite_and_monotonic
+# rust src/integration/soorat.rs: temperature_to_bv_inverts_ballesteros_exactly
+fn colours() {
+    test_group("colours");
+    var c: TaraF32x3;
+    tara_soorat_temperature_to_rgb(&c, 30000.0);
+    var red: f64 = at32(&c, 0);
+    var blue: f64 = at32(&c, 2);
+    assert(blue > red, "a hot star is blue");
+    tara_soorat_temperature_to_rgb(&c, 3000.0);
+    red = at32(&c, 0);
+    blue = at32(&c, 2);
+    assert(red > blue, "a cool one red");
+    var bv: f64 = tara_soorat_temperature_to_bv(5772.0);
+    assert_eq(close(bv, 0.65, 0.15), 1, "the Sun's B-V is about 0.65");
+    bv = tara_soorat_temperature_to_bv(30000.0);
+    assert(bv < 0.0, "a hot star's is below 0");
+    bv = tara_soorat_temperature_to_bv(3500.0);
+    assert(bv > 1.0, "a cool one's above 1");
+    var temps: f64[6];
+    temps[0] = 3300.0;
+    temps[1] = 4500.0;
+    temps[2] = 5772.0;
+    temps[3] = 8000.0;
+    temps[4] = 12000.0;
+    temps[5] = 20000.0;
+    var bad = 0;
+    var k = 0;
+    while (k < 6) {
+        bv = tara_soorat_temperature_to_bv(temps[k]);
+        var back: f64 = 4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62));
+        if (close(back / temps[k], 1.0, 0.000000000001) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "Ballesteros' relation takes it back to the temperature");
+    var before: f64 = 3.0;
+    var t: f64 = 1000.0;
+    while (t < 200000.0) {
+        bv = tara_soorat_temperature_to_bv(t);
+        if (f64_is_finite(bv) == 0 || bv > before) { bad = bad + 1; }
+        before = bv;
+        t = t * 1.05;
+    }
+    assert_eq(bad, 0, "it falls as the temperature rises, from 1,000 to 200,000 K");
+    bv = tara_soorat_temperature_to_bv(F64_NAN);
+    assert(bv == 2.0, "and a NaN's is 2");
+    return 0;
+}
+
+# rust src/integration/soorat.rs: hr_point_from_star, star_viz_from_star, star_viz_magnitude_uses_bolometric_correction
+fn of_a_star() {
+    test_group("a star's point and its place");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var p: TaraHrDiagramPoint;
+    tara_hr_diagram_point_init(&p, 0);
+    assert_eq(tara_hr_diagram_point_from_star(&p, &sun), TARA_ERR_NONE, "the Sun's point");
+    assert_eq(holds(_tara_hr_point_class(&p), "G2V"), 1, "G2V");
+    assert(p.temperature == 5772.0, "... at its temperature");
+    assert_eq(close(p.luminosity, 1.0, 0.02), 1, "... and luminosity");
+    var red: f64 = at32(_tara_hr_point_color(&p), 0);
+    var green: f64 = at32(_tara_hr_point_color(&p), 1);
+    assert(red > 0.8 && green > 0.7, "... warm and yellowish");
+    sun.luminosity_class = 8;
+    assert_eq(tara_hr_diagram_point_from_star(&p, &sun), TARA_ERR_INVALID_PARAMETER, "no luminosity class, no point");
+    assert_eq(holds(_tara_hr_point_class(&p), "G2V"), 1, "... and it stays the Sun's");
+    tara_hr_diagram_point_drop(&p);
+
+    tara_star_sun(&sun, 0);
+    var here: TaraF32x3;
+    here.x = f32_from(1.0);
+    here.y = f32_from(2.0);
+    here.z = f32_from(3.0);
+    var v: TaraStarViz;
+    tara_star_viz_from_star(&v, &sun, &here, 10.0);
+    assert_eq(_tara_soorat_same_f32s(&v, &here, 3), 1, "it is where it was put");
+    var magnitude: f64 = at32(&v, 3);
+    var colour: f64 = at32(&v, 4);
+    var radius: f64 = at32(&v, 5);
+    assert_eq(f64_is_finite(magnitude) & f64_is_finite(colour), 1, "with a magnitude and a colour");
+    assert(magnitude > 4.7 && magnitude < 4.9 && radius == 1.0, "... as bright at 10 parsecs as the Sun, and as large");
+    var hot: TaraStar;
+    var b: TaraStarBuilder;
+    tara_star_builder(&b, 15.0, 5.0, 30000.0, 18000.0, 1000000.0);
+    assert_eq(tara_star_builder_build(&b, &hot, 0), TARA_ERR_NONE, "a star of 30,000 K");
+    tara_star_viz_from_star(&v, &hot, &here, 10.0);
+    var m_bol: f64 = tara_absolute_bolometric_magnitude(18000.0);
+    magnitude = at32(&v, 3);
+    assert_eq(close(magnitude, m_bol + 2.89, 0.02), 1, "is 2.89 magnitudes fainter than its whole light");
+    return 0;
+}
+
+# rust src/integration/soorat.rs: evolution_track_push, evolution_track_from_sse
+fn tracks() {
+    test_group("tracks");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var t: TaraEvolutionTrack;
+    assert_eq(tara_evolution_track_new(&t, "Sun", 3), TARA_ERR_NONE, "a track named Sun");
+    assert_eq(tara_evolution_track_is_empty(&t), 1, "... is empty");
+    assert_eq(tara_evolution_track_push_snapshot(&t, &sun, 4600000000.0), TARA_ERR_NONE, "today");
+    assert_eq(tara_evolution_track_len(&t) - tara_evolution_track_is_empty(&t), 1, "... is one point");
+    var age: f64 = load64(t.ages.ptr);
+    var p: *TaraF64x3 = tara_evolution_track_point(&t, 0);
+    assert(age == 4600000000.0 && p.x == 5772.0 && p.y == 1.0 && p.z == 1.0, "... the Sun's, at its age");
+    assert(tara_evolution_track_point(&t, 1) == 0 && tara_evolution_track_point(&t, -1) == 0, "and the only one");
+    assert_eq(tara_evolution_track_from_sse_ms(&t, 1.0, TARA_Z_SUN, "Solar", 5, 20), TARA_ERR_NONE, "by SSE's fits");
+    assert_eq(tara_evolution_track_len(&t), 20, "it has twenty points in place of that");
+    assert_eq(holds(_tara_soorat_buf(&t, 2), "Solar"), 1, "... and another name");
+    p = tara_evolution_track_point(&t, 0);
+    var last: *TaraF64x3 = tara_evolution_track_point(&t, 19);
+    assert(last.y > p.y, "the Sun brightens on the main sequence");
+    assert(p.x > 4000.0 && p.x < 8000.0 && last.x > 4000.0 && last.x < 8000.0, "... near its temperature");
+    var e = tara_evolution_track_from_sse_ms(&t, 1.0, TARA_Z_SUN, "x", 1, -1);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "-1 points");
+    e = tara_evolution_track_from_sse_ms(&t, 1.0, TARA_Z_SUN, "x", -1, 1);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "or a name of -1");
+    assert_eq(tara_evolution_track_len(&t), 20, "... change nothing");
+    tara_evolution_track_drop(&t);
+    return 0;
+}
+
+# rust src/integration/soorat.rs: spectral_profile_from_star, spectral_profile_empty_on_bad_input
+fn spectra() {
+    test_group("spectra");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var s: TaraSpectralProfile;
+    tara_spectral_profile_init(&s, 0);
+    var e = tara_spectral_profile_from_star_blackbody(&s, &sun, 300.0, 900.0, 100, &lines, 2);
+    assert_eq(e, TARA_ERR_NONE, "the Sun's from 300 to 900 nm");
+    assert_eq(s.wavelengths.len + s.intensities.len, 200, "at a hundred wavelengths");
+    var peak: f64 = 0.0;
+    var k = 0;
+    while (k < 100) {
+        peak = _tara_max(peak, load64(s.intensities.ptr + 8 * k));
+        k = k + 1;
+    }
+    assert(peak == 1.0, "... its brightest 1");
+    assert_eq(_tara_same_f64s(s.absorption_lines.ptr, &lines, s.absorption_lines.len), 1, "its lines are kept");
+    assert_eq(s.absorption_lines.len, 2, "... both");
+    e = tara_spectral_profile_from_star_blackbody(&s, &sun, 500.0, 400.0, 100, 0, 0);
+    assert_eq(e + s.wavelengths.len + s.absorption_lines.len, TARA_ERR_NONE, "a range that goes down is empty");
+    e = tara_spectral_profile_from_star_blackbody(&s, &sun, 400.0, 500.0, 1, 0, 0);
+    assert_eq(e + s.wavelengths.len, TARA_ERR_NONE, "as is one wavelength");
+    e = tara_spectral_profile_from_star_blackbody(&s, &sun, 400.0, 500.0, -1, 0, 0);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "fewer than none is refused");
+    e = tara_spectral_profile_from_star_blackbody(&s, &sun, 400.0, 500.0, 5, &lines, -1);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "... of lines too");
+    tara_spectral_profile_drop(&s);
+    return 0;
+}
+
+# rust src/integration/soorat.rs: star_field_push, star_field_default
+fn fields() {
+    test_group("star fields");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var here: TaraF32x3;
+    memset(&here, 0, sizeof(TaraF32x3));
+    var f: TaraStarField;
+    tara_star_field_default(&f);
+    assert_eq(tara_star_field_is_empty(&f), 1, "the default one is empty");
+    tara_star_field_new(&f);
+    assert_eq(tara_star_field_is_empty(&f), 1, "... and so is a new one");
+    var k = 0;
+    while (k < 9) {
+        here.x = f32_from(f64_from(k));
+        if (tara_star_field_push(&f, &sun, &here, 10.0) != TARA_ERR_NONE) { break; }
+        k = k + 1;
+    }
+    assert_eq(tara_star_field_len(&f), 9, "nine stars are nine");
+    var v: *TaraStarViz = tara_star_field_at(&f, 8);
+    var place: f64 = at32(v, 0);
+    var magnitude: f64 = at32(v, 3);
+    var radius: f64 = at32(v, 5);
+    assert_eq(f64_is_finite(magnitude), 1, "the last has a magnitude");
+    assert(place == 8.0 && radius == 1.0, "... its own place, and the Sun's radius");
+    assert(tara_star_field_at(&f, 9) == 0 && tara_star_field_at(&f, -1) == 0, "there is no tenth");
+    tara_star_field_drop(&f);
+    assert_eq(tara_star_field_len(&f), 0, "dropped, it is empty");
+    return 0;
+}
+
+# The four records against themselves: 1.1.0's documents read and written to the byte, copies, and what makes two
+# differ.
+# rust src/integration/soorat.rs: hr_point_serde_roundtrip, evolution_track_serde_roundtrip
+# rust src/integration/soorat.rs: spectral_profile_serde_roundtrip, star_field_serde_roundtrip
+fn records() {
+    test_group("records that own memory");
+    var bad = 0;
+    var k = 0;
+    while (k < 4) {
+        var a: i64[12];
+        var b: i64[12];
+        var out: TaraBuf;
+        var n = strlen(doc(k));
+        tara_buf_init(&out, 0);
+        make(k, &a);
+        if (read(k, &a, doc(k), n, 0) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (write(k, &a, &out) != TARA_ERR_NONE || holds(&out, doc(k)) == 0) { bad = bad + 1; }
+        if (copy(k, &b, &a) != TARA_ERR_NONE || equal(k, &a, &b) == 0) { bad = bad + 1; }
+        # Another document in its place: the copy stays, and the two differ.
+        if (fill(k, &a) != TARA_ERR_NONE || equal(k, &a, &b) == 1) { bad = bad + 1; }
+        out.len = 0;
+        if (write(k, &b, &out) != TARA_ERR_NONE || holds(&out, doc(k)) == 0) { bad = bad + 1; }
+        drop(k, &a);
+        drop(k, &b);
+        # A dropped record is empty and can be used again.
+        if (read(k, &b, doc(k), n, 0) != TARA_ERR_NONE || equal(k, &a, &b) == 1) { bad = bad + 1; }
+        drop(k, &b);
+        if (equal(k, &a, &b) == 0) { bad = bad + 1; }
+        tara_buf_drop(&out);
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "four are read, written to the byte, copied, filled, dropped and used again");
+    return 0;
+}
+
+# Documents that differ from 1.1.0's in one value each are other records.
+fn differences() {
+    test_group("what equality looks at");
+    var bad = 0;
+    var tried = 0;
+    var k = 0;
+    while (k < 4) {
+        var a: i64[12];
+        var b: i64[12];
+        var text[256];
+        var n = strlen(doc(k));
+        make(k, &a);
+        make(k, &b);
+        if (read(k, &a, doc(k), n, 0) != TARA_ERR_NONE) { bad = bad + 1; }
+        var i = 0;
+        while (i < n) {
+            var c = load8(doc(k) + i);
+            if (c >= 49 && c <= 56) {                     # 1 to 8: one more is another number, or another class
+                memcpy(&text, doc(k), n);
+                store8(&text + i, c + 1);
+                if (read(k, &b, &text, n, 0) != TARA_ERR_NONE || equal(k, &a, &b) == 1) { bad = bad + 1; }
+                tried = tried + 1;
+            }
+            i = i + 1;
+        }
+        drop(k, &a);
+        drop(k, &b);
+        k = k + 1;
+    }
+    assert_eq(tried, 41, "the digits from 1 to 8");
+    assert_eq(bad, 0, "each changed digit makes another record");
+    var sun: TaraEvolutionTrack;
+    var sunday: TaraEvolutionTrack;
+    tara_evolution_track_new(&sun, "Sun", 3);
+    tara_evolution_track_new(&sunday, "Sunday", 6);
+    assert_eq(tara_evolution_track_eq(&sun, &sunday) + tara_evolution_track_eq(&sunday, &sun), 0, "Sun is not Sunday");
+    tara_evolution_track_drop(&sun);
+    assert_eq(tara_evolution_track_eq(&sun, &sunday) + tara_evolution_track_eq(&sunday, &sun), 0, "... nor is no name");
+    tara_evolution_track_drop(&sunday);
+    var nan: TaraStarViz;
+    memset(&nan, 0, sizeof(TaraStarViz));
+    assert_eq(tara_star_viz_eq(&nan, &nan), 1, "a star is itself");
+    nan.radius = f32_from(F64_NAN);
+    assert_eq(tara_star_viz_eq(&nan, &nan), 0, "... but not with a NaN in it, as in Rust");
+    return 0;
+}
+
+# What each step of a record's life does for the n-th allocation that fails: `what` is 0 to fill, 1 to copy, 2 to read.
+fn attempt(k, what, p, from): i64 {
+    if (what == 0) { return fill(k, p); }
+    if (what == 1) { return copy(k, p, from); }
+    return read(k, p, doc(k), strlen(doc(k)), 0);
+}
+
+# An Allocator over the freelist that refuses one request, the one `once_at` counts down to, and serves the next again.
+var once: i64[5];
+var once_at = 0;
+
+# Its alloc.
+fn once_alloc(state, size): i64 {
+    once_at = once_at - 1;
+    if (once_at == -1) { return 0; }
+    return fl_alloc(size);
+}
+
+# Its free.
+fn once_free(state, p): i64 {
+    return fl_free(p);
+}
+
+# Fills, copies or reads a record of kind `k`, refusing its n-th allocation for each n until none is left to refuse:
+# with `lasting` every one after it too, and else that one alone, of those the record's own Allocator makes. Returns how
+# often the caller was not told, memory leaked, or the record was neither as it was nor what an undisturbed call makes
+# it.
+fn sweep(k, what, lasting): i64 {
+    var owner = &once;
+    if (lasting == 1) { owner = 0; }
+    var from: i64[12];
+    var start: i64[12];
+    var want: i64[12];
+    var bad = 0;
+    once_at = 1000000;
+    make_from(k, &from, owner);
+    make(k, &start);
+    make(k, &want);
+    fill(k, &from);
+    if (what != 1) {
+        read(k, &start, doc(k), strlen(doc(k)), 0);
+        read(k, &want, doc(k), strlen(doc(k)), 0);
+    }
+    if (attempt(k, what, &want, &from) != TARA_ERR_NONE) { bad = bad + 1; }
+    var n = 0;
+    var refused = 1;
+    while (refused == 1 && n < 200) {
+        var held: i64[12];
+        once_at = 1000000;
+        make_from(k, &held, owner);
+        if (what != 1) { read(k, &held, doc(k), strlen(doc(k)), 0); }
+        var live = fl_live_count();
+        if (lasting == 1) { fl_fail_after(n); } else { once_at = n; }
+        var e = attempt(k, what, &held, &from);
+        fl_fail_after(-1);
+        refused = e == TARA_ERR_OUT_OF_MEMORY;
+        if (lasting == 0 && refused == (once_at >= 0)) { bad = bad + 1; }        # told just when one was refused
+        if (refused == 1) {
+            sweeps = sweeps + 1;
+            if (fl_live_count() != live || equal(k, &held, &start) == 0) { bad = bad + 1; }
+        } elif (e != TARA_ERR_NONE || equal(k, &held, &want) == 0) {
+            bad = bad + 1;
+        }
+        once_at = 1000000;
+        drop(k, &held);
+        n = n + 1;
+    }
+    if (n == 200) { bad = bad + 1; }
+    drop(k, &from);
+    drop(k, &start);
+    drop(k, &want);
+    return bad;
+}
+
+var sweeps = 0;
+
+# No allocation that filling, copying or reading the four records makes can be refused without the caller being told.
+fn without_memory() {
+    test_group("without memory");
+    var freelist = fl_allocator();
+    memcpy(&once, freelist, 40);
+    once[0] = &once_alloc;
+    once[2] = &once_free;
+    var bad = 0;
+    var job = 0;
+    while (job < 24) {
+        bad = bad + sweep(job / 6, (job / 2) % 3, job % 2);
+        job = job + 1;
+    }
+    assert(sweeps > 40, "each has allocations to refuse");
+    assert_eq(bad, 0, "a record is as it was, or what it should be, and nothing is lost");
+
+    var t: TaraEvolutionTrack;
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    fl_fail_after(0);
+    var e = tara_evolution_track_new(&t, "Sun", 3);
+    fl_fail_after(-1);
+    assert_eq(e, TARA_ERR_OUT_OF_MEMORY, "a track has no room for its name");
+    assert_eq(tara_evolution_track_len(&t) + t.label.len, 0, "... and has none");
+    var k = 0;
+    while (k < 2) {                                       # the ages' block, then the points'
+        fl_fail_after(k);
+        e = tara_evolution_track_push_snapshot(&t, &sun, 1.0);
+        fl_fail_after(-1);
+        if (e != TARA_ERR_OUT_OF_MEMORY || t.points.len + t.ages.len != 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "a point and its age are added both or neither");
+    tara_evolution_track_drop(&t);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    colours();
+    of_a_star();
+    tracks();
+    spectra();
+    fields();
+    records();
+    differences();
+    without_memory();
+    assert_eq(fl_live_count(), live, "nothing is left allocated");
+    assert_eq(fl_poison_violations(), 0, "... and none overrun");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -305,3 +305,13 @@ gives its every bit.
 - **The winds grid**, 1,056 rows: no stellar type differs between the accurate values, 1.1.0's rounding and Hurley's Fortran. Against
   1.1.0's rounding 1,054 rows agree to 1e-9 and the worst is 5.7e-8; the number of steps differs in 2.
 - `mlwind` alone, on 1.1.0's primitives: 27 of 1,632 rows differ, each by 1 ulp.
+
+## Class F (1) — what soorat draws, on 1.1.0's primitives (M7, 2026-12-18, measured)
+
+Every colour, B-V, point of the HR diagram and star of a field is 1.1.0's to the bit. Before the narrowing to f32 only 3 of the 236
+stars differ, by 1 ulp of an f64 in their magnitude. Tracks and spectra differ as the functions under them do:
+
+| Function | Rows | differ | largest, ulp |
+|---|---:|---:|---:|
+| `EvolutionTrack::from_sse_ms` | 49 | 37 | 7 |
+| `SpectralProfile::from_star_blackbody` | 52 | 37 | 7 |

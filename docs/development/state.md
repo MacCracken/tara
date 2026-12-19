@@ -27,11 +27,26 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M3: SSE's main sequence. **M3 is complete** | done 2026-12-18 (9c09f6d) |
 | M4: SSE's giant branch and timescales. **M4 is complete** | done 2026-12-18 (ad86e38) |
 | M5: `hrdiag` and constant-mass evolution. **M5 is complete** | done 2026-12-18 (bb6dd6a) |
-| M6: evolution with winds, and the model of a metallicity. **M6 is complete**, and SSE with it | done 2026-12-18, awaiting the maintainer's commit |
-| M7: soorat's structs | next |
-| M8 | — |
+| M6: evolution with winds, and the model of a metallicity. **M6 is complete**, and SSE with it | done 2026-12-18 (97feb2f) |
+| M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18, awaiting the maintainer's commit |
+| M8: the release | next |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M7, 2026-12-18
+
+- **`src/soorat.cyr`**: the five structs soorat draws, their makers, the two colour functions and the JSON. 43 public items, 20 tests and
+  the last 4 bench twins. **1.1.0's public surface is carried whole, 360 of 360 items.**
+- **Records that own memory** follow one rule (ADR 002 row 5): `_init`, `_new`, `_default` and `_clone` make a new one, and everything
+  else replaces what it holds or, when it fails, leaves it as it was. `tests/soorat.tcyr` refuses every allocation that filling, copying
+  and reading the four of them make, one at a time: nothing leaks, and each record is as it was.
+- **An f32 from JSON is read as serde reads one**: a number with a point or an exponent is rounded to f64 and then to f32, and an integer
+  at once, which differ in the last place past 2^53. serde_json has a one-step reader too, but only under a feature 1.1.0 does not turn
+  on.
+- **1,281 golden rows**, and 4,046 of JSON in all. The replay found no difference in the port. It did find rows without outputs,
+  which a generator bug had written, and refused them; the row writer now refuses to write one.
+- **The fuzzer** reads tracks and star fields too: 100,000 damaged inputs, no promise broken.
+- **Planted faults**: 71. The first run missed 11: six showed missing tests, which are there now, and five change nothing.
 
 ### M6, 2026-12-18
 
@@ -272,14 +287,14 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
 - **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`,
   `nucleosynthesis`, `evolution`, `sse_ms`, `sse_giant`, `sse_track`, `sse_types`, `sse_hrdiag`, `sse_evolv`,
-  `sse_model`, `sse`, and the generated constants and SSE tables; the scaffold
+  `sse_model`, `sse`, `soorat`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Thirteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `logging`, and `parity`. The last two replay the golden corpus (446 and 134,302 rows). One
-fuzz harness. The Rust test ledger stands at 180 of 212 (200 unit, 11 integration, 1 doc).
+Fourteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `logging`, and `parity`. The last two replay the golden corpus (446 and 136,230 rows). One
+fuzz harness. The Rust test ledger stands at 200 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -291,6 +306,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M7, `integration/soorat.rs`: the visualization structs (HR diagram points, evolution tracks, spectral profiles, star fields) and their
-makers. 43 public items, 20 tests and the last 4 bench twins. Their `Vec` and `String` fields are `TaraBuf`s (D8), and the six display
-fields stay f32 (D1).
+M8, the release: the 11 integration tests and the doc test, which bring the ledger to 212 of 212; the three examples as
+`docs/examples/*.cyr` with their expected output; `docs/guides/migration-2.0.md`, written from ADR 002; and the zugot recipe.
+`VERSION` becomes 2.0.0 only with the maintainer's word.

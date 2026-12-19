@@ -21,7 +21,7 @@ import rustsrc as R  # noqa: E402
 FILES = {"star.rs": "star.py", "classification.rs": "classification.py", "luminosity.rs": "luminosity.py",
          "atmosphere.rs": "atmosphere.py", "spectral.rs": "spectral.py", "bridge.rs": "bridge.py",
          "nucleosynthesis.rs": "nucleosynthesis.py", "evolution.rs": "evolution.py", "sse.rs": "sse.py", "sse/giant.rs": "giant.py", "sse/track.rs": "track.py", "sse/hrdiag.rs": "hrdiag.py",
-         "sse/evolv.rs": "evolv.py"}
+         "sse/evolv.rs": "evolv.py", "integration/soorat.rs": "soorat.py"}
 MATH = {"powf": "powf", "powi": "powi", "log10": "log10", "ln": "ln", "exp": "exp", "exp_m1": "exp_m1", "sqrt": "sqrt",
         "abs_": "abs", "max_": "max", "min_": "min", "clamp": "clamp"}
 CLASSES = {"GbCoeffs": "GbCoeffs::new", "SseModel": "SseModel::new"}
@@ -36,7 +36,7 @@ NO_TWIN = {
     "evolve": "a wrapper of SseModel", "evolve_with": "a wrapper of SseModel",
     "evolve_helium_star": "a wrapper of SseModel", "evolve_helium_star_with": "a wrapper of SseModel",
     "timescales": "a wrapper of SseModel", "SseModel::evolve": "evolve_with with SseOptions()",
-    "SseModel::metallicity": "coeffs.z", "SseModel::evolve_helium_star": "its _with form with SseOptions()"}
+    "<StarField as Default>::default": "StarField.new()", "SseModel::metallicity": "coeffs.z", "SseModel::evolve_helium_star": "its _with form with SseOptions()"}
 # (file, Rust fn) → {name or "literals": (Rust count − Python count or the literals' difference, reason)}.
 ALLOWED = {
     ("sse/giant.rs", "GbCoeffs::new"): "its three folds are one `horner` here, so 0.0 is spelled twice less",
@@ -47,6 +47,12 @@ ALLOWED = {
     ("sse.rs", "to_stellar_state"): "the stellar type's two conversions are kw itself",
     ("sse.rs", "SseModel::evolve_track"): "INVALID_STATE is a value here",
     ("sse/hrdiag.rs", "core_reaches_total_mass"): "an event is (time, kind, fraction), so early events spell a 0.0",
+    ("integration/soorat.rs", "EvolutionTrack::push_snapshot"): "a Vec's push is a list's append",
+    ("integration/soorat.rs", "EvolutionTrack::is_empty"): "a list's truth",
+    ("integration/soorat.rs", "EvolutionTrack::from_sse_ms"): "the same, and Rust's calls are by way of `sse::`",
+    ("integration/soorat.rs", "SpectralProfile::from_star_blackbody"): "the fold over f64::max is a loop over max_",
+    ("integration/soorat.rs", "StarField::push"): "a Vec's push is a list's append",
+    ("integration/soorat.rs", "StarField::is_empty"): "a list's truth",
     ("sse/hrdiag.rs", "giant"): "the early AGB's core mass starts at one 0.0 here, not one a branch",
 }
 

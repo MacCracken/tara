@@ -121,6 +121,9 @@ class Module:
     def row(self, fn, cls, ins, outs, extra=""):
         if cls not in CLASSES:
             raise ValueError(f"class {cls}")
+        ins, outs = list(ins), list(outs)                                              # an iterator can be read only once
+        if not outs:
+            raise ValueError(f"{fn}: a row without outputs")
         note = f"{fn}({', '.join(map(human, ins))}) -> {', '.join(map(human, outs))}" + (f" [{extra}]" if extra else "")
         if "\t" in note or "\n" in note:
             raise ValueError(f"{fn}: a tab or newline in the note")

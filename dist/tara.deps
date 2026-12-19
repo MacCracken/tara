@@ -6,5 +6,5 @@ alloc
 freelist
 string
 bayan
-fnptr
 str
+fnptr

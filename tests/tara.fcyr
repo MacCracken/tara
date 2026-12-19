@@ -1,16 +1,24 @@
 # tara.fcyr — fuzzing what reads untrusted input: the JSON readers (ADR 004) and TARA_LOG (D9).
 #
-# `cyrius fuzz --poison=ab --bounds` runs it. Each of 60,000 seeded inputs is a seed document or list with a few bytes
+# `cyrius fuzz --poison=ab --bounds` runs it. Each of 100,000 seeded inputs is a seed document or list with a few bytes
 # changed, or random bytes. Beyond not crashing: an accepted document is written back and read again to the same bytes,
 # a refused one gives a reason and changes nothing, and neither leaves a block behind.
 
 #define TARA_LOGGING
 
 include "src/mathx.cyr"
+include "src/constants.cyr"
 include "src/owned.cyr"
 include "src/logging.cyr"
 include "src/error.cyr"
 include "src/json.cyr"
+include "src/star.cyr"
+include "src/classification.cyr"
+include "src/luminosity.cyr"
+include "src/spectral.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/soorat.cyr"
 
 var state = 0x2545F4914F6CDD1D;
 var bad = 0;
@@ -32,7 +40,7 @@ fn expect(held, what: cstring): i64 {
     return 0;
 }
 
-# The seeds, three for each reader: TaraError documents, struct documents, TARA_LOG lists.
+# The seeds, three for each reader: TaraError documents, struct documents, TARA_LOG lists, tracks and star fields.
 fn seed(k): cstring {
     match k {
         0 => { return "{\"MathError\":\"overflow\"}"; }
@@ -43,12 +51,23 @@ fn seed(k): cstring {
         5 => { return "{\"c\":{\"M\":null},\"b\":null,\"a\":1.7976931348623157e308}"; }
         6 => { return "debug,tara=warn"; }
         7 => { return "tara=TRACE,info,,05"; }
-        _ => { return ",tara,Off,tara="; }
+        8 => { return ",tara,Off,tara="; }
+        9 => { return "{\"points\":[[5778.0,1.0,1.0],[4500.0,1e2,50]],\"ages\":[0,1e10],\"label\":\"Solar\"}"; }
+        10 => { return "[[],[],\"\"]"; }
+        11 => { return "{\"label\":\"a\\u0041\",\"ages\":[],\"points\":[[1,2,3]],\"x\":[{}]}"; }
+        12 => {
+            return "{\"stars\":[{\"position\":[0.0,0.0,10.0],\"magnitude\":-1.46,\"color_index\":0.0,\"radius\":0.5}]}";
+        }
+        13 => {
+            return "[[[[1,2,3],4,5,6],{\"radius\":1,\"position\":[1e39,-0,16777217],"
+                + "\"color_index\":2,\"magnitude\":3}]]";
+        }
+        _ => { return "{\"stars\":[]}"; }
     }
     return "";
 }
 
-# Fills `buf`, of `cap` bytes, with an input for `reader`, 0 to 2: one of its seeds under up to four edits, or one time
+# Fills `buf`, of `cap` bytes, with an input for `reader`, 0 to 4: one of its seeds under up to four edits, or one time
 # in eight random bytes. Returns its length.
 fn input(buf, cap, reader): i64 {
     var n = 0;
@@ -164,20 +183,75 @@ fn fuzz_log(p, n): i64 {
     return 0;
 }
 
+# The reader and writer of a track, or with `field` of a star field, on the `n` bytes at `p`: records that own memory.
+fn fuzz_soorat(field, p, n): i64 {
+    var one: i64[12];
+    var two: i64[12];
+    var why: TaraError;
+    var first: TaraBuf;
+    var second: TaraBuf;
+    tara_error_init(&why, 0);
+    tara_buf_init(&first, 0);
+    tara_buf_init(&second, 0);
+    tara_evolution_track_init(&one, 0);          # three buffers, of which a field is the first
+    tara_evolution_track_init(&two, 0);
+    var e = TARA_ERR_NONE;
+    if (field == 1) { e = tara_star_field_from_json(&one, p, n, &why); } else {
+        e = tara_evolution_track_from_json(&one, p, n, &why);
+    }
+    if (e == TARA_ERR_NONE) {
+        read = read + 1;
+        var lost = 0;
+        if (field == 1) {
+            expect(tara_star_field_to_json(&one, &first) == TARA_ERR_NONE, "a field is written");
+            # An f32 past the largest was read as an infinity, which is written as null.
+            var k = 0;
+            while (k < 6 * tara_star_field_len(&one)) {
+                if (f32_is_finite(load32(load64(&one) + 4 * k)) == 0) { lost = 1; }
+                k = k + 1;
+            }
+            if (lost == 0) {
+                expect(tara_star_field_from_json(&two, first.ptr, first.len, 0) == TARA_ERR_NONE, "and read again");
+                expect(tara_star_field_eq(&one, &two) == 1, "as the same field");
+                expect(tara_star_field_to_json(&two, &second) == TARA_ERR_NONE, "and written again");
+            }
+        } else {
+            expect(tara_evolution_track_to_json(&one, &first) == TARA_ERR_NONE, "a track is written");
+            expect(tara_evolution_track_from_json(&two, first.ptr, first.len, 0) == TARA_ERR_NONE, "and read again");
+            expect(tara_evolution_track_eq(&one, &two) == 1, "as the same track");
+            expect(tara_evolution_track_to_json(&two, &second) == TARA_ERR_NONE, "and written again");
+        }
+        if (lost == 0) {
+            expect(first.len == second.len && memeq(first.ptr, second.ptr, first.len) == 1, "to the same bytes");
+        }
+    } else {
+        expect(e == TARA_ERR_DESERIALIZE && why.code == e && why.msg.len > 0, "a refusal gives its reason");
+        expect(tara_evolution_track_eq(&one, &two) == 1, "and leaves the record empty");
+    }
+    tara_evolution_track_drop(&one);
+    tara_evolution_track_drop(&two);
+    tara_error_drop(&why);
+    tara_buf_drop(&first);
+    tara_buf_drop(&second);
+    return 0;
+}
+
 # Runs the harness: 0, or 1 when a promise was broken.
 fn main() {
     alloc_init();
     fl_poison_enable();
     var live = fl_live_count();
     var k = 0;
-    while (k < 60000) {
+    while (k < 100000) {
         var text[512];
-        var n = input(&text, 512, k % 3);
+        var n = input(&text, 512, k % 5);
         var p = fl_alloc(n + 1);            # a block of its own, so that a write past the input is caught
         memcpy(p, &text, n);
-        match k % 3 {
+        match k % 5 {
             0 => { fuzz_error(p, n); }
             1 => { fuzz_struct(p, n); }
+            3 => { fuzz_soorat(0, p, n); }
+            4 => { fuzz_soorat(1, p, n); }
             _ => { fuzz_log(p, n); }
         }
         fl_free(p);
@@ -185,8 +259,8 @@ fn main() {
     }
     expect(fl_live_count() == live, "no block is left");
     expect(fl_poison_violations() == 0, "nothing was written outside a block");
-    expect(read > 12000, "a fair part of the inputs is read");
-    print("fuzz: 60000 inputs, ", 20);
+    expect(read > 20000, "a fair part of the inputs is read");
+    print("fuzz: 100000 inputs, ", 21);
     print_num(read);
     print(" read, ", 7);
     print_num(bad);

@@ -46,8 +46,12 @@ until the release milestone.
   step as Hurley's `evolv1.f`, `mlwind.f` and `deltat.f` do (`src/sse_evolv.cyr`). `TaraSseModel` (`src/sse_model.cyr`) keeps
   the coefficients of a metallicity, and `tara_sse_model_evolve_track` looks at one star at many ages. 1,233 trajectories of
   334,740 steps are bit-identical to the accurate model in every field of every step. 180 of 1.1.0's 212 tests are accounted
-  for, and 53 of its 57 benches have their twins. A star followed to its late phases takes 9.8 to 15.5 ms, where 1.1.0 took 0.8
-  to 1.7 ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
+  for, and 53 of its 57 benches have their twins. A star followed to its late phases takes about 10 to 16 ms, where 1.1.0 took
+  0.8 to 1.7 ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
+- **M7, what soorat draws**: `src/soorat.cyr`, the five visualization structs with their makers and JSON, and the colours and B-V
+  of temperatures, in the core bundle (D5). 1,281 golden rows, all bit-identical. With it every public item of 1.1.0 has
+  its counterpart (360 of 360), and each of its 57 benches a twin; 200 of its 212 tests are accounted for, and the other 12 are
+  the integration and documentation tests of M8.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

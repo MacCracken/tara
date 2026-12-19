@@ -50,6 +50,7 @@ modules = [
     "src/sse_evolv.cyr",
     "src/sse_model.cyr",
     "src/sse.cyr",
+    "src/soorat.cyr",
 ]
 
 # [features]: none yet. A Cyrius feature must select an optional dependency, so `optics` (prakash), `thermal` (ushma)

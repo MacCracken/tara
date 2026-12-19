@@ -1,0 +1,638 @@
+# soorat.cyr — stars as soorat draws them: points of an HR diagram, tracks, spectra and star fields, with the colours of
+# their temperatures.
+#
+# spec: integration/soorat.rs
+#
+# Four of these records own memory. `_init`, `_new`, `_default` and `_clone` make a new one and free nothing. Every
+# other function takes one so made, and replaces what it held or, when it fails, leaves it as it was. `_drop` frees what
+# it holds. A text or a list inside one is a TaraBuf, whose `ptr` and `len` a program may read.
+
+# Three f32s: a place, or the red, green and blue of a colour.
+struct TaraF32x3 { x: f32; y: f32; z: f32; }
+
+# Three f64s: a track's effective temperature (K), luminosity and radius (solar units).
+struct TaraF64x3 { x: f64; y: f64; z: f64; }
+
+# A star on the HR diagram: its effective temperature (K), its luminosity (solar), its class as "G2V", and its colour.
+struct TaraHrDiagramPoint { temperature: f64; luminosity: f64; spectral_class: TaraBuf; color: TaraF32x3; }
+
+# A star's way across the diagram: `points` of TaraF64x3, the age at each in years, f64s, and a label.
+struct TaraEvolutionTrack { points: TaraBuf; ages: TaraBuf; label: TaraBuf; }
+
+# A spectrum: wavelengths (nm), the light at each from 0 to 1, and where its absorption lines are (nm), f64s each.
+struct TaraSpectralProfile { wavelengths: TaraBuf; intensities: TaraBuf; absorption_lines: TaraBuf; }
+
+# A star of a field: its place in any unit, its apparent magnitude, its colour index B-V, and its radius (solar).
+struct TaraStarViz { position: TaraF32x3; magnitude: f32; color_index: f32; radius: f32; }
+
+# Stars to draw, TaraStarViz each.
+struct TaraStarField { stars: TaraBuf; }
+
+# ── colours ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `out` the sRGB colour, each part from 0 to 1, of an effective temperature (K), held to 2,000 to 40,000: Tanner
+# Helland's (2012) fit to the colours of black bodies, made for drawing and not for measuring.
+fn tara_soorat_temperature_to_rgb(out: *TaraF32x3, temperature_k: f64): i64 {
+    var t: f64 = _tara_clamp(temperature_k / 100.0, 20.0, 400.0);
+    var r: f64 = 1.0;
+    var g: f64 = 1.0;
+    var b: f64 = 1.0;
+    var p: f64 = t;
+    if (t <= 66.0) {
+        p = _tara_ln(t);
+        g = (99.4708025861 * p - 161.1195681661) / 255.0;
+    } else {
+        p = _tara_pow(t - 60.0, -0.1332047592);
+        r = _tara_clamp(329.698727446 * p / 255.0, 0.0, 1.0);
+        p = _tara_pow(t - 60.0, -0.0755148492);
+        g = 288.1221695283 * p / 255.0;
+    }
+    if (t >= 66.0) {
+        b = 1.0;
+    } elif (t <= 19.0) {
+        b = 0.0;
+    } else {
+        p = _tara_ln(t - 10.0);
+        b = (138.5177312231 * p - 305.0447927307) / 255.0;
+    }
+    out.x = f32_from(r);
+    out.y = f32_from(_tara_clamp(g, 0.0, 1.0));
+    out.z = f32_from(_tara_clamp(b, 0.0, 1.0));
+    return TARA_ERR_NONE;
+}
+
+# The colour index B-V of an effective temperature (K), held to -0.4 to 2: the exact inverse of Ballesteros' (2012, EPL
+# 97, 34008) T = 4600 (1 / (0.92 (B-V) + 1.7) + 1 / (0.92 (B-V) + 0.62)), good from about 3,000 to 40,000 K. With x =
+# 0.92 (B-V) and k = T / 4600 that is k x^2 + (2.32 k - 2) x + (1.054 k - 2.32) = 0, and x its larger root. 2 for a
+# temperature that is a NaN, 0 or below.
+#must_use
+fn tara_soorat_temperature_to_bv(temperature_k: f64): f64 {
+    if (f64_is_nan(temperature_k) == 1 || temperature_k <= 0.0) { return 2.0; }
+    var k: f64 = temperature_k / 4600.0;
+    var root: f64 = f64_sqrt(1.1664 * k * k + 4.0);
+    var x: f64 = (2.0 - 2.32 * k + root) / (2.0 * k);
+    return _tara_clamp(x / 0.92, -0.4, 2.0);
+}
+
+# ── a point of the HR diagram ───────────────────────────────────────────────────────────────────────────────────────
+
+# The class's text inside `p`.
+#must_use
+fn _tara_hr_point_class(p: *TaraHrDiagramPoint): *TaraBuf {
+    var at = p;
+    return at + offsetof(TaraHrDiagramPoint, spectral_class);
+}
+
+# The colour inside `p`.
+#must_use
+fn _tara_hr_point_color(p: *TaraHrDiagramPoint): *TaraF32x3 {
+    var at = p;
+    return at + offsetof(TaraHrDiagramPoint, color);
+}
+
+# Makes `p` a new point, at 0 and of no class, whose text's memory comes from the Allocator `owner` (0: the freelist).
+fn tara_hr_diagram_point_init(p: *TaraHrDiagramPoint, owner): i64 {
+    memset(p, 0, sizeof(TaraHrDiagramPoint));
+    return tara_buf_init(_tara_hr_point_class(p), owner);
+}
+
+# Frees what `p` holds and leaves it as tara_hr_diagram_point_init makes one, with the same owner.
+fn tara_hr_diagram_point_drop(p: *TaraHrDiagramPoint): i64 {
+    var b: *TaraBuf = _tara_hr_point_class(p);
+    tara_buf_drop(b);
+    return tara_hr_diagram_point_init(p, b.owner);
+}
+
+# Makes `dst`, a new point, a copy of `src` with memory of its own from the same owner. TARA_ERR_OUT_OF_MEMORY leaves it
+# as tara_hr_diagram_point_init makes one.
+fn tara_hr_diagram_point_clone(dst: *TaraHrDiagramPoint, src: *TaraHrDiagramPoint): i64 {
+    var b: *TaraBuf = _tara_hr_point_class(src);
+    tara_hr_diagram_point_init(dst, b.owner);
+    var e = _tara_buf_clone(_tara_hr_point_class(dst), b, 1);
+    if (e != TARA_ERR_NONE) { return e; }
+    dst.temperature = src.temperature;
+    dst.luminosity = src.luminosity;
+    memcpy(_tara_hr_point_color(dst), _tara_hr_point_color(src), sizeof(TaraF32x3));
+    return TARA_ERR_NONE;
+}
+
+# Makes `out` the point of `star`. Returns TARA_ERR_NONE, or with `out` as it was TARA_ERR_OUT_OF_MEMORY, or
+# TARA_ERR_INVALID_PARAMETER for a star of no luminosity class.
+fn tara_hr_diagram_point_from_star(out: *TaraHrDiagramPoint, star: *TaraStar): i64 {
+    var old: *TaraBuf = _tara_hr_point_class(out);
+    var p: TaraHrDiagramPoint;
+    tara_hr_diagram_point_init(&p, old.owner);
+    p.temperature = star.temperature_k;
+    p.luminosity = star.luminosity_solar;
+    tara_soorat_temperature_to_rgb(_tara_hr_point_color(&p), star.temperature_k);
+    var e = tara_format_classification(_tara_hr_point_class(&p), star.temperature_k, star.luminosity_class);
+    return _tara_hr_point_replace(out, &p, e);
+}
+
+# Moves `p` into `out` in place of what that held when `e` is TARA_ERR_NONE, and else drops `p`. Returns `e`.
+fn _tara_hr_point_replace(out: *TaraHrDiagramPoint, p: *TaraHrDiagramPoint, e): i64 {
+    if (e != TARA_ERR_NONE) {
+        tara_hr_diagram_point_drop(p);
+        return e;
+    }
+    tara_hr_diagram_point_drop(out);
+    memcpy(out, p, sizeof(TaraHrDiagramPoint));
+    return e;
+}
+
+# 1 when every field of `a` equals b's, numbers as tara_star_eq compares them.
+#must_use
+fn tara_hr_diagram_point_eq(a: *TaraHrDiagramPoint, b: *TaraHrDiagramPoint): i64 {
+    if (a.temperature != b.temperature || a.luminosity != b.luminosity) { return 0; }
+    if (_tara_soorat_same_bytes(_tara_hr_point_class(a), _tara_hr_point_class(b)) == 0) { return 0; }
+    return _tara_soorat_same_f32s(_tara_hr_point_color(a), _tara_hr_point_color(b), 3);
+}
+
+# Appends the point as JSON to `out`.
+fn tara_hr_diagram_point_to_json(p: *TaraHrDiagramPoint, out: *TaraBuf): i64 {
+    var before = out.len;
+    var class: *TaraBuf = _tara_hr_point_class(p);
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "temperature") | _tara_json_put_f64(out, p.temperature);
+    e = e | _tara_json_put_key(out, "luminosity") | _tara_json_put_f64(out, p.luminosity);
+    e = e | _tara_json_put_key(out, "spectral_class") | _tara_json_put_text(out, class.ptr, class.len);
+    e = e | _tara_json_put_key(out, "color") | _tara_json_put_f32x3(out, _tara_hr_point_color(p))
+    | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a point into `out`. Returns TARA_ERR_NONE, or TARA_ERR_DESERIALIZE or
+# TARA_ERR_OUT_OF_MEMORY with `out` as it was and the reason in `err`, which may be 0.
+fn tara_hr_diagram_point_from_json(out: *TaraHrDiagramPoint, p, n, err: *TaraError): i64 {
+    var old: *TaraBuf = _tara_hr_point_class(out);
+    var one: TaraHrDiagramPoint;
+    tara_hr_diagram_point_init(&one, old.owner);
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 4);
+    one.temperature = _tara_json_f64(&r, _tara_json_field(&r, v, 0, "temperature"));
+    one.luminosity = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "luminosity"));
+    _tara_json_text_into(&r, _tara_json_field(&r, v, 2, "spectral_class"), _tara_hr_point_class(&one));
+    _tara_json_f32x3(&r, _tara_json_field(&r, v, 3, "color"), _tara_hr_point_color(&one));
+    return _tara_hr_point_replace(out, &one, _tara_json_close(&r));
+}
+
+# ── records of three buffers ────────────────────────────────────────────────────────────────────────────────────────
+# A track and a profile are three TaraBufs each, so what makes, frees, copies and moves them is written once.
+
+# The k-th buffer, from 0, of the record at `p`.
+#must_use
+fn _tara_soorat_buf(p, k): *TaraBuf {
+    return p + k * sizeof(TaraBuf);
+}
+
+# Makes the record at `p` a new and empty one of the Allocator `owner`.
+fn _tara_soorat_init(p, owner): i64 {
+    tara_buf_init(_tara_soorat_buf(p, 0), owner);
+    tara_buf_init(_tara_soorat_buf(p, 1), owner);
+    return tara_buf_init(_tara_soorat_buf(p, 2), owner);
+}
+
+# Frees what the record at `p` holds and leaves it empty.
+fn _tara_soorat_drop(p): i64 {
+    tara_buf_drop(_tara_soorat_buf(p, 0));
+    tara_buf_drop(_tara_soorat_buf(p, 1));
+    return tara_buf_drop(_tara_soorat_buf(p, 2));
+}
+
+# Makes the record at `dst`, a new one, a copy of that at `src`, whose buffers have elements of `size0`, `size1` and
+# `size2` bytes. TARA_ERR_OUT_OF_MEMORY leaves it empty.
+fn _tara_soorat_clone(dst, src, size0, size1, size2): i64 {
+    var first: *TaraBuf = _tara_soorat_buf(src, 0);
+    _tara_soorat_init(dst, first.owner);
+    var e = _tara_buf_clone(_tara_soorat_buf(dst, 0), first, size0);
+    if (e == TARA_ERR_NONE) { e = _tara_buf_clone(_tara_soorat_buf(dst, 1), _tara_soorat_buf(src, 1), size1); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_clone(_tara_soorat_buf(dst, 2), _tara_soorat_buf(src, 2), size2); }
+    if (e != TARA_ERR_NONE) { _tara_soorat_drop(dst); }
+    return e;
+}
+
+# Moves the record at `p` to `out` in place of what that held when `e` is TARA_ERR_NONE, and else drops it. Returns `e`.
+fn _tara_soorat_replace(out, p, e): i64 {
+    if (e != TARA_ERR_NONE) {
+        _tara_soorat_drop(p);
+        return e;
+    }
+    _tara_soorat_drop(out);
+    memcpy(out, p, 3 * sizeof(TaraBuf));
+    return e;
+}
+
+# 1 when the two buffers hold the same bytes.
+#must_use
+fn _tara_soorat_same_bytes(a: *TaraBuf, b: *TaraBuf): i64 {
+    if (a.len != b.len) { return 0; }
+    if (a.len == 0) { return 1; }
+    return memeq(a.ptr, b.ptr, a.len);
+}
+
+# 1 when the two buffers of elements of `width` f64s hold equal ones: a NaN equals nothing, and 0.0 is -0.0.
+#must_use
+fn _tara_soorat_same_f64s(a: *TaraBuf, b: *TaraBuf, width): i64 {
+    if (a.len != b.len) { return 0; }
+    return _tara_same_f64s(a.ptr, b.ptr, width * a.len);
+}
+
+# The same of the `n` f32s at `a` and at `b`.
+#must_use
+fn _tara_soorat_same_f32s(a, b, n): i64 {
+    var k = 0;
+    while (k < n) {
+        var x: f64 = f32_to(load32(a + 4 * k));
+        var y: f64 = f32_to(load32(b + 4 * k));
+        if (x != y) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# ── a track ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `t` a new track, empty and without a label, whose memory comes from the Allocator `owner` (0: the freelist).
+fn tara_evolution_track_init(t: *TaraEvolutionTrack, owner): i64 {
+    return _tara_soorat_init(t, owner);
+}
+
+# Makes `t` a new track, empty, with the `n` bytes of UTF-8 at `label` as its label, on the freelist.
+# TARA_ERR_OUT_OF_MEMORY leaves it without one.
+fn tara_evolution_track_new(t: *TaraEvolutionTrack, label, n): i64 {
+    _tara_soorat_init(t, 0);
+    return _tara_buf_append(_tara_soorat_buf(t, 2), label, n, 1);
+}
+
+# Frees what `t` holds and leaves it empty, with the same owner.
+fn tara_evolution_track_drop(t: *TaraEvolutionTrack): i64 {
+    return _tara_soorat_drop(t);
+}
+
+# Makes `dst`, a new track, a copy of `src` with memory of its own from the same owner. TARA_ERR_OUT_OF_MEMORY leaves it
+# empty.
+fn tara_evolution_track_clone(dst: *TaraEvolutionTrack, src: *TaraEvolutionTrack): i64 {
+    return _tara_soorat_clone(dst, src, sizeof(TaraF64x3), 8, 1);
+}
+
+# Adds `star` at `age_years` to the track. TARA_ERR_OUT_OF_MEMORY leaves the track as it was.
+fn tara_evolution_track_push_snapshot(t: *TaraEvolutionTrack, star: *TaraStar, age_years: f64): i64 {
+    return _tara_track_push(t, star.temperature_k, star.luminosity_solar, star.radius_solar, age_years);
+}
+
+# Adds a point and its age, both or neither.
+fn _tara_track_push(t: *TaraEvolutionTrack, temperature_k: f64, luminosity: f64, radius: f64, age_years: f64): i64 {
+    var points: *TaraBuf = _tara_soorat_buf(t, 0);
+    var ages: *TaraBuf = _tara_soorat_buf(t, 1);
+    var e = _tara_buf_reserve(ages, ages.len + 1, 8);
+    if (e != TARA_ERR_NONE) { return e; }
+    var point: TaraF64x3;
+    point.x = temperature_k;
+    point.y = luminosity;
+    point.z = radius;
+    e = _tara_buf_append(points, &point, 1, sizeof(TaraF64x3));
+    if (e != TARA_ERR_NONE) { return e; }
+    return _tara_buf_append(ages, &age_years, 1, 8);
+}
+
+# How many points the track has.
+#must_use
+fn tara_evolution_track_len(t: *TaraEvolutionTrack): i64 {
+    return t.ages.len;
+}
+
+# 1 when it has none.
+#must_use
+fn tara_evolution_track_is_empty(t: *TaraEvolutionTrack): i64 {
+    return t.ages.len == 0;
+}
+
+# The k-th point of the track, from 0, or 0 when it has none.
+#must_use
+fn tara_evolution_track_point(t: *TaraEvolutionTrack, k): *TaraF64x3 {
+    if (k < 0 || k >= t.points.len) { return 0; }
+    return t.points.ptr + k * sizeof(TaraF64x3);
+}
+
+# Makes `out` the main sequence of a star of initial mass `mass` (solar) and metallicity `z` by SSE's fits, at
+# `n_points` evenly spaced ages from zero age to its end, or at zero age alone for one, labelled with the `label_len`
+# bytes of UTF-8 at `label`. It has no points for an `n_points` of 0 or a mass of 0 or below. Returns TARA_ERR_NONE, or
+# with `out` as it was TARA_ERR_OUT_OF_MEMORY, or TARA_ERR_INVALID_PARAMETER for a negative count.
+fn tara_evolution_track_from_sse_ms(out: *TaraEvolutionTrack, mass: f64, z: f64, label, label_len, n_points): i64 {
+    if (n_points < 0 || label_len < 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var t: TaraEvolutionTrack;
+    _tara_soorat_init(&t, out.label.owner);
+    var e = _tara_buf_append(_tara_soorat_buf(&t, 2), label, label_len, 1);
+    if (n_points == 0 || mass <= 0.0) { return _tara_soorat_replace(out, &t, e); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_reserve(_tara_soorat_buf(&t, 0), n_points, sizeof(TaraF64x3)); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_reserve(_tara_soorat_buf(&t, 1), n_points, 8); }
+    var t_ms: f64 = tara_sse_ms_lifetime(mass, z);
+    var i = 0;
+    while (i < n_points && e == TARA_ERR_NONE) {
+        var tau: f64 = 0.0;
+        if (n_points > 1) {
+            var at: f64 = f64_from(i);
+            var last: f64 = f64_from(n_points - 1);
+            tau = at / last;
+        }
+        var p: TaraMsProperties;
+        tara_sse_ms_properties(&p, mass, z, tau * t_ms);
+        e = _tara_track_push(&t, p.temperature_k, p.luminosity_solar, p.radius_solar, tau * t_ms);
+        i = i + 1;
+    }
+    return _tara_soorat_replace(out, &t, e);
+}
+
+# 1 when the two tracks have equal points, ages and labels, numbers as tara_star_eq compares them.
+#must_use
+fn tara_evolution_track_eq(a: *TaraEvolutionTrack, b: *TaraEvolutionTrack): i64 {
+    if (_tara_soorat_same_f64s(_tara_soorat_buf(a, 0), _tara_soorat_buf(b, 0), 3) == 0) { return 0; }
+    if (_tara_soorat_same_f64s(_tara_soorat_buf(a, 1), _tara_soorat_buf(b, 1), 1) == 0) { return 0; }
+    return _tara_soorat_same_bytes(_tara_soorat_buf(a, 2), _tara_soorat_buf(b, 2));
+}
+
+# Appends the track as JSON to `out`.
+fn tara_evolution_track_to_json(t: *TaraEvolutionTrack, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "points") | _tara_buf_cstr(out, "[");
+    var k = 0;
+    while (k < t.points.len) {
+        if (k > 0) { e = e | _tara_buf_cstr(out, ","); }
+        e = e | _tara_json_put_f64_array(out, t.points.ptr + k * sizeof(TaraF64x3), 3);
+        k = k + 1;
+    }
+    e = e | _tara_buf_cstr(out, "]");
+    e = e | _tara_json_put_key(out, "ages") | _tara_json_put_f64_array(out, t.ages.ptr, t.ages.len);
+    e = e | _tara_json_put_key(out, "label") | _tara_json_put_text(out, t.label.ptr, t.label.len)
+    | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a track into `out`, as tara_hr_diagram_point_from_json does. As in 1.1.0, a
+# document may hold more points than ages, or fewer.
+fn tara_evolution_track_from_json(out: *TaraEvolutionTrack, p, n, err: *TaraError): i64 {
+    var t: TaraEvolutionTrack;
+    _tara_soorat_init(&t, out.label.owner);
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 3);
+    _tara_json_f64_array(&r, _tara_json_field(&r, v, 0, "points"), 3, _tara_soorat_buf(&t, 0));
+    _tara_json_f64_array(&r, _tara_json_field(&r, v, 1, "ages"), 1, _tara_soorat_buf(&t, 1));
+    _tara_json_text_into(&r, _tara_json_field(&r, v, 2, "label"), _tara_soorat_buf(&t, 2));
+    return _tara_soorat_replace(out, &t, _tara_json_close(&r));
+}
+
+# ── a spectrum ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `s` a new and empty profile, whose memory comes from the Allocator `owner` (0: the freelist).
+fn tara_spectral_profile_init(s: *TaraSpectralProfile, owner): i64 {
+    return _tara_soorat_init(s, owner);
+}
+
+# Frees what `s` holds and leaves it empty, with the same owner.
+fn tara_spectral_profile_drop(s: *TaraSpectralProfile): i64 {
+    return _tara_soorat_drop(s);
+}
+
+# Makes `dst`, a new profile, a copy of `src` with memory of its own from the same owner. TARA_ERR_OUT_OF_MEMORY leaves
+# it empty.
+fn tara_spectral_profile_clone(dst: *TaraSpectralProfile, src: *TaraSpectralProfile): i64 {
+    return _tara_soorat_clone(dst, src, 8, 8, 8);
+}
+
+# Makes `out` the spectrum of `star` as a black body at `n_points` evenly spaced wavelengths from `lambda_min_nm` to
+# `lambda_max_nm`, its brightest 1, with the `line_count` absorption lines (nm), f64s, at `lines`. It has no wavelengths
+# for fewer than two points or a range that does not go up. Returns TARA_ERR_NONE, or with `out` as it was
+# TARA_ERR_OUT_OF_MEMORY, or TARA_ERR_INVALID_PARAMETER for a negative count.
+fn tara_spectral_profile_from_star_blackbody(out: *TaraSpectralProfile, star: *TaraStar, lambda_min_nm: f64,
+  lambda_max_nm: f64, n_points, lines, line_count): i64 {
+    if (n_points < 0 || line_count < 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var s: TaraSpectralProfile;
+    _tara_soorat_init(&s, out.wavelengths.owner);
+    var e = _tara_buf_append(_tara_soorat_buf(&s, 2), lines, line_count, 8);
+    if (n_points < 2 || lambda_max_nm <= lambda_min_nm) { return _tara_soorat_replace(out, &s, e); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_reserve(_tara_soorat_buf(&s, 0), n_points, 8); }
+    if (e == TARA_ERR_NONE) { e = _tara_buf_reserve(_tara_soorat_buf(&s, 1), n_points, 8); }
+    if (e != TARA_ERR_NONE) { return _tara_soorat_replace(out, &s, e); }
+    var last: f64 = f64_from(n_points - 1);
+    var step: f64 = (lambda_max_nm - lambda_min_nm) / last;
+    var peak: f64 = 0.0;
+    var i = 0;
+    while (i < n_points) {
+        var at: f64 = f64_from(i);
+        var wave: f64 = lambda_min_nm + at * step;
+        var light: f64 = tara_planck_radiance_nm(wave, star.temperature_k);
+        peak = _tara_max(peak, light);
+        store64(s.wavelengths.ptr + 8 * i, load64(&wave));
+        store64(s.intensities.ptr + 8 * i, load64(&light));
+        i = i + 1;
+    }
+    i = 0;
+    while (i < n_points) {
+        var share: f64 = load64(s.intensities.ptr + 8 * i);
+        if (peak > 0.0) { share = share / peak; } else { share = 0.0; }
+        store64(s.intensities.ptr + 8 * i, load64(&share));
+        i = i + 1;
+    }
+    s.wavelengths.len = n_points;
+    s.intensities.len = n_points;
+    return _tara_soorat_replace(out, &s, e);
+}
+
+# 1 when the two profiles have equal wavelengths, intensities and lines, as tara_star_eq compares numbers.
+#must_use
+fn tara_spectral_profile_eq(a: *TaraSpectralProfile, b: *TaraSpectralProfile): i64 {
+    if (_tara_soorat_same_f64s(_tara_soorat_buf(a, 0), _tara_soorat_buf(b, 0), 1) == 0) { return 0; }
+    if (_tara_soorat_same_f64s(_tara_soorat_buf(a, 1), _tara_soorat_buf(b, 1), 1) == 0) { return 0; }
+    return _tara_soorat_same_f64s(_tara_soorat_buf(a, 2), _tara_soorat_buf(b, 2), 1);
+}
+
+# Appends the profile as JSON to `out`.
+fn tara_spectral_profile_to_json(s: *TaraSpectralProfile, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "wavelengths")
+    | _tara_json_put_f64_array(out, s.wavelengths.ptr, s.wavelengths.len);
+    e = e | _tara_json_put_key(out, "intensities")
+    | _tara_json_put_f64_array(out, s.intensities.ptr, s.intensities.len);
+    e = e | _tara_json_put_key(out, "absorption_lines")
+    | _tara_json_put_f64_array(out, s.absorption_lines.ptr, s.absorption_lines.len) | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a profile into `out`, as tara_hr_diagram_point_from_json does.
+fn tara_spectral_profile_from_json(out: *TaraSpectralProfile, p, n, err: *TaraError): i64 {
+    var s: TaraSpectralProfile;
+    _tara_soorat_init(&s, out.wavelengths.owner);
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 3);
+    _tara_json_f64_array(&r, _tara_json_field(&r, v, 0, "wavelengths"), 1, _tara_soorat_buf(&s, 0));
+    _tara_json_f64_array(&r, _tara_json_field(&r, v, 1, "intensities"), 1, _tara_soorat_buf(&s, 1));
+    _tara_json_f64_array(&r, _tara_json_field(&r, v, 2, "absorption_lines"), 1, _tara_soorat_buf(&s, 2));
+    return _tara_soorat_replace(out, &s, _tara_json_close(&r));
+}
+
+# ── a star of a field ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `out` the star as soorat draws it at `position`, seen from `distance_pc` parsecs: its apparent visual magnitude,
+# its colour index and its radius, worked out in f64 and each narrowed once.
+fn tara_star_viz_from_star(out: *TaraStarViz, star: *TaraStar, position: *TaraF32x3, distance_pc: f64): i64 {
+    var abs_bol: f64 = tara_absolute_bolometric_magnitude(star.luminosity_solar);
+    var bc: f64 = tara_bolometric_correction(star.temperature_k);
+    var app: f64 = tara_apparent_magnitude(abs_bol - bc, distance_pc);
+    var bv: f64 = tara_soorat_temperature_to_bv(star.temperature_k);
+    memcpy(out, position, sizeof(TaraF32x3));
+    out.magnitude = f32_from(app);
+    out.color_index = f32_from(bv);
+    out.radius = f32_from(star.radius_solar);
+    return TARA_ERR_NONE;
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares numbers.
+#must_use
+fn tara_star_viz_eq(a: *TaraStarViz, b: *TaraStarViz): i64 {
+    return _tara_soorat_same_f32s(a, b, 6);
+}
+
+# Appends the star as JSON to `out`.
+fn tara_star_viz_to_json(v: *TaraStarViz, out: *TaraBuf): i64 {
+    var before = out.len;
+    var p = v;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "position") | _tara_json_put_f32x3(out, p);
+    e = e | _tara_json_put_key(out, "magnitude")
+    | _tara_json_put_f32(out, load32(p + offsetof(TaraStarViz, magnitude)));
+    e = e | _tara_json_put_key(out, "color_index")
+    | _tara_json_put_f32(out, load32(p + offsetof(TaraStarViz, color_index)));
+    e = e | _tara_json_put_key(out, "radius") | _tara_json_put_f32(out, load32(p + offsetof(TaraStarViz, radius)))
+    | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of such a star into `out`, as tara_star_from_json does.
+fn tara_star_viz_from_json(out: *TaraStarViz, p, n, err: *TaraError): i64 {
+    var one: TaraStarViz;
+    var r: TaraJson;
+    _tara_star_viz_read(&r, _tara_json_open(&r, p, n, err), &one);
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(out, &one, sizeof(TaraStarViz)); }
+    return e;
+}
+
+# Puts the four fields of the struct node `v` at `p`, a TaraStarViz.
+fn _tara_star_viz_read(r: *TaraJson, v, p): i64 {
+    var s = _tara_json_struct(r, v, 4);
+    _tara_json_f32x3(r, _tara_json_field(r, s, 0, "position"), p);
+    store32(p + offsetof(TaraStarViz, magnitude), _tara_json_f32(r, _tara_json_field(r, s, 1, "magnitude")));
+    store32(p + offsetof(TaraStarViz, color_index), _tara_json_f32(r, _tara_json_field(r, s, 2, "color_index")));
+    store32(p + offsetof(TaraStarViz, radius), _tara_json_f32(r, _tara_json_field(r, s, 3, "radius")));
+    return 0;
+}
+
+# ── a star field ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The stars inside `f`.
+#must_use
+fn _tara_field_stars(f: *TaraStarField): *TaraBuf {
+    var p = f;
+    return p + offsetof(TaraStarField, stars);
+}
+
+# Makes `f` a new and empty field, whose memory comes from the Allocator `owner` (0: the freelist).
+fn tara_star_field_init(f: *TaraStarField, owner): i64 {
+    return tara_buf_init(_tara_field_stars(f), owner);
+}
+
+# Makes `f` a new and empty field on the freelist.
+fn tara_star_field_new(f: *TaraStarField): i64 {
+    return tara_star_field_init(f, 0);
+}
+
+# The same.
+fn tara_star_field_default(f: *TaraStarField): i64 {
+    return tara_star_field_new(f);
+}
+
+# Frees the stars and leaves the field empty, with the same owner.
+fn tara_star_field_drop(f: *TaraStarField): i64 {
+    return tara_buf_drop(_tara_field_stars(f));
+}
+
+# Makes `dst`, a new field, a copy of `src` with memory of its own from the same owner. TARA_ERR_OUT_OF_MEMORY leaves it
+# empty.
+fn tara_star_field_clone(dst: *TaraStarField, src: *TaraStarField): i64 {
+    return _tara_buf_clone(_tara_field_stars(dst), _tara_field_stars(src), sizeof(TaraStarViz));
+}
+
+# Adds `star` at `position`, seen from `distance_pc` parsecs, as tara_star_viz_from_star has it. TARA_ERR_OUT_OF_MEMORY
+# leaves the field as it was.
+fn tara_star_field_push(f: *TaraStarField, star: *TaraStar, position: *TaraF32x3, distance_pc: f64): i64 {
+    var v: TaraStarViz;
+    tara_star_viz_from_star(&v, star, position, distance_pc);
+    return _tara_buf_append(_tara_field_stars(f), &v, 1, sizeof(TaraStarViz));
+}
+
+# How many stars the field has.
+#must_use
+fn tara_star_field_len(f: *TaraStarField): i64 {
+    return f.stars.len;
+}
+
+# 1 when it has none.
+#must_use
+fn tara_star_field_is_empty(f: *TaraStarField): i64 {
+    return f.stars.len == 0;
+}
+
+# The k-th star of the field, from 0, or 0 when it has none.
+#must_use
+fn tara_star_field_at(f: *TaraStarField, k): *TaraStarViz {
+    if (k < 0 || k >= f.stars.len) { return 0; }
+    return f.stars.ptr + k * sizeof(TaraStarViz);
+}
+
+# 1 when the two fields have as many stars, each equal to the other's.
+#must_use
+fn tara_star_field_eq(a: *TaraStarField, b: *TaraStarField): i64 {
+    if (a.stars.len != b.stars.len) { return 0; }
+    return _tara_soorat_same_f32s(a.stars.ptr, b.stars.ptr, 6 * a.stars.len);
+}
+
+# Appends the field as JSON to `out`.
+fn tara_star_field_to_json(f: *TaraStarField, out: *TaraBuf): i64 {
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "stars") | _tara_buf_cstr(out, "[");
+    var k = 0;
+    while (k < f.stars.len) {
+        if (k > 0) { e = e | _tara_buf_cstr(out, ","); }
+        e = e | tara_star_viz_to_json(tara_star_field_at(f, k), out);
+        k = k + 1;
+    }
+    e = e | _tara_buf_cstr(out, "]}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a field into `out`, as tara_hr_diagram_point_from_json does.
+fn tara_star_field_from_json(out: *TaraStarField, p, n, err: *TaraError): i64 {
+    var f: TaraStarField;
+    tara_star_field_init(&f, out.stars.owner);
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 1);
+    var list = _tara_json_array(&r, _tara_json_field(&r, v, 0, "stars"), 0 - 1);
+    var count = bayan_json_v_arr_len(list);
+    var stars: *TaraBuf = _tara_field_stars(&f);
+    if (_tara_buf_reserve(stars, count, sizeof(TaraStarViz)) != TARA_ERR_NONE) { _tara_json_no_room(&r); }
+    while (stars.len < count && r.code == TARA_ERR_NONE) {
+        _tara_star_viz_read(&r, bayan_json_v_arr_get(list, stars.len), stars.ptr + stars.len * sizeof(TaraStarViz));
+        stars.len = stars.len + 1;
+    }
+    var e = _tara_json_close(&r);
+    if (e != TARA_ERR_NONE) {
+        tara_star_field_drop(&f);
+        return e;
+    }
+    tara_star_field_drop(out);
+    memcpy(out, &f, sizeof(TaraStarField));
+    return e;
+}
