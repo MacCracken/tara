@@ -1,0 +1,68 @@
+# nuclear.bcyr — what the bridge to kimiya costs (ADR 009): a series is 30 exact quotients, and nickel four
+# exponentials.
+
+include "dist/tara.cyr"
+include "lib/hisab.cyr"
+include "lib/kimiya.cyr"
+include "src/nuclear.cyr"
+
+const CALLS = 4096;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var numbers: i64[3] = {1, 2, 8};
+var fractions: f64[3] = {0.70, 0.28, 0.02};
+var age: f64[1] = {120.0};
+var sink = 0;
+
+# One call of the function `which`, with `lines` for the list.
+fn call(which, lines: *TaraBuf): i64 {
+    var x: f64 = 0.0;
+    if (which == 0) {
+        tara_nuclear_hydrogen_lines(lines, KM_SPECTRAL_SERIES_BALMER, 380.0, 750.0);
+        return lines.len;
+    }
+    if (which == 1) {
+        x = tara_nuclear_mean_molecular_weight(&numbers, &fractions, 3, 1);
+    } elif (which == 2) {
+        x = tara_nuclear_process_energy_mev(TARA_FUSION_PROCESS_PP_CHAIN);
+    } else {
+        var left: TaraNickelDecay;
+        tara_nuclear_nickel_decay(&left, 0.07, age[0], 0);
+        x = left.power_w;
+    }
+    return load64(&x);
+}
+
+# Times `which` under `name`.
+fn measure(name, which) {
+    var lines: TaraBuf;
+    tara_buf_init(&lines, 0);
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink ^ call(which, &lines);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    tara_buf_drop(&lines);
+    return 0;
+}
+
+# Runs the four.
+fn main(): i64 {
+    alloc_init();
+    measure("nuclear_hydrogen_lines", 0);
+    measure("nuclear_mean_molecular_weight", 1);
+    measure("nuclear_process_energy_mev", 2);
+    measure("nuclear_nickel_decay", 3);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

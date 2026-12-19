@@ -15,7 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The thermal bridge**, `dist/tara-thermal.cyr`, on ushma 2.0.1 ([guide](docs/guides/bridges.md#thermal), ADR 008): Saha's equation for any element,
   and for hydrogen its ionised share, the share of its atoms in the second level, and how much of it can absorb the Balmer lines. 1,617 golden
   rows, bit-identical on three targets. A call takes 83 to 358 ns.
-- Two examples: `starlight`, the colours and brightness of five stars, and `hydrogen_lines`, why hydrogen's lines are strongest in class A.
+- **The nuclear bridge**, `dist/tara-nuclear.cyr`, on kimiya 2.0.2 ([guide](docs/guides/bridges.md#nuclear), ADR 009): hydrogen's lines for a spectral
+  profile, the mean molecular weight of a mixture for `tara_scale_height`, the energy of a hydrogen or helium burning from the masses, and
+  what a supernova's nickel-56 leaves and gives off at any age. 864 golden rows, bit-identical on three targets. A series of lines takes 2.3 µs, and
+  the others 28 to 275 ns.
+- Three examples: `starlight`, the colours and brightness of five stars; `hydrogen_lines`, why hydrogen's lines are strongest in class A; and
+  `supernova`, how the nickel of SN 1987A faded.
 
 ### Changed
 

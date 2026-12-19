@@ -305,15 +305,15 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ## Tests
 
-Seventeen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `optics` and `thermal` (on the bundle and prakash or ushma), `logging`, and `parity`.
-The last four replay the golden corpus (1,716, 1,617, 446 and 136,470 rows). Two
+Eighteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `optics`, `thermal` and `nuclear` (on the bundle and prakash, ushma or kimiya), `logging`, and `parity`.
+The last five replay the golden corpus (1,716, 1,617, 864, 446 and 136,470 rows). Two
 fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
 The core, stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench. The optics bridge: prakash
-2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it.
+2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it. The nuclear bridge: kimiya 2.0.2, and the same hisab.
 
 ## Consumers
 
@@ -396,10 +396,22 @@ version patch.
   pin reaches the stdlib that has them, which every consumer on an older toolchain would feel.
 - **Planted faults**: 21. One was missed, and changes nothing: the bridge refuses bad input before ushma can.
 
+### The nuclear bridge, 2026-12-18
+
+- **`src/nuclear.cyr`** ([ADR 009](../adr/009-nuclear-bridge.md)): four functions on kimiya's atomic weights, hydrogen lines, reaction energy and decay
+  chain. 864 golden rows.
+- **Against published values**: NIST's H-alpha to H-delta within 0.015 nm, Carroll & Ostlie's 1.30 and 0.62 for the Sun's mixture, and the power of
+  nickel within 2 % of Nadyozhin's (1994) at every day to 400.
+- **kimiya had two wrong atomic weights**, helium's and beryllium's ([port-parity.md](port-parity.md)). kimiya 2.0.3 corrects them. tara stands on 2.0.2
+  until that is released. Then the pin moves and the golden rows of the mean molecular weight follow.
+- **Planted faults**: 31. Two showed gaps in the suite, which are closed. Four changed nothing, because kimiya refuses the same input; those
+  repeated checks are gone.
+
 ## Next
 
-1. The nuclear bridge ([ADR 009](../adr/009-nuclear-bridge.md)).
+1. kimiya 2.0.3 is released and tara's pin moves to it; then the maintainer sets 2.1.0.
 2. **2.1.1**: faster wind integration.
 
 Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the
-last Rust release (D16). The zugot recipe stays at 2.0.0 for the time being, on the maintainer's word.
+last Rust release (D16). hisab is updated after the cyrius 6.7 closeout (the maintainer, 2026-12-18); the pins of what stands on it move then,
+and the two warnings the gates let off go with it. The zugot recipe stays at 2.0.0 for the time being, on the maintainer's word.

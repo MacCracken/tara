@@ -1,4 +1,5 @@
 commit	d6703c5007839da8958a7c46a36039cd9a417a1c	hisab	https://github.com/MacCracken/hisab.git	3.4.1
+commit	a4e70e2a4c58b8e3b282ca1d98e7465191e7f23f	kimiya	https://github.com/MacCracken/kimiya.git	2.0.2
 commit	529ecf51d68faab4a4528941d2fbd814c45c02bb	prakash	https://github.com/MacCracken/prakash.git	2.15.3
 commit	569e9f8d5fbaffa0d68f0271796da4d72d68588d	sakshi	https://github.com/MacCracken/sakshi.git	2.5.10
 commit	34682f4b67f05a45c7b9ab26ab7a1c38f87482b6	ushma	https://github.com/MacCracken/ushma.git	2.0.1
@@ -26,6 +27,7 @@ d79882a3e231eece827f1ec91c17588f4e2c0cff570d44a085e209f7f3bba501  lib/ganita.cyr
 7ed650c49b548d1a1895a2c4a3f08bbe0378248131464b1952e8744821a10ecd  lib/hashseed.cyr
 db332f9a92e405c7c1c0be5eaa257290337a34d192e6b72c69100cf716027af0  lib/hisab.cyr
 b7fa2821800a8903f376946e56d6ac599b06df5d435d69ccc195a4b8539bcf4e  lib/io.cyr
+9234116cdf49400ba3448908b31637256e96d932d31b9bf19c9665e496dc6c88  lib/kimiya.cyr
 af05f6b5ad67b9379f0d8d747255c7763d0209e1e5b51fe16a872d184673af35  lib/log.cyr
 61b9a6cecab73825cd6e05378f743f12339ac95670d6e71c815c67782f2cd2c7  lib/math.cyr
 6dd97a24660dddfea031c2910d2b4db65403506430e2d7866894c3136c798ad3  lib/mmap.cyr

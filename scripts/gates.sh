@@ -176,7 +176,7 @@ done
 n=$(warnings "$OUT/steps/build.out")
 [ "$n" -eq 0 ] || fail "build ($n warnings)"
 # The examples, on the bundles as a consumer builds them: no warning, and on each target the output the model gives.
-for e in star_basics spectral_analysis nucleosynthesis starlight hydrogen_lines; do
+for e in star_basics spectral_analysis nucleosynthesis starlight hydrogen_lines supernova; do
     for t in elf aarch64 pe; do
         case $t in
             elf) flag=() how=() ;;

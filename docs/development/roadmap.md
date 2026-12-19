@@ -45,7 +45,11 @@
 
 ## 2.1.0
 
-- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash; built), `thermal` (ushma; built), `nuclear` (kimiya)
+- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash; built), `thermal` (ushma; built), `nuclear` (kimiya; built)
+- kimiya's pin moves to 2.0.3, which corrects helium's and beryllium's atomic weights, once it is released
+
+- When hisab is updated, after the cyrius 6.7 closeout: the pins of ushma, kimiya and hisab move here as they are released, and the gates stop
+  letting off hisab's two duplicate names
 
 ## 2.1.1
 

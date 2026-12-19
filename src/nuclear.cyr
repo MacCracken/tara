@@ -1,0 +1,144 @@
+# nuclear.cyr — the bridge to kimiya (ADR 009): hydrogen's lines, the weight of a mixture, the energy of a burning,
+# and what a supernova's nickel gives off.
+#
+# model: nuclear.py
+#
+# kimiya has the atomic weights, the hydrogen atom, the conversion from mass to energy and the decay chain. The few
+# masses and half-lives it has not are here, each with its source. It is a bundle of its own, dist/tara-nuclear.cyr: a
+# program lists it after dist/tara.cyr, beside kimiya, which brings hisab.
+
+# How many lines of a series there are here: the higher ones run together in any star's atmosphere.
+const _TARA_NUCLEAR_LINES = 30;
+
+# What is left of a supernova's nickel-56 at some age: the masses of nickel, cobalt and iron in solar masses, and the
+# power (W) that the decays give to the gas and light around them, their neutrinos' share left out.
+struct TaraNickelDecay { nickel_solar: f64; cobalt_solar: f64; iron_solar: f64; power_w: f64; }
+
+# Makes `out`, a TaraBuf that tara_buf_init has made, the vacuum wavelengths (nm) of a series of hydrogen that are from
+# `lambda_min_nm` to `lambda_max_nm`, f64s, the longest first, as tara_spectral_profile_from_star_blackbody takes them.
+# `series` is kimiya's KM_SPECTRAL_SERIES_LYMAN, _BALMER, _PASCHEN, _BRACKETT or _PFUND, of which there are the first 30
+# lines. They are Bohr's, good to about 0.01 nm. Returns TARA_ERR_NONE, or with `out` as it was TARA_ERR_OUT_OF_MEMORY,
+# or TARA_ERR_INVALID_PARAMETER for no such series or a limit that is a NaN.
+fn tara_nuclear_hydrogen_lines(out: *TaraBuf, series, lambda_min_nm: f64, lambda_max_nm: f64): i64 {
+    if (f64_is_nan(lambda_min_nm) == 1 || f64_is_nan(lambda_max_nm) == 1) { return TARA_ERR_INVALID_PARAMETER; }
+    var lines: f64[_TARA_NUCLEAR_LINES];
+    var n = 0;
+    var k = 1;
+    while (k <= _TARA_NUCLEAR_LINES) {
+        var t, v = spectral_series_wavelength(series, k);
+        if (is_ok(t) != 1) { return TARA_ERR_INVALID_PARAMETER; }      # there is no such series
+        var metres: f64 = v;
+        var nm: f64 = metres * 1000000000.0;       # lit: nanometres in a metre, as line_nm has it
+        if (nm >= lambda_min_nm && nm <= lambda_max_nm) {
+            lines[n] = nm;
+            n = n + 1;
+        }
+        k = k + 1;
+    }
+    if (_tara_buf_reserve(out, n, 8) != TARA_ERR_NONE) { return TARA_ERR_OUT_OF_MEMORY; }
+    if (n > 0) { memcpy(out.ptr, &lines, 8 * n); }
+    out.len = n;
+    return TARA_ERR_NONE;
+}
+
+# The mean molecular weight of a mixture, the mean mass of its particles over the atomic mass unit, as tara_scale_height
+# takes it. `atomic_numbers` is `count` integers from 1 to 118 and `mass_fractions` as many f64s, which need not add up
+# to 1. With `ionized` 1 every electron is free and counts as a particle; with 0 every atom is whole. For the Sun's
+# mixture they are about 0.62 and 1.30. 0 where a number is no element's, or a fraction is negative or not finite, or
+# there is nothing.
+#must_use
+fn tara_nuclear_mean_molecular_weight(atomic_numbers, mass_fractions, count, ionized): f64 {
+    var whole: f64 = 0.0;
+    var particles: f64 = 0.0;
+    var k = 0;
+    while (k < count) {
+        var z = load64(atomic_numbers + 8 * k);
+        var x: f64 = load64(mass_fractions + 8 * k);
+        if (x < 0.0) { return 0.0; }
+        var each = 1;
+        if (ionized != 0) { each = 1 + z; }
+        var weight: f64 = element_atomic_mass(element_lookup_by_number(z));        # a NaN for no element
+        whole = whole + x;
+        particles = particles + x * f64_from(each) / weight;
+        k = k + 1;
+    }
+    if (whole > 0.0 && f64_is_finite(whole) == 1 && particles > 0.0) { return whole / particles; }
+    return 0.0;
+}
+
+# The energy (MeV) of one burning by a process, a TARA_FUSION_PROCESS_*, from the masses before and after: 26.73 when
+# four hydrogen atoms make a helium one, by the pp chain or the CNO cycle alike, and 7.27 when three of helium make
+# carbon. Neutrinos carry some of the first away, which TARA_PPI_NEUTRINO_LOSS_MEV and its like tell. A NaN for no such
+# process.
+#must_use
+fn tara_nuclear_process_energy_mev(process): f64 {
+    var helium: f64 = 4.00260325413;               # helium-4's atomic mass (u), AME2020
+    var before: f64[4];
+    var count = 4;
+    var after: f64 = helium;
+    match process {
+        TARA_FUSION_PROCESS_PP_CHAIN => { before[0] = KM_HYDROGEN_ATOM_MASS_U; }
+        TARA_FUSION_PROCESS_CNO_CYCLE => { before[0] = KM_HYDROGEN_ATOM_MASS_U; }
+        TARA_FUSION_PROCESS_TRIPLE_ALPHA => {
+            before[0] = helium;
+            count = 3;
+            after = 12.0;                          # carbon-12's, which defines the unit
+        }
+        _ => { return F64_NAN; }
+    }
+    before[1] = before[0];
+    before[2] = before[0];
+    before[3] = before[0];
+    var energy: f64 = q_value(&before, count, &after, 1);
+    return energy;
+}
+
+# Makes `out` what is left of `nickel_mass_solar` solar masses of nickel-56 at `age_days` after they were made. It
+# decays to cobalt-56 and that to iron-56, with half-lives of 6.075 and 77.236 days (NUBASE2020), and a decay gives
+# 1.721 and 3.731 MeV of gamma rays and positrons (ENSDF). That light is most of what a supernova shines with after its
+# first weeks, until the cloud grows thin enough for the gamma rays to leave it. The three masses add up to the first;
+# what the energy weighs is left out. Returns TARA_ERR_NONE, or
+# TARA_ERR_INVALID_PARAMETER with `out` as it was and the reason in `err`, which may be 0, for a mass or an age that is
+# negative or not finite.
+fn tara_nuclear_nickel_decay(out: *TaraNickelDecay, nickel_mass_solar: f64, age_days: f64, err: *TaraError): i64 {
+    if (f64_is_finite(nickel_mass_solar) == 0 || nickel_mass_solar < 0.0) {
+        return _tara_error_invalid(err, "nickel_mass_solar", "finite and non-negative", nickel_mass_solar);
+    }
+    if (f64_is_finite(age_days) == 0 || age_days < 0.0) {
+        return _tara_error_invalid(err, "age_days", "finite and non-negative", age_days);
+    }
+    var t1, v1 = decay_constant(6.075);
+    var t2, v2 = decay_constant(77.236);
+    var of_nickel: f64 = v1;
+    var of_cobalt: f64 = v2;
+    var shares: f64[3];
+    var t3, v3 = decay_chain_two_step(1.0, of_nickel, of_cobalt, age_days, &shares);   # lit: shares of 1
+    if (is_ok(t1) != 1 || is_ok(t2) != 1 || is_ok(t3) != 1) { return TARA_ERR_MODEL; }
+    var nickel: f64 = shares[0];
+    var cobalt: f64 = shares[1];
+    var iron: f64 = shares[2];
+    # The atoms there were, and the MeV that one of them gives a day by now.
+    var atoms: f64 = nickel_mass_solar * TARA_M_SUN / (55.942127761 * TARA_AMU);          # lit: NICKEL_U, AME2020
+    var heat: f64 = nickel * of_nickel * 1.721 + cobalt * of_cobalt * 3.731;
+    out.nickel_solar = nickel_mass_solar * nickel;
+    out.cobalt_solar = nickel_mass_solar * cobalt;
+    out.iron_solar = nickel_mass_solar * iron;
+    out.power_w = atoms * (heat / 86400.0 * 0.0000000000001602176634);
+    return TARA_ERR_NONE;
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares numbers.
+#must_use
+fn tara_nickel_decay_eq(a: *TaraNickelDecay, b: *TaraNickelDecay): i64 {
+    return _tara_same_f64s(a, b, 4);
+}
+
+# Appends the record as JSON to `out`.
+fn tara_nickel_decay_to_json(d: *TaraNickelDecay, out: *TaraBuf): i64 {
+    return _tara_json_write_f64s(d, "nickel_solar\0cobalt_solar\0iron_solar\0power_w", 4, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of such a record into `out`, as tara_star_from_json does.
+fn tara_nickel_decay_from_json(out: *TaraNickelDecay, p, n, err: *TaraError): i64 {
+    return _tara_json_read_f64s(out, "nickel_solar\0cobalt_solar\0iron_solar\0power_w", 4, p, n, err);
+}

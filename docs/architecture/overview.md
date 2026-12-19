@@ -26,6 +26,7 @@ Each bridge is a file and a bundle of its own, which a program lists after the c
 |---|---|---|---|
 | `optics` | `dist/tara-optics.cyr` | prakash | a star's colour by the CIE 1931 observer, its luminous efficacy and illuminance |
 | `thermal` | `dist/tara-thermal.cyr` | ushma, with hisab | Saha's and Boltzmann's laws: hydrogen's ionised and excited shares, and the Balmer lines' strength |
+| `nuclear` | `dist/tara-nuclear.cyr` | kimiya, with hisab | hydrogen's lines, mean molecular weights, the energies of the burnings, and the decay of nickel-56 |
 
 ## The functional spec: Rust 1.1.0 (`rust-old/src/`)
 

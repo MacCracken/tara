@@ -102,8 +102,9 @@ Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load avera
 
 ## Cyrius only: the bridges
 
-`tests/optics.bcyr` and `tests/thermal.bcyr`. A call of the optics bridge adds up the Planck function at 81 wavelengths, about 90 ns each. One of the
-thermal bridge is one or two exponentials and, where there are ions, a power.
+`tests/optics.bcyr`, `tests/thermal.bcyr` and `tests/nuclear.bcyr`. A call of the optics bridge adds up the Planck function at 81 wavelengths, about 90 ns
+each. One of the thermal bridge is one or two exponentials and, where there are ions, a power. Of the nuclear bridge, a series is 30 lines, each rounded once
+from its exact quotient, and nickel's decay four exponentials.
 
 | Operation | ns a call, least of three runs |
 |---|---:|
@@ -115,8 +116,12 @@ thermal bridge is one or two exponentials and, where there are ions, a power.
 | `tara_thermal_hydrogen_ionization` | 274 |
 | `tara_thermal_hydrogen_excitation` | 83 |
 | `tara_thermal_balmer_strength` | 358 |
+| `tara_nuclear_hydrogen_lines` | 2,334 |
+| `tara_nuclear_mean_molecular_weight`, three elements | 52 |
+| `tara_nuclear_process_energy_mev` | 28 |
+| `tara_nuclear_nickel_decay` | 275 |
 
-Recorded 2026-12-18 at a load average of 4 on 16 threads from another session's work.
+Recorded 2026-12-18 at a load average of 4 on 16 threads from another session's work, and the nuclear bridge's at 6 to 9.
 
 ## Cyrius only: JSON
 

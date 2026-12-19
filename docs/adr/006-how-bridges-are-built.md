@@ -36,7 +36,8 @@ A probe on 2026-12-18 built tara 2.0.1 with prakash 2.15.2, ushma 2.0.1, kimiya 
 - **Positive** — consumers get the three names that have been reserved since 1.0.0, and the core stays free of dependencies.
 - **Negative** — `cyrius distlib --all` writes the bridge bundles and then exits 1, because a bridge does not compile without the core.
   `distlib --check`, which the gates and the release run, passes. The zugot recipe must not use `--all` once it moves to 2.1.0.
-- **Negative** — a sibling's new release reaches tara only when its tag is moved here.
+- **Negative** — a sibling's new release reaches tara only when its tag is moved here. hisab's is expected after the cyrius 6.7 closeout, and
+  with it its two warnings end.
 
 ## Alternatives considered
 

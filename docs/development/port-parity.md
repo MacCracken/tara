@@ -79,6 +79,19 @@ standard tables with theirs. A cell passes when it is the CIE's value, or that v
   same day: 951 of the bridge's 1,716 golden rows changed, in their last digits or, at eight temperatures on an edge of a colour, with the
   edge itself, and all match.
 
+## kimiya's data under the nuclear bridge (2026-12-18, kimiya 2.0.2)
+
+What the bridge takes from kimiya, and the tables beside it, were compared with their sources:
+
+| Data | Source | Result |
+|---|---|---|
+| atomic weights | CIAAW, abridged standard atomic weights | of the 84 elements that have one, **2 lie outside its uncertainty**: helium 4.003 for 4.0026 ± 0.0001, and beryllium 9.012 for 9.0122 ± 0.0001 |
+| isotopes' masses | AME2020 | all equal |
+| 18 half-lives | NUBASE2020 and ENSDF | all agree |
+
+kimiya 2.0.3 corrects the two. They move `tara_nuclear_mean_molecular_weight` by 1 part in 10,000 for pure helium, and about 1 in 100,000
+for the Sun's mixture. Nothing else in the bridge uses them: the energies of the burnings come from the atoms' masses.
+
 ## The SSE model (2026-12-18)
 
 `scripts/oracle/model/` transcribes `sse.rs` and `sse/{giant,track,hrdiag,evolv}.rs`, one Python module each, under the

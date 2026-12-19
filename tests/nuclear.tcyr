@@ -1,0 +1,267 @@
+# nuclear.tcyr — the bridge to kimiya (ADR 009), as a program has it: tara's bundle, hisab, kimiya, then the bridge.
+# The golden module `nuclear` is replayed here, beside published values, and what the bridge gives is given to tara.
+
+include "dist/tara.cyr"
+include "lib/hisab.cyr"
+include "lib/kimiya.cyr"
+include "src/nuclear.cyr"
+include "tests/close.cyr"
+include "tests/parity_core.cyr"
+
+const MOST = 16;                # elements a mixture of a golden row may have
+
+# The k-th input of a golden row as an f64.
+fn arg(k): f64 {
+    var x: f64 = load64(&_par_in_val + 8 * k);
+    return x;
+}
+
+# Records an f64 output.
+fn got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# Records a refusal by its code's name.
+fn got_code(code): i64 {
+    var name = tara_error_name(code);
+    return _par_got_bytes(69, name, strlen(name));
+}
+
+# The name of a spectral series, as the golden rows have it.
+fn series_name(k): cstring {
+    match k {
+        KM_SPECTRAL_SERIES_LYMAN => { return "Lyman"; }
+        KM_SPECTRAL_SERIES_BALMER => { return "Balmer"; }
+        KM_SPECTRAL_SERIES_PASCHEN => { return "Paschen"; }
+        KM_SPECTRAL_SERIES_BRACKETT => { return "Brackett"; }
+        _ => { return "Pfund"; }
+    }
+    return "Pfund";
+}
+
+# The golden rows' functions.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_eq(fp, n, "nuclear::hydrogen_lines") == 1) {
+        var lines: TaraBuf;
+        tara_buf_init(&lines, 0);
+        var e = tara_nuclear_hydrogen_lines(&lines, _par_in_enum(0, &series_name, 5), arg(1), arg(2));
+        if (e != TARA_ERR_NONE) { got_code(e); } else {
+            _par_got(105, lines.len);
+            var k = 0;
+            while (k < lines.len) {
+                _par_got(102, load64(lines.ptr + 8 * k));
+                k = k + 1;
+            }
+        }
+        tara_buf_drop(&lines);
+        return 1;
+    }
+    if (_par_eq(fp, n, "nuclear::mean_molecular_weight") == 1) {
+        var numbers: i64[MOST];
+        var fractions: f64[MOST];
+        var count = (_par_in_n - 1) / 2;
+        if (count > MOST) { return 0; }
+        var k = 0;
+        while (k < count) {
+            numbers[k] = load64(&_par_in_val + 8 + 16 * k);
+            fractions[k] = arg(2 + 2 * k);
+            k = k + 1;
+        }
+        got_f(tara_nuclear_mean_molecular_weight(&numbers, &fractions, count, load64(&_par_in_val)));
+        return 1;
+    }
+    if (_par_eq(fp, n, "nuclear::process_energy_mev") == 1) {
+        var process = _par_in_enum(0, &_tara_fusion_process_name, 3);
+        got_f(tara_nuclear_process_energy_mev(process));
+        return 1;
+    }
+    if (_par_eq(fp, n, "nuclear::nickel_decay") == 1) {
+        var d: TaraNickelDecay;
+        var why: TaraError;
+        tara_error_init(&why, 0);
+        var e = tara_nuclear_nickel_decay(&d, arg(0), arg(1), &why);
+        if (e == TARA_ERR_NONE) {
+            got_f(d.nickel_solar);
+            got_f(d.cobalt_solar);
+            got_f(d.iron_solar);
+            got_f(d.power_w);
+        } else {
+            got_code(e);
+            # The row is judged after this returns, so the text is copied where it stays.
+            var text = alloc(why.msg.len + 1);
+            memcpy(text, why.msg.ptr, why.msg.len);
+            _par_got_bytes(115, text, why.msg.len);
+        }
+        tara_error_drop(&why);
+        return 1;
+    }
+    return 0;
+}
+
+var sun_numbers: i64[3] = {1, 2, 8};
+var sun_fractions: f64[3] = {0.70, 0.28, 0.02};
+
+# 1 when x is within `part` of `want`, as a share of it.
+fn about(x: f64, want: f64, part: f64): i64 {
+    return close(x / want, 1.0, part);
+}
+
+# Lines, weights and energies as they are published.
+fn published() {
+    test_group("published values");
+    var lines: TaraBuf;
+    tara_buf_init(&lines, 0);
+    # NIST's vacuum wavelengths of H-alpha to H-delta, each the mean of its parts.
+    assert_eq(tara_nuclear_hydrogen_lines(&lines, KM_SPECTRAL_SERIES_BALMER, 405.0, 700.0), TARA_ERR_NONE, "Balmer");
+    assert_eq(lines.len, 4, "four of them from 405 to 700 nm");
+    var alpha: f64 = load64(lines.ptr);
+    var beta: f64 = load64(lines.ptr + 8);
+    var gamma: f64 = load64(lines.ptr + 16);
+    var delta: f64 = load64(lines.ptr + 24);
+    assert(close(alpha, 656.461, 0.015) == 1 && close(beta, 486.269, 0.015) == 1, "H-alpha and H-beta");
+    assert(close(gamma, 434.169, 0.015) == 1 && close(delta, 410.289, 0.015) == 1, "H-gamma and H-delta");
+
+    # Carroll & Ostlie, section 10.2: 1.30 and 0.62 for X = 0.70, Y = 0.28 and Z = 0.02.
+    var neutral: f64 = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, 3, 0);
+    var ionized: f64 = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, 3, 1);
+    assert(close(neutral, 1.30, 0.01) == 1 && close(ionized, 0.62, 0.01) == 1, "the Sun's mean molecular weights");
+
+    var pp: f64 = tara_nuclear_process_energy_mev(TARA_FUSION_PROCESS_PP_CHAIN);
+    assert(close(pp, TARA_PP_CHAIN_ENERGY_MEV, 0.005) == 1, "the pp chain's energy is the constant's");
+    assert(tara_nuclear_process_energy_mev(TARA_FUSION_PROCESS_CNO_CYCLE) == pp, "... and the CNO cycle's");
+    var triple: f64 = tara_nuclear_process_energy_mev(TARA_FUSION_PROCESS_TRIPLE_ALPHA);
+    assert(close(triple, 7.275, 0.001) == 1, "triple-alpha's");
+    assert(f64_is_nan(tara_nuclear_process_energy_mev(3)) == 1, "no process, no energy");
+    tara_buf_drop(&lines);
+    return 0;
+}
+
+# The power of a solar mass of nickel as Nadyozhin (1994) has it, 6.45e43 e^(-t/8.8) + 1.45e43 e^(-t/111.3) erg/s, in W.
+fn nadyozhin(t: f64): f64 {
+    var nickel: f64 = _tara_exp(-t / 8.8);
+    var cobalt: f64 = _tara_exp(-t / 111.3);
+    return 6450000000000000000000000000000000000.0 * nickel + 1450000000000000000000000000000000000.0 * cobalt;
+}
+
+# A supernova's nickel against the published light, and what must hold at any age.
+fn nickel() {
+    test_group("nickel");
+    var d: TaraNickelDecay;
+    var bad = 0;
+    var off = 0;
+    var t: f64 = 0.0;
+    var before: f64 = 1.0;
+    while (t < 400.0) {
+        tara_nuclear_nickel_decay(&d, 1.0, t, 0);
+        if (about(d.power_w, nadyozhin(t), 0.02) == 0) { off = off + 1; }
+        if (close(d.nickel_solar + d.cobalt_solar + d.iron_solar, 1.0, 0.000000000000001) == 0) { bad = bad + 1; }
+        if (d.nickel_solar > before || d.iron_solar < 0.0) { bad = bad + 1; }
+        before = d.nickel_solar;
+        t = t + 1.0;
+    }
+    assert_eq(off, 0, "within 2 % of Nadyozhin's power for 400 days");
+    assert_eq(bad, 0, "the masses add up, and nickel only falls");
+    tara_nuclear_nickel_decay(&d, 0.07, 6.075, 0);
+    assert(close(d.nickel_solar, 0.035, 0.000000000000001) == 1, "half is left after a half-life");
+    d.power_w = 7.0;
+    assert_eq(tara_nuclear_nickel_decay(&d, -1.0, 1.0, 0), TARA_ERR_INVALID_PARAMETER, "a negative mass is refused");
+    assert(d.power_w == 7.0, "... with the record as it was");
+    return 0;
+}
+
+# An Allocator that refuses everything.
+fn refuse(state, size): i64 {
+    return 0;
+}
+
+# What the bridge gives goes into tara's own functions.
+fn together() {
+    test_group("with tara");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var live = fl_live_count();
+    var lines: TaraBuf;
+    tara_buf_init(&lines, 0);
+    tara_nuclear_hydrogen_lines(&lines, KM_SPECTRAL_SERIES_BALMER, 380.0, 750.0);
+    var p: TaraSpectralProfile;
+    tara_spectral_profile_init(&p, 0);
+    var e = tara_spectral_profile_from_star_blackbody(&p, &sun, 380.0, 750.0, 75, lines.ptr, lines.len);
+    assert(e == TARA_ERR_NONE && p.absorption_lines.len == 7, "a profile takes the seven visible Balmer lines");
+    tara_nuclear_hydrogen_lines(&lines, KM_SPECTRAL_SERIES_LYMAN, 380.0, 750.0);
+    assert_eq(lines.len, 0, "no Lyman line is visible, and the list is replaced");
+    e = tara_nuclear_hydrogen_lines(&lines, 5, 0.0, 1.0);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "there is no sixth series");
+    e = tara_nuclear_hydrogen_lines(&lines, -1, 0.0, 1.0);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "... nor one before the first");
+    tara_spectral_profile_drop(&p);
+    tara_buf_drop(&lines);
+    assert_eq(fl_live_count(), live, "and every block is given back");
+    # The Sun's atmosphere thins by e in about 135 km.
+    var mu: f64 = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, 3, 0);
+    var h: f64 = tara_scale_height(5772.0, mu, 274.0);
+    assert(h > 130000.0 && h < 140000.0, "the scale height of the Sun's atmosphere");
+    mu = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, -1, 0);
+    assert(mu == 0.0, "a negative count is nothing");
+
+    var none = allocator_new(&refuse, 0, 0, 0, 0);
+    var kept: TaraBuf;
+    tara_buf_init(&kept, none);
+    e = tara_nuclear_hydrogen_lines(&kept, KM_SPECTRAL_SERIES_BALMER, 380.0, 750.0);
+    assert(e == TARA_ERR_OUT_OF_MEMORY && kept.len == 0 && kept.ptr == 0, "without memory the list stays as it was");
+    return 0;
+}
+
+# The record's JSON.
+fn json() {
+    test_group("JSON");
+    var d: TaraNickelDecay;
+    d.nickel_solar = 0.07;
+    d.cobalt_solar = 0.5;
+    d.iron_solar = 0.0;
+    d.power_w = 100000000000000000000000000000000000.0;
+    var text: TaraBuf;
+    tara_buf_init(&text, 0);
+    assert_eq(tara_nickel_decay_to_json(&d, &text), TARA_ERR_NONE, "a record is written");
+    var want = "{\"nickel_solar\":0.07,\"cobalt_solar\":0.5,\"iron_solar\":0.0,\"power_w\":1e+35}";
+    assert(text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1, "... as this");
+    var back: TaraNickelDecay;
+    assert_eq(tara_nickel_decay_from_json(&back, text.ptr, text.len, 0), TARA_ERR_NONE, "and read");
+    assert_eq(tara_nickel_decay_eq(&d, &back), 1, "... as the same");
+    back.iron_solar = 1.0;
+    assert_eq(tara_nickel_decay_eq(&d, &back), 0, "another iron is another record");
+    back.iron_solar = 0.0;
+    back.power_w = 1.0;
+    assert_eq(tara_nickel_decay_eq(&d, &back), 0, "... and so is another power");
+    var n = 0;
+    var bad = 0;
+    while (n < text.len) {
+        if (tara_nickel_decay_from_json(&back, text.ptr, n, 0) != TARA_ERR_DESERIALIZE) { bad = bad + 1; }
+        n = n + 1;
+    }
+    assert(bad == 0 && back.power_w == 1.0, "no prefix of it is read, and none changes the record");
+    tara_buf_drop(&text);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var used = alloc_used();
+    published();
+    nickel();
+    json();
+    assert_eq(alloc_used(), used, "nothing here allocates on the heap that is never freed");
+    together();
+    test_group("golden rows (python3 -I -B scripts/oracle/gen.py --write . writes them)");
+    assert(_par_file("tests/golden/nuclear.tsv") > 0, "tests/golden/nuclear.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

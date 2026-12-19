@@ -1,0 +1,51 @@
+# supernova.cyr — why a supernova fades as it does, through the bridge to kimiya (ADR 009).
+#
+#   cyrius build docs/examples/supernova.cyr build/supernova && ./build/supernova
+#
+# It prints supernova.expected, which scripts/oracle/gen.py writes from the accurate model. SN 1987A made about 0.07
+# solar masses of nickel-56. It decays to cobalt and that to iron, and their gamma rays keep the cloud shining. After a
+# month nearly all of the light is cobalt's, which halves in 77 days.
+
+include "dist/tara.cyr"
+include "lib/hisab.cyr"
+include "lib/kimiya.cyr"
+include "dist/tara-nuclear.cyr"
+include "docs/examples/print.cyr"
+
+const NICKEL = 0.07;            # solar masses
+
+var days: f64[9] = {0.0, 5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 640.0};
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    say("=== What 0.07 solar masses of nickel-56 give off ===");
+    end_line();
+    say_right("day", 6);
+    say_right("nickel", 10);
+    say_right("cobalt", 10);
+    say_right("iron", 10);
+    say_right("power (L_sun)", 15);
+    end_line();
+    var k = 0;
+    while (k < 9) {
+        var left: TaraNickelDecay;
+        var e = tara_nuclear_nickel_decay(&left, NICKEL, days[k], 0);
+        if (e != TARA_ERR_NONE) { return 1; }
+        say_fixed(days[k], 0, 6, 0);
+        say(" ");
+        say_fixed(left.nickel_solar, 5, 9, 0);
+        say(" ");
+        say_fixed(left.cobalt_solar, 5, 9, 0);
+        say(" ");
+        say_fixed(left.iron_solar, 5, 9, 0);
+        say(" ");
+        say_power(left.power_w / TARA_L_SUN, 2, 14);
+        end_line();
+        k = k + 1;
+    }
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

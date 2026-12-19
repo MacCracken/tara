@@ -1,12 +1,12 @@
-"""What the examples print (docs/examples/*.expected): 1.1.0's three, examples/*.rs, transcribed, and tara's own `starlight` and
-`hydrogen_lines`, on the accurate models.
+"""What the examples print (docs/examples/*.expected): 1.1.0's three, examples/*.rs, transcribed, and tara's own `starlight`,
+`hydrogen_lines` and `supernova`, on the accurate models.
 
 Python's `f` format rounds a double's exact value half to even, as Rust's does. Rust's `{:.4e}` has neither a plus sign nor a
 leading zero in its exponent. A derived Debug writes a variant's name without regard to the width asked for, so the last
 column of the crossover table is not aligned. star_basics ends with a part of its own, the refusal of a star there cannot be.
 """
 import rustsrc as R
-from model import classification, evolution, luminosity, nucleosynthesis, num, optics, spectral, thermal
+from model import classification, evolution, luminosity, nuclear, nucleosynthesis, num, optics, spectral, thermal
 from model import star as stars
 
 K = {n: v for n, _, _, v, _ in R.consts("constants.rs")}
@@ -106,9 +106,17 @@ def hydrogen_lines():
     return out
 
 
+def supernova():
+    out = ["=== What 0.07 solar masses of nickel-56 give off ===", f"{'day':>6} {'nickel':>9} {'cobalt':>9} {'iron':>9} {'power (L_sun)':>14}"]
+    for day in (0.0, 5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 640.0):
+        *masses, watts = nuclear.nickel_decay(0.07, day)
+        out.append(f"{day:>6.0f} " + " ".join(f"{m:>9.5f}" for m in masses) + f" {power(watts / K['L_SUN'], 2, 14)}")
+    return out
+
+
 def files():
     """{path: text} of the expected outputs."""
     num.use(num.CR)
     return {f"docs/examples/{name}.expected": "\n".join(fn()) + "\n" for name, fn in
             (("star_basics", star_basics), ("spectral_analysis", spectral_analysis), ("nucleosynthesis", nucleosynthesis_), ("starlight", starlight),
-             ("hydrogen_lines", hydrogen_lines))}
+             ("hydrogen_lines", hydrogen_lines), ("supernova", supernova))}

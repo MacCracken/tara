@@ -26,8 +26,8 @@
 
 AGNOS science stack, kiran, joshua, simulation apps. The current list and pins are in `state.md`.
 
-**Depends on**: the Cyrius stdlib only, for the core. Each bridge stands on one library at a released tag: `optics` on prakash
-and `thermal` on ushma, and next `nuclear` on kimiya (ADR 006). A bug found in one of them is fixed there, as a version patch.
+**Depends on**: the Cyrius stdlib only, for the core. Each bridge stands on one library at a released tag: `optics` on prakash,
+`thermal` on ushma and `nuclear` on kimiya (ADR 006). A bug found in one of them is fixed there, as a version patch.
 
 ## Quick Start
 

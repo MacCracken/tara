@@ -18,11 +18,15 @@ what tara leaves open: where a star's energy comes from, and the light of a supe
 | `tara_nuclear_hydrogen_lines(out, series, lambda_min_nm, lambda_max_nm)` | a series' lines in a range, ready for a spectral profile |
 | `tara_nuclear_mean_molecular_weight(atomic_numbers, mass_fractions, count, ionized)` | the weight of a mixture, neutral or wholly ionised |
 | `tara_nuclear_process_energy_mev(process)` | the energy of one hydrogen or helium burning, from the masses |
-| `tara_nuclear_nickel_decay(out, nickel_mass_solar, age_days)` | what is left of a supernova's nickel-56, its cobalt and iron, and the power |
+| `tara_nuclear_nickel_decay(out, nickel_mass_solar, age_days, err)` | what is left of a supernova's nickel-56, its cobalt and iron, and the power |
 
 The probe gave Hα at 656.470 nm, 1.306 and 0.622 for the Sun's mixture (textbooks have 1.30 and 0.62), and 26.731 and 7.275 MeV for the
 two burnings (`TARA_PP_CHAIN_ENERGY_MEV` is 26.73). The power is checked against Nadyozhin (1994). kimiya has no helium-4 mass and no
-nickel or cobalt, so those few constants are tara's, each with its source.
+nickel or cobalt, so those few constants are tara's: helium-4's and nickel-56's masses are AME2020's, the half-lives of nickel-56 and cobalt-56
+(6.075 and 77.236 days) NUBASE2020's, and the energies of their decays (1.721 and 3.731 MeV) the sums of ENSDF's gamma rays and positrons.
+
+kimiya's data was compared with its sources first ([port-parity.md](../development/port-parity.md)). Two atomic weights were wrong, helium's
+and beryllium's, and kimiya 2.0.3 corrects them.
 
 ## Alternatives considered
 

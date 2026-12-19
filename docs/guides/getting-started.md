@@ -18,6 +18,7 @@ cyrius build docs/examples/star_basics.cyr build/star_basics && ./build/star_bas
 | `nucleosynthesis` | the pp chain, the CNO cycle and the triple-alpha process |
 | `starlight` | the colours and brightness of five stars, through the [optics bridge](bridges.md) |
 | `hydrogen_lines` | why hydrogen's lines are strongest in class A, through the [thermal bridge](bridges.md#thermal) |
+| `supernova` | why a supernova fades as it does, through the [nuclear bridge](bridges.md#nuclear) |
 
 Each prints its `.expected` file, which comes from the accurate model, and the gates compare the two on three targets.
 

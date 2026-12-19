@@ -609,7 +609,8 @@ fn _par_replay(p, n): i64 {
 # 1 when another suite replays the module whose name is the `n` bytes at `p`.
 #must_use
 fn _par_elsewhere(p, n): i64 {
-    return _par_eq(p, n, "logging") == 1 || _par_eq(p, n, "optics") == 1 || _par_eq(p, n, "thermal") == 1;
+    if (_par_eq(p, n, "logging") == 1 || _par_eq(p, n, "optics") == 1) { return 1; }
+    return _par_eq(p, n, "thermal") == 1 || _par_eq(p, n, "nuclear") == 1;
 }
 
 # Replays every other module modules.txt lists.

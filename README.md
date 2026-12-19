@@ -52,7 +52,8 @@ Everything is in one bundle, and a program carries only what it calls. Log event
 the stdlib's sakshi, at the level `TARA_LOG` asks for.
 
 [Bridges](docs/guides/bridges.md) are bundles of their own: `dist/tara-optics.cyr` joins tara to prakash, for a star's colour and brightness to the
-eye, and `dist/tara-thermal.cyr` to ushma, for the ions and excited atoms of its atmosphere. `nuclear` (kimiya) follows in 2.1.0.
+eye; `dist/tara-thermal.cyr` to ushma, for the ions and excited atoms of its atmosphere; and `dist/tara-nuclear.cyr` to kimiya, for
+hydrogen's lines, the weight of a gas, the energy of a burning and a supernova's nickel.
 
 ## Consumers
 
