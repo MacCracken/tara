@@ -582,6 +582,142 @@ fn radius_control() {
     return 0;
 }
 
+# 1 when x and y have the same bits, or are both NaNs.
+fn same(x: f64, y: f64): i64 {
+    if (f64_is_nan(x) == 1 && f64_is_nan(y) == 1) { return 1; }
+    return load64(&x) == load64(&y);
+}
+
+# Where the sequence of `draw` has got to.
+var draws = 88172645463325252;
+
+# The next of a sequence of numbers that look random, below `n`.
+fn draw(n): i64 {
+    draws = draws ^ (draws << 13);
+    draws = draws ^ (draws >> 7);
+    draws = draws ^ (draws << 17);
+    return ((draws >> 20) & 0xFFFFFF) % n;
+}
+
+var odd: f64[12] = {0.0, 1.0, 0.5, 2.0, 3.0, 0.000000001, 70000.0, 1000000000000.0, 0.0, 0.0, 0.0, 0.0};
+var whole: f64[8] = {0.5, -1.0, 2.0, 3.0, 5.0, 6.0, -0.5, 1.25};
+var weights: f64[16] = {
+    0.0, 0.0389, 0.039, 0.0391, 0.04, 0.0402, 0.041, 0.1, 0.69, 0.694, 0.6942, 0.695, 0.7099, 0.71, 0.7101, 5.0
+};
+var starts: f64[6] = {0.09, 0.8, 1.9, 2.2, 5.0, 25.0};
+
+# The cheaper powers and the table of them give what _tara_pow does.
+fn powers() {
+    test_group("powers");
+    odd[8] = F64_INFINITY;
+    odd[9] = -F64_INFINITY;
+    odd[10] = F64_NAN;
+    odd[11] = -0.0;
+    var bad = 0;
+    var k = 0;
+    while (k < 12 * 8) {
+        var x: f64 = odd[k / 8];
+        var y: f64 = whole[k % 8];
+        if (same(_tara_sse_law_pow(x, y), _tara_pow(x, y)) == 0) { bad = bad + 1; }
+        if (same(_tara_sse_law_pow(-x, y), _tara_pow(-x, y)) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "the core-mass law's, at every exponent and special value");
+    k = 0;
+    while (k < 16) {
+        var lum: f64 = weights[k] * _TARA_SSE_LUM0;
+        var full: f64 = _tara_pow(lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
+        if (same(_tara_sse_envelope_weight(lum), _tara_clamp(full, 1.2, 5.0)) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "the envelope's weight, on either side of where it is held");
+    assert(f64_is_nan(_tara_sse_envelope_weight(F64_NAN)) == 1, "... and a NaN's is a NaN");
+    assert(f64_is_nan(_tara_sse_envelope_weight(-1.0)) == 1, "... as is a negative luminosity's");
+
+    var c: TaraSseCoeffs;
+    var table: i64[3 * _TARA_SSE_POWERS];
+    _tara_sse_coeffs_new(&c, TARA_Z_SUN);
+    assert_eq(c.powers, 0, "coefficients come without a table");
+    _tara_sse_powers_new(&table);
+    c.powers = &table;
+    assert(_tara_sse_kept_pow(&c, 0.0, 0.0) == 1.0, "an empty one knows 0^0");
+    k = 0;
+    while (k < 20000) {
+        var base: f64 = odd[draw(12)];
+        var of: f64 = f64_from(draw(40));
+        if (draw(4) > 0) { base = 1.0 + of / 8.0; }
+        var up: f64 = f64_from(draw(9) - 4);
+        up = up / 4.0;
+        if (same(_tara_sse_kept_pow(&c, base, up), _tara_pow(base, up)) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "20,000 draws of 370 powers, which 128 places cannot hold at once");
+    return 0;
+}
+
+# What a run keeps is what it would work out afresh, whatever changes between one call and the next.
+fn what_a_run_keeps() {
+    test_group("what a run keeps");
+    var m: TaraSseModel;
+    var before: TaraSseModel;
+    tara_sse_model_new(&m, TARA_Z_SUN);
+    memcpy(&before, &m, sizeof(TaraSseModel));
+    var s: TaraStellarState;
+    tara_sse_model_evolve(&s, &m, 5.0, 1000000000.0);
+    assert_eq(memeq(&before, &m, sizeof(TaraSseModel)), 1, "a model that has evolved a star is as it was");
+
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(&m);
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    var v: TaraSseVars;
+    _tara_sse_vars_new(&v, 1, 5.0);
+    var tracks = 0;
+    var shapes = 0;
+    var cores = 0;
+    var k = 0;
+    while (k < 6000) {
+        # One thing changes, or two, or none.
+        if (draw(4) == 0) { v.mass = starts[draw(6)]; }
+        if (draw(2) == 0) {
+            var part: f64 = f64_from(1 + draw(8));
+            v.mt = v.mass * part / 8.0;
+        }
+        if (draw(3) == 0) { v.kw = draw(16); }
+        _tara_sse_set_track(&v, c, v.kw);
+        if (v.kw <= 1) {
+            var shape: *TaraSseMsShape = _tara_sse_vars_shape(&v, c.z, _tara_sse_zeta(c.z));
+            var at: TaraSseMsPoint;
+            _tara_sse_ms_point_new(&at, v.mass, c.z, 0.7);
+            var l7: f64 = _tara_sse_ms_luminosity_at(v.mass, &at);
+            var r7: f64 = _tara_sse_ms_radius_at(v.mass, &at);
+            if (_tara_sse_ms_luminosity_on(shape, &at) != l7) { shapes = shapes + 1; }
+            if (_tara_sse_ms_radius_on(shape, &at) != r7) { shapes = shapes + 1; }
+        }
+        if (v.kw > 1 || draw(2) == 0) {
+            _tara_sse_whole_track(&v, c);
+            var afresh: TaraSseTrack;
+            _tara_sse_star(&afresh, c, v.kw, v.mass, v.mt);
+            if (memeq(&afresh, _tara_sse_vars_track(&v), sizeof(TaraSseTrack)) == 0) { tracks = tracks + 1; }
+            if (v.kw >= 2 && v.kw <= 6) {
+                var mc: f64 = 0.3 + f64_from(draw(2)) / 8.0;
+                var mcx: f64 = 0.2 + f64_from(draw(2)) / 8.0;
+                var within: f64 = f64_from(1 + draw(2)) / 4.0;
+                v.aj = afresh.tscls_2 + within * afresh.tscls_3;
+                if (v.kw == 5) { v.aj = v.aj + afresh.tscls_3; }
+                if (draw(2) == 0) { v.aj = 100.0; }          # an age that another mass has too
+                var lx, rx = _tara_sse_vars_core_light(&v, c, mc, mcx, &o);
+                var ly, ry = _tara_sse_core_luminosity_radius(c, &afresh, v.kw, v.mass, mc, mcx, v.aj, &o);
+                if (same(lx, ly) == 0 || same(rx, ry) == 0) { cores = cores + 1; }
+            }
+        }
+        k = k + 1;
+    }
+    assert_eq(tracks, 0, "the track, of 6,000 changes");
+    assert_eq(shapes, 0, "the main sequence's shape");
+    assert_eq(cores, 0, "and the core's light");
+    return 0;
+}
+
 # Runs the suite.
 fn main() {
     alloc_init();
@@ -598,6 +734,8 @@ fn main() {
     helium_stars();
     the_ends();
     radius_control();
+    powers();
+    what_a_run_keeps();
     assert_eq(fl_live_count(), live, "nothing is left allocated");
     assert_eq(fl_poison_violations(), 0, "... and none overrun");
     return assert_summary();

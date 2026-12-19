@@ -597,25 +597,48 @@ fn tara_sse_ms_luminosity(mass: f64, z: f64, tau: f64): f64 {
 # The luminosity at a point.
 #must_use
 fn _tara_sse_ms_luminosity_at(mass: f64, p: *TaraSseMsPoint): f64 {
+    var s: TaraSseMsShape;
     var l_zams: f64 = tara_sse_zams_luminosity(mass, p.z);
-    var l_tms: f64 = tara_sse_tms_luminosity(mass, p.z);
-    if (l_zams <= 0.0 || l_tms <= 0.0) { return 0.0; }
-    var tau: f64 = p.tau;
-    var ell: f64 = _tara_log10(l_tms / l_zams);
-    var alpha: f64 = _tara_sse_lalpha(mass, p.ze, p.z);
-    var dell: f64 = _tara_sse_lhook(mass, p.ze);
-    var dtau: f64 = p.tau1 * p.tau1 - p.tau2 * p.tau2;
+    _tara_sse_ms_luminosity_shape(&s, mass, p.z, p.ze, l_zams, tara_sse_tms_luminosity(mass, p.z));
+    return _tara_sse_ms_luminosity_on(&s, p);
+}
 
+# What the two fits have that does not change with the age, but with the mass: for each, the zero-age value (0 where
+# there is no such star), the logarithm of terminal over zero age, the coefficients, the exponent eta, and the hook's
+# depth. `floor` is the radius of a degenerate star of that mass, or 0 where the fit has no need of it.
+struct TaraSseMsShape {
+    l_zams: f64; ell: f64; l_alpha: f64; l_beta: f64; l_eta: f64; l_delta: f64;
+    r_zams: f64; rho: f64; r_alpha: f64; r_beta: f64; r_gamma: f64; r_delta: f64; floor: f64;
+}
+
+# Fills the luminosity's part of `s` for a mass, whose zero-age and terminal-age luminosities are `l_zams` and `l_tms`.
+fn _tara_sse_ms_luminosity_shape(s: *TaraSseMsShape, mass: f64, z: f64, ze: f64, l_zams: f64, l_tms: f64): i64 {
+    s.l_zams = 0.0;
+    if (l_zams <= 0.0 || l_tms <= 0.0) { return 0; }
+    s.l_zams = l_zams;
+    s.ell = _tara_log10(l_tms / l_zams);
+    s.l_alpha = _tara_sse_lalpha(mass, ze, z);
+    s.l_beta = _tara_sse_lbeta(mass, ze);
+    s.l_eta = _tara_sse_leta(mass, ze);
+    s.l_delta = _tara_sse_lhook(mass, ze);
+    return 0;
+}
+
+# The luminosity at a point of a mass whose shape is `s`.
+#must_use
+fn _tara_sse_ms_luminosity_on(s: *TaraSseMsShape, p: *TaraSseMsPoint): f64 {
+    if (s.l_zams <= 0.0) { return 0.0; }
+    var tau: f64 = p.tau;
+    var dtau: f64 = p.tau1 * p.tau1 - p.tau2 * p.tau2;
     var xx: f64 = 0.0;
     if (tau > _TARA_SSE_MS_TAU_MIN) {
-        var beta: f64 = _tara_sse_lbeta(mass, p.ze);
-        var peta: f64 = _tara_pow(tau, _tara_sse_leta(mass, p.ze));
-        xx = alpha * tau + beta * peta + (ell - alpha - beta) * tau * tau - dell * dtau;
+        var peta: f64 = _tara_pow(tau, s.l_eta);
+        xx = s.l_alpha * tau + s.l_beta * peta + (s.ell - s.l_alpha - s.l_beta) * tau * tau - s.l_delta * dtau;
     } else {
-        xx = alpha * tau + (ell - alpha) * tau * tau - dell * dtau;
+        xx = s.l_alpha * tau + (s.ell - s.l_alpha) * tau * tau - s.l_delta * dtau;
     }
     var tens: f64 = _tara_pow(10.0, xx);
-    return l_zams * tens;
+    return s.l_zams * tens;
 }
 
 # The radius at `tau`, the age over the main-sequence lifetime, held to 0 to 1 (HPT00, eq. 13, as SSE's hrdiag has it):
@@ -633,13 +656,39 @@ fn tara_sse_ms_radius(mass: f64, z: f64, tau: f64): f64 {
 # The radius at a point.
 #must_use
 fn _tara_sse_ms_radius_at(mass: f64, p: *TaraSseMsPoint): f64 {
-    var r_zams: f64 = tara_sse_zams_radius(mass, p.z);
-    var r_tms: f64 = tara_sse_tms_radius(mass, p.z);
-    if (r_zams <= 0.0 || r_tms <= 0.0) { return 0.0; }
+    var s: TaraSseMsShape;
+    _tara_sse_ms_radius_shape(&s, mass, p.z, p.ze);
+    return _tara_sse_ms_radius_on(&s, p);
+}
+
+# Fills the radius's part of `s` for a mass.
+fn _tara_sse_ms_radius_shape(s: *TaraSseMsShape, mass: f64, z: f64, ze: f64): i64 {
+    s.r_zams = 0.0;
+    var r_zams: f64 = tara_sse_zams_radius(mass, z);
+    var r_tms: f64 = tara_sse_tms_radius(mass, z);
+    if (r_zams <= 0.0 || r_tms <= 0.0) { return 0; }
+    s.r_zams = r_zams;
+    s.rho = _tara_log10(r_tms / r_zams);
+    s.r_alpha = _tara_sse_ralpha(mass, ze);
+    s.r_beta = _tara_sse_rbeta(mass, ze, z);
+    s.r_gamma = _tara_sse_rgamma(mass, ze);
+    s.r_delta = _tara_sse_rhook(mass, ze);
+    s.floor = 0.0;
+    var mhook: f64 = _tara_sse_mhook(ze);
+    if (mass < mhook - 0.3) {
+        var hydrogen: f64 = 0.76 - 3.0 * z;
+        var packed: f64 = _tara_pow(1.0 + hydrogen, 5.0 / 3.0);
+        var third: f64 = _tara_pow(mass, -1.0 / 3.0);
+        s.floor = 0.0258 * packed * third;
+    }
+    return 0;
+}
+
+# The radius at a point of a mass whose shape is `s`.
+#must_use
+fn _tara_sse_ms_radius_on(s: *TaraSseMsShape, p: *TaraSseMsPoint): f64 {
+    if (s.r_zams <= 0.0) { return 0.0; }
     var tau: f64 = p.tau;
-    var rho: f64 = _tara_log10(r_tms / r_zams);
-    var alpha: f64 = _tara_sse_ralpha(mass, p.ze);
-    var delr: f64 = _tara_sse_rhook(mass, p.ze);
     var c1: f64 = _tara_powi(p.tau1, 3);
     var c2: f64 = _tara_powi(p.tau2, 3);
     var dtau: f64 = c1 - c2;
@@ -647,24 +696,16 @@ fn _tara_sse_ms_radius_at(mass: f64, p: *TaraSseMsPoint): f64 {
 
     var xx: f64 = 0.0;
     if (tau > _TARA_SSE_MS_TAU_MIN) {
-        var beta: f64 = _tara_sse_rbeta(mass, p.ze, p.z);
-        var gamma: f64 = _tara_sse_rgamma(mass, p.ze);
         var t10: f64 = _tara_powi(tau, 10);
         var t40: f64 = _tara_powi(tau, 40);
-        xx = alpha * tau + beta * t10 + gamma * t40 + (rho - alpha - beta - gamma) * t3 - delr * dtau;
+        xx = s.r_alpha * tau + s.r_beta * t10 + s.r_gamma * t40
+        + (s.rho - s.r_alpha - s.r_beta - s.r_gamma) * t3 - s.r_delta * dtau;
     } else {
-        xx = alpha * tau + (rho - alpha) * t3 - delr * dtau;
+        xx = s.r_alpha * tau + (s.rho - s.r_alpha) * t3 - s.r_delta * dtau;
     }
     var tens: f64 = _tara_pow(10.0, xx);
-    var r: f64 = r_zams * tens;
-
-    var mhook: f64 = _tara_sse_mhook(p.ze);
-    if (mass < mhook - 0.3) {
-        var hydrogen: f64 = 0.76 - 3.0 * p.z;
-        var packed: f64 = _tara_pow(1.0 + hydrogen, 5.0 / 3.0);
-        var third: f64 = _tara_pow(mass, -1.0 / 3.0);
-        return _tara_max(r, 0.0258 * packed * third);
-    }
+    var r: f64 = s.r_zams * tens;
+    if (s.floor > 0.0) { return _tara_max(r, s.floor); }
     return r;
 }
 

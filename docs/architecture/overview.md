@@ -84,5 +84,5 @@ Decisions and their reasons are in [`../adr/`](../adr/). What the port keeps fro
 - SSE keeps the Fortran's 1-based array numbering, so it can be checked line by line against `zcnsts.f`, `zfuncs.f`,
   `star.f`, `hrdiag.f` and `evolv1.f`
 - `evolve` integrates SSE with its winds using SSE's own time-step control, including its by-reference trial `hrdiag`
-  calls. With winds off (η = 0) a stateless analytic evaluator is used instead. Like COSMIC, masses above 100 M☉ are not
+  calls. The run keeps what its steps share, in itself and never in the model. With winds off (η = 0) a stateless analytic evaluator is used instead. Like COSMIC, masses above 100 M☉ are not
   capped

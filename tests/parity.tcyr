@@ -82,7 +82,7 @@ fn _par_got_cells(p, count): i64 {
 }
 
 # SSE's coefficients for the metallicity whose bits are `_par_sse_z`, once `_par_sse_made` is 1.
-var _par_sse_c: i64[92];
+var _par_sse_c: i64[93];
 var _par_sse_z = 0;
 var _par_sse_made = 0;
 
@@ -98,7 +98,7 @@ fn _par_sse_coeffs(z: f64): *TaraSseCoeffs {
 }
 
 # The track, the event and the options of the row in hand.
-var _par_track_now: i64[33];
+var _par_track_now: i64[37];
 var _par_event_now: i64[3];
 var _par_options_now: i64[6];
 
@@ -352,15 +352,14 @@ fn _par_evolv(fp, n): i64 {
         return 1;
     }
     if (_par_eq(fp, n, "sse/evolv.rs::hrdiag") == 1) {
+        # The star as its track was made, and then as it is now.
         var v: TaraSseVars;
-        v.kw = load64(&_par_in_val + 8);
+        _tara_sse_vars_new(&v, load64(&_par_in_val + 8), load64(&_par_in_val + 48));
+        v.mt = load64(&_par_in_val + 56);
+        _tara_sse_set_track(&v, _par_sse_coeffs(z), load64(&_par_in_val + 40));
         v.mass = x2;
         v.aj = x3;
         v.mt = x4;
-        v.trk_kw = load64(&_par_in_val + 40);
-        v.trk_mass = load64(&_par_in_val + 48);
-        v.trk_mt = load64(&_par_in_val + 56);
-        memcpy(_tara_sse_vars_track(&v), _par_in_track(5), sizeof(TaraSseTrack));
         var r, lum, mc = _tara_sse_vars_hrdiag(&v, _par_sse_coeffs(z), load64(&_par_in_val + 64), _par_in_options(9));
         _par_got_f(r);
         _par_got_f(lum);
@@ -369,6 +368,7 @@ fn _par_evolv(fp, n): i64 {
         _par_got_f(v.mass);
         _par_got_f(v.aj);
         _par_got_f(v.mt);
+        _tara_sse_whole_track(&v, _par_sse_coeffs(z));
         _par_got_f(v.trk.tm);
         _par_got_f(v.trk.tn);
         return 1;

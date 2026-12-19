@@ -5,7 +5,7 @@
 
 ## Version
 
-**2.1.0**, 2026-12-18: the three bridges, ready for the maintainer to tag. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
+**2.1.1**, 2026-12-19: the faster winds. [2.1.0](https://github.com/MacCracken/tara/releases/tag/2.1.0) (2026-12-18, a5629d8) is the three bridges. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
 (2026-12-18, 99e62d5) is what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
 is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
@@ -34,7 +34,8 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 (cbf3368), released the same day |
 | 2.0.1: the post-release audit | done 2026-12-18 (99e62d5), tagged the same day |
 | 2.1.0: the optics and thermal bridges | done 2026-12-18 (c8dc894) |
-| 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release |
+| 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release (a5629d8) |
+| 2.1.1: faster wind integration | done 2026-12-18 |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -410,10 +411,32 @@ version patch.
 - **Planted faults**: 31. Two showed gaps in the suite, which are closed. Four changed nothing, because kimiya refuses the same input; those
   repeated checks are gone.
 
+## 2.1.1: faster winds, 2026-12-18
+
+A run worked out most of `star.f` again at each step, though its answer follows from the initial mass, and from the giant branch on that stays
+what it was. What is kept now, each with what it was worked out for (`TaraSseVars`, `src/sse_evolv.cyr`):
+
+- **The track.** `star.f` is in three parts: up to the giant branch's base, past it, and the nuclear time, the only one that the current mass
+  decides. A main-sequence star makes the first alone. The Sun followed to a white dwarf made 1,394 whole tracks, and makes 26.
+- **The shape of the main sequence**, for its mass; the gap's two numbers; and the core's light, which a trial step and the step itself share.
+- **The latest powers**, 128 of them, for the fits that take the coefficients. The table is the run's: it has a copy of the model's coefficients
+  that points to it. A model is never written to, and a test holds it to that.
+- **Cheaper ways to the same bits**: whole exponents go to `_tara_powi`, 1/2 to the square root and -1 to a division, the envelope's weight is
+  not worked out where it is held at 1.2 or 5, and a core's light no longer needs a whole helium star's track.
+
+Checked by:
+
+- every golden row, the digests of whole trajectories among them, on three targets;
+- 40,000 random stars followed by 2.1.0 and by this, 19,259,090 steps: the same bits in all eleven numbers of each;
+- two new test groups, which hold each kept value to one worked out afresh over 6,000 changes of type and mass;
+- 32 planted faults. One was missed: a core kept for another initial mass. The test sees it now.
+
+The figures are in [the benchmarks](../benchmarks-rust-v-cyrius.md#faster-winds-211).
+
 ## Next
 
-**2.1.1**: faster wind integration.
+The zugot recipe moves from 2.0.0 to 2.1.1 once that is released (the maintainer, 2026-12-18). It must not use `distlib --all` (ADR 006). Then 2.2.
 
 Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the
 last Rust release (D16). hisab is updated after the cyrius 6.7 closeout (the maintainer, 2026-12-18); the pins of what stands on it move then,
-and the two warnings the gates let off go with it. The zugot recipe stays at 2.0.0 for the time being, on the maintainer's word.
+and the two warnings the gates let off go with it.

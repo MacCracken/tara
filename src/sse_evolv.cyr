@@ -7,11 +7,24 @@
 # braking, kicks and Hurley's convective envelopes are left out, as in 1.1.0: none of them changes what a single star
 # weighs or how it shines.
 
+# The luminosity `lx` and radius `rx` of the core of a star of type `kw`, and what they follow from besides.
+struct TaraSseCoreLight { kw; mass: f64; mc: f64; mcx: f64; aj: f64; tn: f64; lx: f64; rx: f64; }
+
 # What hrdiag.f is given by reference and may change: `mass` the mass the star is taken to have started with, which
 # follows the current one on the main sequence, `aj` the age in the present run of phases in millions of years, `mt` the
-# current mass and `kw` Hurley's type. `trk` is the track star.f made last, for the type and masses in `trk_kw`,
-# `trk_mass` and `trk_mt`.
-struct TaraSseVars { mass: f64; aj: f64; mt: f64; kw; trk_kw; trk_mass: f64; trk_mt: f64; trk: TaraSseTrack; }
+# current mass and `kw` Hurley's type. The rest is kept from one call to the next, each with what it was worked out for:
+# - `trk` the track star.f made last, for the type and masses in `trk_kw`, `trk_mass` and `trk_mt`; `trk_whole` is 0
+#   while it has only its first part;
+# - `shape` the main sequence of the mass `shape_mass`, with the hook's and its own share of the time to the giant
+#   branch, `shape_mu` and `shape_f_ms`;
+# - `gap_eta` and `gap_rtms` the core's share and the radius at the start of the Hertzsprung gap, for `gap_mass`;
+# - `core` the core that _tara_sse_vars_core_light looked at last.
+struct TaraSseVars {
+    mass: f64; aj: f64; mt: f64; kw;
+    trk_kw; trk_mass: f64; trk_mt: f64; trk_whole; trk: TaraSseTrack;
+    shape_mass: f64; shape_mu: f64; shape_f_ms: f64; shape: TaraSseMsShape;
+    gap_mass: f64; gap_eta: f64; gap_rtms: f64; core: TaraSseCoreLight;
+}
 
 # A run in hand: the star, its core's mass, luminosity and radius, the time since the start, the step, when the present
 # age counts from, the age at the last step, and how often that step's radius control went round.
@@ -26,6 +39,58 @@ fn _tara_sse_vars_track(v: *TaraSseVars): *TaraSseTrack {
     return p + offsetof(TaraSseVars, trk);
 }
 
+# Makes `v` a star of type `kw` and mass `mass`, of which nothing has been worked out yet.
+fn _tara_sse_vars_new(v: *TaraSseVars, kw, mass: f64): i64 {
+    memset(v, 0, sizeof(TaraSseVars));
+    v.mass = mass;
+    v.mt = mass;
+    v.kw = kw;
+    v.trk_kw = 0 - 1;
+    return 0;
+}
+
+# The shape of the main sequence of v's initial mass, with whose track in hand this is called. It is kept, since a star
+# that loses nothing keeps its mass all the way, and one that does is looked at more than once at each.
+fn _tara_sse_vars_shape(v: *TaraSseVars, z: f64, ze: f64): *TaraSseMsShape {
+    var p = v;
+    var s: *TaraSseMsShape = _tara_sse_shape_at(p + offsetof(TaraSseVars, shape));
+    if (v.shape_mass == v.mass) { return s; }
+    v.shape_mass = v.mass;
+    v.shape_mu = _tara_sse_thook_fraction(v.mass, ze);
+    v.shape_f_ms = _tara_max(v.shape_mu, _tara_sse_tms_floor_fraction(z));
+    _tara_sse_ms_luminosity_shape(s, v.mass, z, ze, v.trk.lums_1, v.trk.lums_2);
+    _tara_sse_ms_radius_shape(s, v.mass, z, ze);
+    return s;
+}
+
+# What the core of v's star would shine like, as _tara_sse_core_luminosity_radius has it: the one worked out last where
+# nothing it follows from has changed. A step is tried before it is taken, and that differs in the current mass alone.
+#must_use
+fn _tara_sse_vars_core_light(v: *TaraSseVars, c: *TaraSseCoeffs, mc: f64, mcx: f64, o: *TaraSseOptions): (f64, f64) {
+    # Only the core of the early asymptotic branch asks for the nuclear time, which the current mass moves.
+    var tn: f64 = 0.0;
+    if (v.kw == 5) { tn = v.trk.tn; }
+    if (v.core.kw != v.kw || v.core.mass != v.mass || v.core.mc != mc || v.core.mcx != mcx || v.core.aj != v.aj
+      || v.core.tn != tn) {
+        var lx, rx = _tara_sse_core_luminosity_radius(c, _tara_sse_vars_track(v), v.kw, v.mass, mc, mcx, v.aj, o);
+        v.core.kw = v.kw;
+        v.core.mass = v.mass;
+        v.core.mc = mc;
+        v.core.mcx = mcx;
+        v.core.aj = v.aj;
+        v.core.tn = tn;
+        v.core.lx = lx;
+        v.core.rx = rx;
+    }
+    return (v.core.lx, v.core.rx);
+}
+
+# The shape at an address.
+#must_use
+fn _tara_sse_shape_at(p): *TaraSseMsShape {
+    return p;
+}
+
 # The star inside `run`.
 #must_use
 fn _tara_sse_run_vars(run: *TaraSseRun): *TaraSseVars {
@@ -34,14 +99,33 @@ fn _tara_sse_run_vars(run: *TaraSseRun): *TaraSseVars {
 }
 
 # Makes v's track that of type `kw` and v's masses. star.f depends on nothing else, and SSE often asks again for the one
-# it has, so that one is kept. (Equal masses have equal bits: none is -0.0.)
+# it has, so that one is kept; and where only the current mass is another, as from the giant branch on, the parts that
+# the initial mass decides. On the main sequence, whose heavy stars have another initial mass at each step, the track
+# gets its first part alone, until _tara_sse_whole_track is asked for the rest. (Equal masses have equal bits: none is
+# -0.0.)
 fn _tara_sse_set_track(v: *TaraSseVars, c: *TaraSseCoeffs, kw): i64 {
     if (v.trk_kw == kw && v.trk_mass == v.mass && v.trk_mt == v.mt) { return 0; }
-    _tara_sse_star(_tara_sse_vars_track(v), c, kw, v.mass, v.mt);
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    if (v.trk_kw < 0 || v.trk_mass != v.mass
+      || _tara_sse_track_kind(v.trk_kw, v.mass) != _tara_sse_track_kind(kw, v.mass)) {
+        _tara_sse_star_to_bgb(t, c, kw, v.mass);
+        v.trk_whole = 0;
+    }
     v.trk_kw = kw;
     v.trk_mass = v.mass;
     v.trk_mt = v.mt;
-    return 0;
+    if (kw <= 1 && v.trk_whole == 0) { return 0; }
+    if (v.trk_whole == 0) { return _tara_sse_whole_track(v, c); }
+    return _tara_sse_star_of_current_mass(t, c, kw, v.mass, v.mt);
+}
+
+# Sees to it that the track in hand is whole.
+fn _tara_sse_whole_track(v: *TaraSseVars, c: *TaraSseCoeffs): i64 {
+    if (v.trk_whole == 1) { return 0; }
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    _tara_sse_star_past_bgb(t, c, v.trk_kw, v.trk_mass);
+    v.trk_whole = 1;
+    return _tara_sse_star_of_current_mass(t, c, v.trk_kw, v.trk_mass, v.trk_mt);
 }
 
 # ── the wind and the step ───────────────────────────────────────────────────────────────────────────────────────────
@@ -77,9 +161,7 @@ fn _tara_sse_mlwind(kw, lum: f64, r: f64, mt: f64, mc: f64, z: f64, neta: f64, h
         return _tara_max(dml, 0.00000000000010 * hewind * p);
     }
     dms = _tara_max(dml, dms);
-    p = _tara_pow(lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
-    var held: f64 = _tara_clamp(p, 1.2, 5.0);
-    var mew: f64 = ((mt - mc) / mt) * held;
+    var mew: f64 = ((mt - mc) / mt) * _tara_sse_envelope_weight(lum);
     if (mew < 1.0) {
         p = _tara_pow(lum, 1.5);
         dms = _tara_max(dms, 0.00000000000010 * p * (1.0 - mew));
@@ -153,17 +235,14 @@ fn _tara_sse_vars_hrdiag(v: *TaraSseVars, c: *TaraSseCoeffs, mc_in: f64, o: *Tar
     if (v.kw < 2 || v.kw == 7 || v.kw > 9) { return (h.r, h.lum, h.mc); }
 
     # What the core would shine like, towards which a star with little envelope is drawn.
-    var t: *TaraSseTrack = _tara_sse_vars_track(v);
-    var lx, rx = _tara_sse_core_luminosity_radius(c, t, v.kw, v.mass, h.mc, h.mcx, v.aj, o);
+    var lx, rx = _tara_sse_vars_core_light(v, c, h.mc, h.mcx, o);
     # SSE calls star.f again for the type the star now has, which brings its `tn` up to date.
     if (v.kw == 4 || v.kw == 5) { _tara_sse_set_track(v, c, v.kw); }
     var mew: f64 = 0.0;
     if (v.kw >= 8) {
         mew = ((h.mtc - h.mc) / h.mtc) * 5.0;
     } else {
-        var p: f64 = _tara_pow(h.lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
-        var held: f64 = _tara_clamp(p, 1.2, 5.0);
-        mew = ((v.mt - h.mc) / v.mt) * held;
+        mew = ((v.mt - h.mc) / v.mt) * _tara_sse_envelope_weight(h.lum);
     }
     var l_new, r_new = _tara_sse_perturb(v.mt, mew, h.lum, h.r, lx, rx);
     return (r_new, l_new, h.mc);
@@ -177,29 +256,36 @@ fn _tara_sse_look_before(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o:
     if (v.aj < t.tscls_1) {
         if (v.aj < t.tm) {
             h.mc = 0.0;
+            var ze: f64 = _tara_sse_zeta(c.z);
+            var s: *TaraSseMsShape = _tara_sse_vars_shape(v, c.z, ze);
             var at: TaraSseMsPoint;
-            _tara_sse_ms_point_new(&at, v.mass, c.z, v.aj / t.tm);
-            h.lum = _tara_sse_ms_luminosity_at(v.mass, &at);
-            h.r = _tara_sse_ms_radius_at(v.mass, &at);
+            _tara_sse_ms_point_with_fractions(&at, c.z, ze, v.aj / t.tm, v.shape_mu, v.shape_f_ms);
+            h.lum = _tara_sse_ms_luminosity_on(s, &at);
+            h.r = _tara_sse_ms_radius_on(s, &at);
             v.kw = 1;
             if (v.mass < c.zp_1 - 0.3) { v.kw = 0; }
             return 0;
         }
         # The Hertzsprung gap, where the core never shrinks.
+        _tara_sse_whole_track(v, c);
         tau = (v.aj - t.tm) / (t.tscls_1 - t.tm);
-        var eta: f64 = _tara_sse_mctmsf(v.mass);
+        if (v.gap_mass != v.mass) {
+            v.gap_mass = v.mass;
+            v.gap_eta = _tara_sse_mctmsf(v.mass);
+            v.gap_rtms = tara_sse_tms_radius(v.mass, c.z);
+        }
         var mc_end: f64 = _tara_sse_hg_end_core_mass(c, t, v.mass);
-        h.mc = _tara_max(((1.0 - tau) * eta + tau) * mc_end, h.mc);
+        h.mc = _tara_max(((1.0 - tau) * v.gap_eta + tau) * mc_end, h.mc);
         if (h.mc >= v.mt) { return _tara_sse_core_exhausts_envelope(h, v, c); }
         p = _tara_pow(t.lums_3 / t.lums_2, tau);
         h.lum = t.lums_2 * p;
-        var rtms: f64 = tara_sse_tms_radius(v.mass, c.z);
         var rx: f64 = _tara_sse_hg_end_radius(c, t, v.mass, v.mt);
-        p = _tara_pow(rx / rtms, tau);
-        h.r = rtms * p;
+        p = _tara_pow(rx / v.gap_rtms, tau);
+        h.r = v.gap_rtms * p;
         v.kw = 2;
         return 0;
     }
+    _tara_sse_whole_track(v, c);
     if (v.aj < t.tscls_2) {
         v.kw = 3;
         h.lum = _tara_sse_lgbtf(v.aj, t.gb_1, t, t.tscls_4, t.tscls_5, t.tscls_6);
@@ -207,8 +293,8 @@ fn _tara_sse_look_before(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o:
             h.mc = _tara_sse_mcgbf(h.lum, t, t.lums_6);
         } else {
             tau = (v.aj - t.tscls_1) / (t.tscls_2 - t.tscls_1);
-            var at_base: f64 = _tara_sse_mcheif(c, v.mass, c.zp_2, c.zp_9);
-            var at_tip: f64 = _tara_sse_mcheif(c, v.mass, c.zp_2, c.zp_10);
+            var at_base: f64 = _tara_sse_hg_end_core_mass(c, t, v.mass);
+            var at_tip: f64 = _tara_sse_ignition_core_mass(c, t, v.mass);
             h.mc = at_base + (at_tip - at_base) * tau;
         }
         h.r = _tara_sse_rgbf(c, v.mt, h.lum);
@@ -244,9 +330,8 @@ fn _tara_sse_look_before(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o:
 # hrdiag.f on the asymptotic giant branch, and at its end.
 fn _tara_sse_look_agb(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
     var t: *TaraSseTrack = _tara_sse_vars_track(v);
-    var tbagb: f64 = t.tscls_2 + t.tscls_3;
-    var mcbagb: f64 = _tara_sse_mcagbf(c, v.mass);
-    var mcx: f64 = _tara_sse_mcgbtf(tbagb, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
+    var mcbagb: f64 = _tara_sse_agb_base_core_mass(c, t, v.mass);
+    var mcx: f64 = _tara_sse_agb_base_co_mass(t);
     var mcmax: f64 = _tara_max(_tara_max(_TARA_SSE_MCH, 0.773 * mcbagb - 0.35), 1.05 * mcx);
     if (v.aj < t.tscls_13) {
         mcx = _tara_sse_mcgbtf(v.aj, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
@@ -269,7 +354,7 @@ fn _tara_sse_look_agb(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *T
         h.mc = _tara_sse_mcgbtf(v.aj, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
         h.lum = _tara_sse_lmcgbf(h.mc, t);
         var kept: f64 = _tara_sse_dredge_up(v.mass);
-        var mc_tp: f64 = _tara_sse_mcgbtf(t.tscls_13, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+        var mc_tp: f64 = _tara_sse_pulse_core_mass(t);
         h.mc = h.mc - kept * (h.mc - mc_tp);
         mcx = h.mc;
         mcmax = _tara_min(v.mt, mcmax);
@@ -418,15 +503,19 @@ fn _tara_sse_look_after(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: 
 # for a naked helium star. Writes its state at each of the `count` ages at `ages`, f64s in years that never go down, to
 # the TaraStellarStates at `out`. A star that leaves nothing, and one whose last age is past the last step, is reported
 # as it last was. `on_step`, unless 0, is called with the TaraSseRun after each step.
-fn _tara_sse_wind_evolve(out, c: *TaraSseCoeffs, kw0, mass0: f64, ages, count, o: *TaraSseOptions, on_step): i64 {
+fn _tara_sse_wind_evolve(out, model: *TaraSseCoeffs, kw0, mass0: f64, ages, count, o: *TaraSseOptions, on_step): i64 {
     if (count <= 0) { return 0; }
+    # The model may be another thread's too, so the run has a copy of it for its table of powers.
+    var own: TaraSseCoeffs;
+    var powers: i64[3 * _TARA_SSE_POWERS];
+    memcpy(&own, model, sizeof(TaraSseCoeffs));
+    _tara_sse_powers_new(&powers);
+    own.powers = &powers;
+    var c: *TaraSseCoeffs = &own;
     var run: TaraSseRun;
     memset(&run, 0, sizeof(TaraSseRun));
     var v: *TaraSseVars = _tara_sse_run_vars(&run);
-    v.mass = mass0;
-    v.mt = mass0;
-    v.kw = kw0;
-    v.trk_kw = 0 - 1;
+    _tara_sse_vars_new(v, kw0, mass0);
     _tara_sse_set_track(v, c, kw0);
     var done = 0;
     var tsave: f64 = _tara_sse_age_myr(ages, 0);

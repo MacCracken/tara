@@ -25,6 +25,7 @@
 - **2.0.0** (2026-12-18) — the port to Cyrius: everything 1.1.0 does, at correctly rounded accuracy, f64 only
 - **2.0.1** (2026-12-18) — the post-release audit: faster integer powers, and one refusal that was missing
 - **2.1.0** (2026-12-18) — the bridges to prakash (`optics`), ushma (`thermal`) and kimiya (`nuclear`), each with its own ADR and bundle
+- **2.1.1** (2026-12-19) — faster wind integration: 3 to 6 times, every bit the same
 
 ### 2.0.0's milestones
 
@@ -45,13 +46,6 @@
 - The maintainer deletes `rust-old/`, which nothing needs since the audit checked it
 - When hisab is updated, after the cyrius 6.7 closeout: the pins of ushma, kimiya and hisab move here as they are released, and the gates stop
   letting off hisab's two duplicate names
-
-## 2.1.1
-
-- Faster wind integration, with every golden row the same to the bit: most of 1.1.0's ~1.4 µs per step is `star()` recomputed as the current mass changes. Splitting
-  it into its initial-mass and current-mass parts would cut late-phase `evolve` calls substantially. In the port, three in four of the
-  55,000 `pow` calls of a 5 M☉ star followed to a white dwarf repeat one of the 256 before them. They are the larger part of its
-  11 ms, so keeping them is worth more than any faster `pow`. A cache has to live in the run: a model is shared between threads
 
 ## 2.2
 

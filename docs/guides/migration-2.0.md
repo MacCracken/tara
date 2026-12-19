@@ -15,7 +15,7 @@ stdlib = ["alloc", "fmt", "string", "syscalls"]
 
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.1.0"
+tag = "2.1.1"
 modules = ["dist/tara.cyr"]
 ```
 
@@ -141,10 +141,10 @@ sakshi.
 
 ## Speed
 
-Correct rounding costs time: a `pow` takes about 140 ns. The [benchmarks](../benchmarks-rust-v-cyrius.md) set all 57 beside 1.1.0's: 49 of
-them take 4 to 23 times as long, and none longer. A star followed with winds to its late phases takes about 7 to 11 ms, where 1.1.0 took
-0.8 to 1.7. These are 2.0.1's times: 2.0.0 has slower integer powers, and takes about a sixth
-longer for such a star.
+Correct rounding costs time: a `pow` takes about 140 ns. The [benchmarks](../benchmarks-rust-v-cyrius.md) set all 57 beside 1.1.0's: 42 of
+them take 4 to 23 times as long, and none longer. A star followed with winds to its late phases takes about 2 to 4 ms, where 1.1.0 took
+0.8 to 1.7. These are 2.1.1's times: up to 2.1.0 such a star took 7 to 11 ms.
+
 Two things help:
 
 - Make one `TaraSseModel` for many stars of one metallicity. The functions that take a `z` make its 92 coefficients again on each call.

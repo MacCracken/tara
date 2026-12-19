@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.1.1] — 2026-12-19
+
+### Changed
+
+- **A star followed with winds is worked out 3 to 6 times faster, with every result the same to the bit.** The Sun followed to a white dwarf goes
+  from 16.5 to 4.3 ms, forty ages of it from 17.6 to 3.9, and the Sun of today, with a `TaraSseModel` at hand, from 188 to 31 µs. 2.1.0 and this
+  version ran in turn on the same loaded host ([benchmarks](docs/benchmarks-rust-v-cyrius.md#faster-winds-211)).
+  - A run now keeps what does not change from one step to the next: most of `star.f`, which the initial mass decides; the shape of the main
+    sequence; the core's light between a trial step and the step itself; and its latest powers, in a small table of its own. A
+    `TaraSseModel` is still only read, so threads can share one.
+  - A few powers are no longer worked out at all, or by a cheaper function that rounds the same.
+  - All 136,470 golden rows are unchanged, 1,346 of them trajectories, and so are the 19.3 million steps of 40,000 random stars,
+    each compared with 2.1.0's in all its eleven numbers.
+
 ## [2.1.0] — 2026-12-18
 
 Three bridges, which join tara to other AGNOS libraries. Each is a bundle of its own beside `dist/tara.cyr`. Nothing in the core changes but its

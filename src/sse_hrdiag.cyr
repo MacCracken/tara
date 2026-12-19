@@ -104,12 +104,36 @@ fn _tara_sse_hr_set(s: *TaraSseHrState, kw, mt: f64, mc: f64, lum: f64, r: f64):
 
 # ── the moments that change a star's path ───────────────────────────────────────────────────────────────────────────
 
-# The core's mass at the end of the Hertzsprung gap.
+# The core's mass at the end of the Hertzsprung gap. The track of the initial mass `mass` has it, but for that of a
+# main-sequence star below 0.1 solar masses; so it is with the three masses after this one too.
 #must_use
 fn _tara_sse_hg_end_core_mass(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64): f64 {
+    if (t.gb_9 > 0.0) { return t.gb_9; }
     if (mass <= c.zp_2) { return _tara_sse_mcgbf(t.lums_3, t, t.lums_6); }
     if (mass <= c.zp_3) { return _tara_sse_mcheif(c, mass, c.zp_2, c.zp_9); }
     return _tara_sse_mcheif(c, mass, c.zp_2, c.zp_10);
+}
+
+# The core's mass at helium ignition.
+#must_use
+fn _tara_sse_ignition_core_mass(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64): f64 {
+    if (t.mc_ignition > 0.0) { return t.mc_ignition; }
+    if (mass <= c.zp_2) { return _tara_sse_mcgbf(t.lums_4, t, t.lums_6); }
+    return _tara_sse_mcheif(c, mass, c.zp_2, c.zp_10);
+}
+
+# The core's mass at the base of the asymptotic giant branch.
+#must_use
+fn _tara_sse_agb_base_core_mass(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64): f64 {
+    if (t.mc_bagb > 0.0) { return t.mc_bagb; }
+    return _tara_sse_mcagbf(c, mass);
+}
+
+# The carbon and oxygen core's mass there.
+#must_use
+fn _tara_sse_agb_base_co_mass(t: *TaraSseTrack): f64 {
+    if (t.mc_co > 0.0) { return t.mc_co; }
+    return _tara_sse_mcgbtf(t.tscls_2 + t.tscls_3, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
 }
 
 # The radius the gap ends at: the giant's there or, above M_FGB, where helium ignites at the least radius, that one,
@@ -162,7 +186,7 @@ fn _tara_sse_core_reaches_total_mass(ev: *TaraSseEvent, c: *TaraSseCoeffs, t: *T
     # On the giant branch, which only a star up to M_FGB has.
     if (t.tscls_2 > t.tscls_1) {
         if (mass <= c.zp_2) {
-            mcx = _tara_sse_mcgbf(t.lums_4, t, t.lums_6);
+            mcx = _tara_sse_ignition_core_mass(c, t, mass);
             if (mcx >= mt) {
                 var at: f64 = _tara_max(_tara_sse_t_at_core_mass(mt, t.gb_1, t, t.tscls_4, t.tscls_5), t.tscls_1);
                 if (at < t.tscls_2) {
@@ -171,8 +195,8 @@ fn _tara_sse_core_reaches_total_mass(ev: *TaraSseEvent, c: *TaraSseCoeffs, t: *T
                 }
             }
         } else {
-            mcx = _tara_sse_mcheif(c, mass, c.zp_2, c.zp_9);
-            mcy = _tara_sse_mcheif(c, mass, c.zp_2, c.zp_10);
+            mcx = _tara_sse_hg_end_core_mass(c, t, mass);
+            mcy = _tara_sse_ignition_core_mass(c, t, mass);
             if (mcy >= mt && mcy > mcx) {
                 tau = _tara_max((mt - mcx) / (mcy - mcx), 0.0);
                 if (tau < 1.0) {
@@ -184,7 +208,7 @@ fn _tara_sse_core_reaches_total_mass(ev: *TaraSseEvent, c: *TaraSseCoeffs, t: *T
     }
     # While helium burns the core grows evenly, from its mass at ignition to that at the asymptotic branch's base.
     mcx = _tara_sse_ignition_core_mass(c, t, mass);
-    mcy = _tara_sse_mcagbf(c, mass);
+    mcy = _tara_sse_agb_base_core_mass(c, t, mass);
     if (mcy >= mt && mcy > mcx) {
         tau = _tara_max((mt - mcx) / (mcy - mcx), 0.0);
         if (tau < 1.0) {
@@ -197,13 +221,6 @@ fn _tara_sse_core_reaches_total_mass(ev: *TaraSseEvent, c: *TaraSseCoeffs, t: *T
     return 0;
 }
 
-# The core's mass at helium ignition.
-#must_use
-fn _tara_sse_ignition_core_mass(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64): f64 {
-    if (mass <= c.zp_2) { return _tara_sse_mcgbf(t.lums_4, t, t.lums_6); }
-    return _tara_sse_mcheif(c, mass, c.zp_2, c.zp_10);
-}
-
 # Makes `s` what a star of mass `mt` is at `age`, past such a moment.
 fn _tara_sse_after_core_event(s: *TaraSseHrState, c: *TaraSseCoeffs, mt: f64, age: f64, ev: *TaraSseEvent,
   o: *TaraSseOptions): i64 {
@@ -214,19 +231,28 @@ fn _tara_sse_after_core_event(s: *TaraSseHrState, c: *TaraSseCoeffs, mt: f64, ag
     return _tara_sse_hr_helium_star(s, c, mt, ev.fraction * tm_he + dt, o);
 }
 
+# The core's mass at the first thermal pulse, as the pulsing branch's law has it. The track keeps it from when it is
+# first asked for.
+fn _tara_sse_pulse_core_mass(t: *TaraSseTrack): f64 {
+    if (t.mc_pulse == 0.0) {
+        t.mc_pulse = _tara_sse_mcgbtf(t.tscls_13, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+    }
+    return t.mc_pulse;
+}
+
 # When the asymptotic giant branch ends, the core's mass then, and at the branch's base, which decides the remnant.
 #must_use
 fn _tara_sse_agb_end(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64, mt: f64): (f64, f64, f64) {
     var tbagb: f64 = t.tscls_2 + t.tscls_3;
-    var mcbagb: f64 = _tara_sse_mcagbf(c, mass);
-    var mc_co: f64 = _tara_sse_mcgbtf(tbagb, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
+    var mcbagb: f64 = _tara_sse_agb_base_core_mass(c, t, mass);
+    var mc_co: f64 = _tara_sse_agb_base_co_mass(t);
     var mcmax: f64 = _tara_max(_tara_max(_TARA_SSE_MCH, 0.773 * mcbagb - 0.35), 1.05 * mc_co);
     # On the early branch the carbon and oxygen core gets there before the first thermal pulse.
     var t_early: f64 = _tara_sse_t_at_core_mass(mcmax, t.gb_8, t, t.tscls_7, t.tscls_8);
     if (t_early < t.tscls_13) { return (_tara_max(t_early, tbagb), mcmax, mcbagb); }
     # On the pulsing branch the core, held back by dredge-up, gets to the star's mass or that limit.
     var kept: f64 = _tara_sse_dredge_up(mass);
-    var mc_tp: f64 = _tara_sse_mcgbtf(t.tscls_13, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+    var mc_tp: f64 = _tara_sse_pulse_core_mass(t);
     var target: f64 = _tara_min(mt, mcmax);
     var raw: f64 = (target - kept * mc_tp) / (1.0 - kept);
     var t_late: f64 = _tara_sse_t_at_core_mass(raw, t.gb_2, t, t.tscls_10, t.tscls_11);
@@ -272,8 +298,8 @@ fn _tara_sse_giant(s: *TaraSseHrState, c: *TaraSseCoeffs, t: *TaraSseTrack, kw, 
         } else {
             # One that is not, and grows only a little.
             tau = (aj - t.tscls_1) / (t.tscls_2 - t.tscls_1);
-            var at_base: f64 = _tara_sse_mcheif(c, mass, c.zp_2, c.zp_9);
-            var at_tip: f64 = _tara_sse_mcheif(c, mass, c.zp_2, c.zp_10);
+            var at_base: f64 = _tara_sse_hg_end_core_mass(c, t, mass);
+            var at_tip: f64 = _tara_sse_ignition_core_mass(c, t, mass);
             mc = at_base + (at_tip - at_base) * tau;
         }
         r = _tara_sse_rgbf(c, mt, lum);
@@ -284,7 +310,7 @@ fn _tara_sse_giant(s: *TaraSseHrState, c: *TaraSseCoeffs, t: *TaraSseTrack, kw, 
         mc = m4;
     } elif (kw == 5) {
         # The helium core waits for the carbon and oxygen core to catch it up at the first pulse.
-        mc = _tara_sse_mcagbf(c, mass);
+        mc = _tara_sse_agb_base_core_mass(c, t, mass);
         mcx = _tara_sse_mcgbtf(aj, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
         lum = _tara_sse_lmcgbf(mcx, t);
         r = _tara_sse_ragbf(c, mt, lum, c.zp_2);
@@ -292,18 +318,27 @@ fn _tara_sse_giant(s: *TaraSseHrState, c: *TaraSseCoeffs, t: *TaraSseTrack, kw, 
         var raw: f64 = _tara_sse_mcgbtf(aj, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
         lum = _tara_sse_lmcgbf(raw, t);
         var kept: f64 = _tara_sse_dredge_up(mass);
-        var mc_tp: f64 = _tara_sse_mcgbtf(t.tscls_13, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+        var mc_tp: f64 = _tara_sse_pulse_core_mass(t);
         mc = raw - kept * (raw - mc_tp);
         mcx = mc;
         r = _tara_sse_ragbf(c, mt, lum, c.zp_2);
     }
 
     var lx, rx = _tara_sse_core_luminosity_radius(c, t, kw, mass, mc, mcx, aj, o);
-    p = _tara_pow(lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
-    var held: f64 = _tara_clamp(p, 1.2, 5.0);
-    var mew: f64 = ((mt - mc) / mt) * held;
+    var mew: f64 = ((mt - mc) / mt) * _tara_sse_envelope_weight(lum);
     var l_new, r_new = _tara_sse_perturb(mt, mew, lum, r, lx, rx);
     return _tara_sse_hr_set(s, kw, mt, mc, l_new, r_new);
+}
+
+# SSE's weight on what is left of a star's envelope: (lum / LUM0)^KAP, held to 1.2 to 5. KAP is -1/2, so that is 5 up to
+# 0.04 LUM0 and 1.2 from 0.6945, and well past either the power is not worked out.
+#must_use
+fn _tara_sse_envelope_weight(lum: f64): f64 {
+    var x: f64 = lum / _TARA_SSE_LUM0;
+    if (x >= 0.0 && x < 0.039) { return 5.0; }          # lit: below 0.04
+    if (x > 0.71) { return 1.2; }                       # lit: above 0.6945
+    var p: f64 = _tara_pow(x, _TARA_SSE_KAP);
+    return _tara_clamp(p, 1.2, 5.0);
 }
 
 # The luminosity and radius of the core that a star of type `kw`, 2 to 9, would leave; `mcx` is the carbon and oxygen
@@ -321,15 +356,14 @@ fn _tara_sse_core_luminosity_radius(c: *TaraSseCoeffs, t: *TaraSseTrack, kw, mas
     }
     if (kw == 4) {
         tau = (aj - t.tscls_2) / t.tscls_3;
-        _tara_sse_star(&he, c, 7, mc, mc);
-        lx = _tara_sse_helium_ms_luminosity(mc, he.lums_1, tau);
+        lx = _tara_sse_helium_ms_luminosity(mc, _tara_sse_lzhef(mc), tau);
         rx = _tara_sse_helium_ms_radius(mc, tau);
         return (lx, rx);
     }
     if (kw == 5) {
         var tbagb: f64 = t.tscls_2 + t.tscls_3;
         if (t.tn > tbagb) { tau = 3.0 * (aj - tbagb) / (t.tn - tbagb); }
-        _tara_sse_star(&he, c, 9, mc, mc);
+        _tara_sse_helium_star_law(&he, mc);
         lx = _tara_sse_lmcgbf(mcx, &he);
         if (tau < 1.0) {
             var p: f64 = _tara_pow(lx / he.lums_2, tau);
@@ -346,7 +380,7 @@ fn _tara_sse_core_luminosity_radius(c: *TaraSseCoeffs, t: *TaraSseTrack, kw, mas
 fn _tara_sse_core_helium_burning(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64, mt: f64, aj: f64): (f64, f64, f64) {
     var tau: f64 = (aj - t.tscls_2) / t.tscls_3;
     var mcx: f64 = _tara_sse_ignition_core_mass(c, t, mass);
-    var mcbagb: f64 = _tara_sse_mcagbf(c, mass);
+    var mcbagb: f64 = _tara_sse_agb_base_core_mass(c, t, mass);
     var mc: f64 = mcx + (mcbagb - mcx) * tau;
     var p: f64 = 0.0;
     var lum: f64 = 0.0;
@@ -357,7 +391,7 @@ fn _tara_sse_core_helium_burning(c: *TaraSseCoeffs, t: *TaraSseTrack, mass: f64,
     if (mass <= c.zp_2) {
         rx = _tara_sse_rzahbf(c, mt, mc, c.zp_2);
         var rg: f64 = _tara_sse_rgbf(c, mt, t.lums_5);
-        p = _tara_pow(c.zp_13, mass / c.zp_2);
+        p = _tara_sse_kept_pow(c, c.zp_13, mass / c.zp_2);
         rmin = rg * p;
         ry = _tara_sse_ragbf(c, mt, t.lums_7, c.zp_2);
         var l2, r2 = _tara_sse_blue_loop(t.lums_5, t.lums_7, rx, rmin, ry, tau);
@@ -610,10 +644,10 @@ fn _tara_sse_wd_radius(mt: f64): f64 {
 fn _tara_sse_wd_luminosity_at_birth(c: *TaraSseCoeffs, mc: f64, xx: f64, o: *TaraSseOptions): f64 {
     var p: f64 = mc;
     if (o.white_dwarf_cooling == TARA_WHITE_DWARF_COOLING_MESTEL) {
-        p = _tara_pow(xx * 0.1, 1.4);
+        p = _tara_sse_kept_pow(c, xx * 0.1, 1.4);
         return 635.0 * mc * c.zp_14 / p;
     }
-    p = _tara_pow(xx * 0.1, 1.18);
+    p = _tara_sse_kept_pow(c, xx * 0.1, 1.18);
     return 300.0 * mc * c.zp_14 / p;
 }
 

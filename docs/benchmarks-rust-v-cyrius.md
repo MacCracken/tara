@@ -14,12 +14,14 @@ Figures are ns per call. All 57 of 1.1.0's benches have their twins (`tests/phys
 three runs on one core, less the 2.7 and 2.8 ns of a call that only reads its argument. They were recorded on 2026-12-18 and are 2.0.1's,
 whose integer powers are faster than 2.0.0's, at a load average of 2 to 3 on 16 threads from another session's work. Most of each is
 its correctly rounded primitives, as the plan's §9 expects: one `log10` or `pow` is about 80 to 140 ns here.
-- 49 of them take 4 to 23 times 1.1.0's time, and none more. The other eight take less than 4 times, or a nanosecond or two in both.
+- 42 of them take 4 to 23 times 1.1.0's time, and none more. The other fifteen take less than 4 times, or a nanosecond or two in both.
 - `star_new` and `star_builder` call no primitive: theirs is validation, and records passed through memory.
-- The SSE twins take 5 to 12 times 1.1.0's time. `sse_model_new` makes the 92 coefficients of a metallicity in 16 µs, and so does
+- The seven marked † follow a star with winds, and are 2.1.1's, which makes them 3 to 6 times faster ([below](#faster-winds-211)). They
+  were recorded at a load average of 30 to 38, which slows the other benches by about a quarter, so they are no less than they should be.
+- The other SSE twins take 5 to 12 times 1.1.0's time. `sse_model_new` makes the 92 coefficients of a metallicity in 16 µs, and so does
   each function that takes a `z` and needs the giant branch: keep a `TaraSseModel` for many stars of one metallicity.
-- A star followed with winds to its late phases takes 7.4 to 11.4 ms, 6 to 9 times 1.1.0's; P5 had predicted 9 to 14 ms. A track of 40 ages
-  costs about what its last age does.
+- A star followed with winds to its late phases takes 2.1 to 4.3 ms, 1.7 to 3.3 times 1.1.0's; in 2.1.0 it took 7.4 to 11.4. A track of 40
+  ages costs about what its last age does.
 
 | Bench | Rust 1.1.0 | spread | Cyrius |
 |---|---:|---:|---:|
@@ -64,22 +66,47 @@ its correctly rounded primitives, as the plan's §9 expects: one `log10` or `pow
 | `sse_hg_radius` | 3,989 | ± 154 | 25,367 |
 | `sse_rgb_luminosity` | 3,757 | ± 221 | 23,097 |
 | `sse_rgb_radius` | 183 | ± 15 | 1,367 |
-| `sse_evolve` | 19,456 | ± 912 | 141,640 |
-| `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | 7,450,997 |
-| `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | 9,893,997 |
-| `sse_evolve_white_dwarf` | 1,295,295 | ± 369,150 | 11,402,997 |
+| `sse_evolve` | 19,456 | ± 912 | 46,179 † |
+| `sse_evolve_core_he_burning` | 1,277,896 | ± 65,239 | 2,129,997 † |
+| `sse_evolve_tp_agb` | 1,708,797 | ± 93,799 | 2,919,997 † |
+| `sse_evolve_white_dwarf` | 1,295,295 | ± 369,150 | 4,255,997 † |
 | `sse_evolve_helium_star` | 5,233 | ± 1,516 | 28,976 |
 | `sse_timescales` | 4,214 | ± 653 | 24,829 |
 | `sse_model_new` | 2,613 | ± 259 | 15,828 |
 | `sse_evolve_constant_mass_core_he_burning` | 4,952 | ± 325 | 30,839 |
 | `sse_evolve_constant_mass_white_dwarf` | 3,000 | ± 508 | 25,907 |
-| `sse_model_evolve_track_40_ages` | 1,561,634 | ± 131,117 | 11,456,997 |
-| `sse_model_evolve_ms` | 10,648 | ± 946 | 125,759 |
-| `sse_model_evolve_core_he_burning` | 845,759 | ± 110,712 | 7,430,997 |
+| `sse_model_evolve_track_40_ages` | 1,561,634 | ± 131,117 | 3,918,997 † |
+| `sse_model_evolve_ms` | 10,648 | ± 946 | 31,309 † |
+| `sse_model_evolve_core_he_burning` | 845,759 | ± 110,712 | 2,092,997 † |
 | `soorat_temperature_to_bv` | 6 | ± 0 | 22 |
 | `soorat_temperature_to_bv_hot` | 6 | ± 0 | 22 |
 | `soorat_temperature_to_rgb` | 16 | ± 0 | 161 |
 | `soorat_star_viz_from_star` | 44 | ± 5 | 321 |
+
+## Faster winds (2.1.1)
+
+2.1.0 and 2.1.1 run in turn on one core, five times each, with the load average at 30 from another session's work: ns a call, the least of all
+windows. The ratio is what to read; a function that did not change reads 0.81 to 1.25 here.
+
+| Bench | 2.1.0 | 2.1.1 | faster |
+|---|---:|---:|---:|
+| `sse_evolve`, the Sun today | 173,721 | 56,621 | 3.1 × |
+| `sse_model_evolve_ms`, the same with a model at hand | 188,388 | 31,314 | 6.0 × |
+| `sse_evolve_core_he_burning` | 9,742,000 | 2,660,000 | 3.7 × |
+| `sse_model_evolve_core_he_burning` | 11,287,000 | 2,093,000 | 5.4 × |
+| `sse_evolve_tp_agb` | 12,954,000 | 2,920,000 | 4.4 × |
+| `sse_evolve_white_dwarf` | 16,474,000 | 4,310,000 | 3.8 × |
+| `sse_model_evolve_track_40_ages` | 17,581,000 | 3,919,000 | 4.5 × |
+
+What a load cannot distort is how often a run calls a primitive:
+
+| Star, with winds | steps | `pow`, 2.1.0 | `pow`, 2.1.1 | all others, 2.1.0 | all others, 2.1.1 |
+|---|---:|---:|---:|---:|---:|
+| the Sun today | 10 | 533 | 83 | 570 | 137 |
+| the Sun to a white dwarf | 929 | 68,482 | 15,564 | 27,408 | 7,043 |
+| 5 solar masses to a white dwarf | 610 | 54,646 | 12,117 | 17,249 | 8,037 |
+| 20 solar masses to a neutron star | 194 | 29,709 | 8,396 | 9,445 | 5,925 |
+| 60 solar masses to a black hole | 210 | 31,332 | 15,225 | 11,191 | 9,485 |
 
 ## Cyrius only: the primitives
 
