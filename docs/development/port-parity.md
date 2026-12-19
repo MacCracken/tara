@@ -68,6 +68,17 @@ one. Plan §10, L6.
 search for the shortest digits under core::fmt's tie rule. The values are the specials, every power of two and of ten, the
 spec's literals, the neighbours of 2^53 and 60,000 random ones.
 
+## The CIE tables under the optics bridge (2026-12-18, prakash 2.15.2)
+
+prakash's CIE 1931 table was compared with the CIE's own file (`CIE_xyz_1931_2deg.csv`, doi 10.25039/CIE.DS.xvudnb9b), and then its other 21
+standard tables with theirs. A cell passes when it is the CIE's value, or that value rounded.
+
+- **Three cells of 22 tables fail**: x̄ at 485 nm in the 1931 observer (0.05801 for 0.05795), illuminant D65 at 640 nm (83.69 for 83.70) and D50 at
+  540 nm (100.75 for 100.76). Only the first is one tara reads. prakash 2.15.3 corrects all three and pins the tables by digests.
+- **On tara**: the chromaticity x of a 5,772 K black body moves by 6 × 10⁻⁷, and no figure that the example prints changes. tara moved to 2.15.3 the
+  same day: 951 of the bridge's 1,716 golden rows changed, in their last digits or, at eight temperatures on an edge of a colour, with the
+  edge itself, and all match.
+
 ## The SSE model (2026-12-18)
 
 `scripts/oracle/model/` transcribes `sse.rs` and `sse/{giant,track,hrdiag,evolv}.rs`, one Python module each, under the

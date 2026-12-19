@@ -26,8 +26,8 @@
 
 AGNOS science stack, kiran, joshua, simulation apps. The current list and pins are in `state.md`.
 
-**Depends on**: the Cyrius stdlib only. `optics` (prakash), `thermal` (ushma) and `nuclear` (kimiya) are reserved names;
-their bridges are built after the port is complete (D5).
+**Depends on**: the Cyrius stdlib only, for the core. Each bridge stands on one library at a released tag: `optics` on prakash
+and `thermal` on ushma, and next `nuclear` on kimiya (ADR 006). A bug found in one of them is fixed there, as a version patch.
 
 ## Quick Start
 
@@ -82,10 +82,10 @@ cyrius audit                    # never pipe it: you would read the last command
 ```
 
 `bash scripts/gates.sh` runs all of these and the rest: the reference checks, the ledgers, the probes and the suites on three
-targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu). CI runs the same script, and a part is done when it passes. It
-verifies and never repairs, so first regenerate (`gen.py --write .`), rebundle (`cyrius distlib`) and rewrite the test ledger
-(`rust_test_ledger.py .`). `cyrius lint` exits 0 with warnings, so read its output. Wine can lose output and still exit 0, so
-read the summary lines, not only the status.
+targets (x86_64 ELF, x86_64 PE under wine, aarch64 under qemu). CI runs the same script, and a part is done when it passes.
+It verifies and never repairs, so first regenerate (`gen.py --write .`), rebundle (`cyrius distlib --all`, which exits 1 for
+the bridges) and rewrite the test ledger (`rust_test_ledger.py .`). `cyrius lint` exits 0 with warnings, so read its output.
+Wine can lose output and still exit 0, so read the summary lines, not only the status.
 
 Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 
@@ -176,7 +176,6 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - **Do not add Rust to the tooling** — no cargo step, crate or binary in `scripts/` or the gates (ADR 001)
 - **Do not commit `tests/golden/`** (generated; its digests are committed), `build/`, or Hurley's Fortran (ADR 005)
 - Do not modify `lib/` (vendored by `cyrius deps`)
-- Do not read, build or test prakash, ushma or kimiya before the port is complete (D5)
 - Do not add unnecessary dependencies
 - Do not break backward compatibility without a major version bump
 - Do not skip benchmarks before claiming performance improvements

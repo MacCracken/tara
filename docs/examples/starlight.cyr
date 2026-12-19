@@ -1,0 +1,72 @@
+# starlight.cyr — what stars look like: their colours and brightness, through the bridge to prakash (ADR 007).
+#
+#   cyrius build docs/examples/starlight.cyr build/starlight && ./build/starlight
+#
+# It prints starlight.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/tara.cyr"
+include "lib/prakash.cyr"
+include "dist/tara-optics.cyr"
+include "docs/examples/print.cyr"
+
+# Adds one part of a colour, an f32 of 0 to 1, as two hexadecimal digits at `p`.
+fn put_part(p, part): i64 {
+    var x: f64 = f32_to(part);
+    var byte = f64_to(x * 255.0 + 0.5);
+    store8(p, load8("0123456789abcdef" + (byte >> 4)));
+    store8(p + 1, load8("0123456789abcdef" + (byte & 15)));
+    return 0;
+}
+
+# Prints a star's row: its name, temperature (K), chromaticity, colour, luminous efficacy (lm/W) and illuminance (lux).
+fn row(name: cstring, temperature_k: f64, luminosity_solar: f64, distance_pc: f64): i64 {
+    var star: TaraStar;
+    if (tara_star_new(&star, 1.0, 1.0, temperature_k, luminosity_solar, 0.0, -1, 0) != TARA_ERR_NONE) { return 1; }
+    var colour: TaraF32x3;
+    if (tara_optics_blackbody_srgb(&colour, temperature_k) != TARA_ERR_NONE) { return 1; }
+    var x, y = tara_optics_blackbody_chromaticity(temperature_k);
+    var hex: u8[8];
+    store8(&hex, 35);
+    put_part(&hex + 1, colour.x);
+    put_part(&hex + 3, colour.y);
+    put_part(&hex + 5, colour.z);
+    store8(&hex + 7, 0);
+    say_right(name, 12);
+    say(" ");
+    say_fixed(temperature_k, 0, 7, 0);
+    say(" ");
+    say_fixed(x, 4, 7, 0);
+    say(" ");
+    say_fixed(y, 4, 7, 0);
+    say(" ");
+    say_right(&hex, 8);
+    say(" ");
+    say_fixed(tara_optics_luminous_efficacy(temperature_k), 1, 6, 0);
+    say(" ");
+    say_power(tara_optics_illuminance(&star, distance_pc), 2, 10);
+    return end_line();
+}
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    say("=== Starlight ===");
+    end_line();
+    say_right("Star", 12);
+    say_right("T (K)", 8);
+    say_right("x", 8);
+    say_right("y", 8);
+    say_right("sRGB", 9);
+    say_right("lm/W", 7);
+    say_right("lux", 11);
+    end_line();
+    row("Sun at 1 au", 5772.0, 1.0, 0.00000484813681109536);
+    row("Proxima", 2992.0, 0.00155, 1.302);
+    row("Betelgeuse", 3600.0, 126000.0, 168.0);
+    row("Sirius A", 9940.0, 25.4, 2.637);
+    row("Rigel", 12100.0, 120000.0, 264.0);
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

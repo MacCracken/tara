@@ -20,6 +20,13 @@ another.
 | `sse_evolv`, `sse_model` | M6 | `evolv1`, `mlwind`, `deltat`; `TaraSseModel` and `evolve_track` |
 | `soorat` | M7 | visualization structs |
 
+Each bridge is a file and a bundle of its own, which a program lists after the core ([ADR 006](../adr/006-how-bridges-are-built.md)):
+
+| Module | Bundle | Stands on | Content |
+|---|---|---|---|
+| `optics` | `dist/tara-optics.cyr` | prakash | a star's colour by the CIE 1931 observer, its luminous efficacy and illuminance |
+| `thermal` | `dist/tara-thermal.cyr` | ushma, with hisab | Saha's and Boltzmann's laws: hydrogen's ionised and excited shares, and the Balmer lines' strength |
+
 ## The functional spec: Rust 1.1.0 (`rust-old/src/`)
 
 ```

@@ -1,0 +1,66 @@
+# optics.bcyr — what the bridge to prakash costs (ADR 007). Each call adds up 81 values of the Planck function.
+
+include "dist/tara.cyr"
+include "lib/prakash.cyr"
+include "src/optics.cyr"
+
+const CALLS = 512;        # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var temperature: f64[1] = {5772.0};
+var far: f64[1] = {10.0};
+var the_sun: i64[9];                          # a TaraStar
+var sink = 0;
+
+# One call of the function `which`.
+fn call(which): i64 {
+    var v: TaraF64x3;
+    var c: TaraF32x3;
+    if (which == 0) {
+        tara_optics_blackbody_xyz(&v, temperature[0]);
+        return load64(&v);
+    }
+    if (which == 1) {
+        tara_optics_blackbody_srgb(&c, temperature[0]);
+        return load32(&c);
+    }
+    var x: f64 = 0.0;
+    if (which == 2) {
+        x = tara_optics_luminous_efficacy(temperature[0]);
+    } else {
+        x = tara_optics_illuminance(&the_sun, far[0]);
+    }
+    return load64(&x);
+}
+
+# Times `which` under `name`.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink ^ call(which);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs the four.
+fn main(): i64 {
+    alloc_init();
+    tara_star_sun(&the_sun, 0);
+    measure("optics_blackbody_xyz", 0);
+    measure("optics_blackbody_srgb", 1);
+    measure("optics_luminous_efficacy", 2);
+    measure("optics_illuminance", 3);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

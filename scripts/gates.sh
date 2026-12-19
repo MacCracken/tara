@@ -28,7 +28,7 @@ for v in $(compgen -e); do # the gate builds what the manifest says
 done
 ulimit -c 0 # a crash under qemu would leave a core of about 270 MB
 PY="python3 -I -B"
-KNOWN='^warning:lib/' # a vendored file's own diagnostics; none at the pin
+KNOWN="warning:lib/hisab\.cyr:[0-9:]+ duplicate fn '(f64_fmod|f64_copysign)'" # the two names the stdlib took up after hisab's pin (ADR 006)
 
 FAILED=()
 SKIPPED=()
@@ -95,6 +95,11 @@ done
 # ── 0. The lock ─────────────────────────────────────────────────────────────────────────────────────────────────────
 LIB0=$(lib_digest)
 run deps-locked '.' cyrius deps --locked
+# The bridges' libraries too (ADR 006): every feature of the manifest at once.
+FEATURES=$(awk '/^\[/ { on = ($0 == "[features]"); next } on && /^[a-z_]+ *=/ && $1 != "default" { printf "%s%s", sep, $1; sep = "," }' cyrius.cyml)
+run deps-locked-features '.' cyrius deps --locked --features "$FEATURES"
+# --locked passes a lock that still has the commit of a tag the manifest has left, with only a note.
+if grep -E 'cyrius.lock keeps .* pin' "$OUT/steps/deps-locked-features.out"; then fail "deps-locked-features (a stale pin: delete cyrius.lock and resolve again)"; fi
 if [ "${#FAILED[@]}" -gt 0 ]; then
     echo "=== stopped: lib/ or cyrius.lock is not what the pin resolves, and a build would write over it"
     exit 1
@@ -135,6 +140,9 @@ fi
 run build '^OK|OK \(' cyrius build src/main.cyr build/tara
 run scaffold-runs '^tara ready$' ./build/tara
 run distlib-check 'current: dist/tara.cyr' cyrius distlib --check
+for b in dist/*.cyr; do # a bridge's bundle has names that only the core and its library define, which --check says and allows
+    grep -q "current: $b\$" "$OUT/steps/distlib-check.out" || fail "distlib-check ($b is not current)" "$OUT/steps/distlib-check.out"
+done
 # The bundle as a consumer takes it: included alone, built without a warning, and run on each target; then with events,
 # taking its level from the environment.
 cat > "$OUT/consumer.cyr" <<'C'
@@ -167,8 +175,8 @@ for t in elf aarch64 pe; do
 done
 n=$(warnings "$OUT/steps/build.out")
 [ "$n" -eq 0 ] || fail "build ($n warnings)"
-# The examples, on the bundle as a consumer builds them: no warning, and on each target the output the model gives.
-for e in star_basics spectral_analysis nucleosynthesis; do
+# The examples, on the bundles as a consumer builds them: no warning, and on each target the output the model gives.
+for e in star_basics spectral_analysis nucleosynthesis starlight hydrogen_lines; do
     for t in elf aarch64 pe; do
         case $t in
             elf) flag=() how=() ;;

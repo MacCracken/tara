@@ -533,10 +533,11 @@ The roadmap is rewritten for 2.x at M0 (§5 step 2). Its backlog is 1.1.0's "Car
 this order unless the maintainer reorders it:
 - **2.0.x**: the post-release audit every sibling needed; then the maintainer deletes `rust-old/` once
   `spec_facts.py --tools` runs green without it.
-- **2.1, the first work after the port is complete**: the three bridges kept by D5: `optics` (prakash), `thermal`
+- **2.1.0, the first work after the port is complete**: the three bridges kept by D5: `optics` (prakash), `thermal`
   (ushma), `nuclear` (kimiya), each with an ADR that says what it carries, its golden rows and a bridge-only bundle.
   Before each, a probe builds tara's bundle with the sibling's at tara's pin (the siblings pin 6.7.18, tara 6.7.21)
-  and checks for duplicate names, as bhava's P9 / P12 did. Also the faster wind integration (`star()` split), with
+  and checks for duplicate names, as bhava's P9 / P12 did.
+- **2.1.1** (the maintainer, 2026-12-18; it was part of 2.1): the faster wind integration (`star()` split), with
   the class T corpus proving bit-identical results.
 - **2.2**: SSE `mrenv` (convective envelope) and spin / magnetic braking; the alternative winds (Bloecker 1995,
   Vink et al. 2001, Nugis & Lamers 2000, de Jager et al. 1988) as `SseOptions` choices, SSE's own remaining the

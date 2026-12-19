@@ -1,0 +1,59 @@
+# thermal.bcyr — what the bridge to ushma costs (ADR 008). Each call is one or two exponentials, and Saha's a power.
+
+include "dist/tara.cyr"
+include "lib/hisab.cyr"
+include "lib/ushma.cyr"
+include "src/thermal.cyr"
+
+const CALLS = 16384;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var temperature: f64[1] = {9600.0};
+var pressure: f64[1] = {20.0};
+var sink = 0;
+
+# One call of the function `which`.
+fn call(which): i64 {
+    var x: f64 = 0.0;
+    if (which == 0) {
+        x = tara_thermal_saha_ratio(temperature[0], pressure[0], 6.1131552, 1.32, 2.30);
+    } elif (which == 1) {
+        x = tara_thermal_hydrogen_ionization(temperature[0], pressure[0]);
+    } elif (which == 2) {
+        x = tara_thermal_hydrogen_excitation(temperature[0]);
+    } else {
+        x = tara_thermal_balmer_strength(temperature[0], pressure[0]);
+    }
+    return load64(&x);
+}
+
+# Times `which` under `name`.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink ^ call(which);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs the four.
+fn main(): i64 {
+    alloc_init();
+    measure("thermal_saha_ratio", 0);
+    measure("thermal_hydrogen_ionization", 1);
+    measure("thermal_hydrogen_excitation", 2);
+    measure("thermal_balmer_strength", 3);
+    return sink & 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

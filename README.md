@@ -27,7 +27,7 @@ var sun: TaraStellarState;
 tara_sse_evolve(&sun, 1.0, TARA_Z_SUN, 4600000000.0);        # 1 solar mass, solar metals, today: 5,753 K
 ```
 
-- [Getting started](docs/guides/getting-started.md), and three runnable [examples](docs/examples/)
+- [Getting started](docs/guides/getting-started.md), and five runnable [examples](docs/examples/)
 - [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
 
 ## Modules
@@ -49,8 +49,10 @@ tara_sse_evolve(&sun, 1.0, TARA_Z_SUN, 4600000000.0);        # 1 solar mass, sol
 ## Features
 
 Everything is in one bundle, and a program carries only what it calls. Log events are compiled in with `-D TARA_LOGGING`, through
-the stdlib's sakshi, at the level `TARA_LOG` asks for. The names `optics`, `thermal` and `nuclear` are reserved for bridges to prakash,
-ushma and kimiya, planned for 2.1.
+the stdlib's sakshi, at the level `TARA_LOG` asks for.
+
+[Bridges](docs/guides/bridges.md) are bundles of their own: `dist/tara-optics.cyr` joins tara to prakash, for a star's colour and brightness to the
+eye, and `dist/tara-thermal.cyr` to ushma, for the ions and excited atoms of its atmosphere. `nuclear` (kimiya) follows in 2.1.0.
 
 ## Consumers
 

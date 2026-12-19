@@ -5,7 +5,7 @@
 
 ## Version
 
-**2.0.1**: what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
+**2.0.1**, [released](https://github.com/MacCracken/tara/releases/tag/2.0.1) 2026-12-18 (99e62d5): what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
 is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
 ## Port progress
@@ -31,7 +31,7 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18 (2b5174b) |
 | M8: the release's parts. **M8 is complete**, and the port with it | done 2026-12-18 (69eea25) |
 | 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 (cbf3368), released the same day |
-| 2.0.1: the post-release audit | done 2026-12-18 on the maintainer's word, awaiting the commit and the tag |
+| 2.0.1: the post-release audit | done 2026-12-18 (99e62d5), tagged the same day |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -305,13 +305,15 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ## Tests
 
-Fifteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `logging`, and `parity`. The last two replay the golden corpus (446 and 136,470 rows). Two
+Seventeen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `optics` and `thermal` (on the bundle and prakash or ushma), `logging`, and `parity`.
+The last four replay the golden corpus (1,716, 1,617, 446 and 136,470 rows). Two
 fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench.
+The core, stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench. The optics bridge: prakash
+2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it.
 
 ## Consumers
 
@@ -367,9 +369,37 @@ line count. `Cargo.lock` is in no commit, and the versions that matter are in AD
 `CLAUDE.md`, `CONTRIBUTING.md`, `.gitignore`, the getting-started guide, the architecture page, the benchmarks page,
 `scripts/oracle/README.md` and this file.
 
+## 2.1.0
+
+The maintainer accepted the scope on 2026-12-18 ("Accept all"), and that a bug found in prakash, ushma or kimiya on the way is fixed there, as a
+version patch.
+
+### The optics bridge, 2026-12-18
+
+- **`src/optics.cyr`** ([ADR 007](../adr/007-optics-bridge.md)): five functions on prakash's CIE 1931 observer, in a bundle of their own. The model
+  came first (`scripts/oracle/model/optics.py`), and 1,716 golden rows put temperatures on every edge of the bridge's rules.
+- **Against published values**: illuminant A's chromaticity, the Planckian locus at 6,500 K, sunlight at 1 au.
+- **prakash's table had a wrong cell**, and its other tables two more ([port-parity.md](port-parity.md)). prakash 2.15.3 corrects them,
+  and tara stands on it.
+- **A refused table** is `TARA_ERR_OUT_OF_MEMORY`, or a NaN from a function that answers with a number. After the first call nothing allocates.
+- **The tooling** knows bridges now: `scripts/literals.py` holds one's numbers to its model, the gates check every bundle and resolve every feature
+  with `--locked`, and a release publishes them all.
+- **Planted faults**: 21. One was missed: it needs a colour to be just 0.0031308, and no star's is.
+
+### The thermal bridge, 2026-12-18
+
+- **`src/thermal.cyr`** ([ADR 008](../adr/008-thermal-bridge.md)): four functions on ushma's Boltzmann factor and its partition function of a free
+  particle. 1,617 golden rows, among them every special value in every argument.
+- **Against Carroll & Ostlie's worked examples**: half of hydrogen ionised near 9,600 K at 20 Pa, the Sun's 918 calcium ions to an atom, and
+  the Balmer lines strongest at 9,870 K. ushma needed no change.
+- **The gates let off only hisab's two names now.** They had let off any warning of a vendored file. hisab can drop its two only when its own
+  pin reaches the stdlib that has them, which every consumer on an older toolchain would feel.
+- **Planted faults**: 21. One was missed, and changes nothing: the bridge refuses bad input before ushma can.
+
 ## Next
 
-1. The maintainer commits 2.0.1 and pushes the tag `2.0.1`. `release.yml` runs the gates again and publishes.
-2. The zugot recipe and tara's row in agnosticos move to 2.0.1. The recipe needs the published tarball's checksum.
-3. The maintainer deletes `rust-old/`, and the documents that speak of it follow.
-4. crates.io gets a notice that 1.1.0 is the last Rust release (D16). It is the maintainer's to publish.
+1. The nuclear bridge ([ADR 009](../adr/009-nuclear-bridge.md)).
+2. **2.1.1**: faster wind integration.
+
+Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the
+last Rust release (D16). The zugot recipe stays at 2.0.0 for the time being, on the maintainer's word.

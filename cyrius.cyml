@@ -22,6 +22,21 @@ dce = true
 [deps]
 stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita", "bayan", "freelist", "sakshi"]
 
+# What the bridges stand on (ADR 006): each is resolved only when its feature asks, and lib/ holds it, so that the suites
+# and the gates need no flag.
+[deps.prakash]
+git = "https://github.com/MacCracken/prakash.git"
+tag = "2.15.3"
+modules = ["dist/prakash.cyr"]
+optional = true
+
+# ushma brings hisab, at the tag it pins.
+[deps.ushma]
+git = "https://github.com/MacCracken/ushma.git"
+tag = "2.0.1"
+modules = ["dist/ushma.cyr"]
+optional = true
+
 # The one core bundle, dist/tara.cyr (D5), in dependency order; no src/ file includes another. Each module joins at its
 # milestone. Since M0 part 2: the generated constants and SSE tables (scripts/oracle/gen.py; never edited by hand). Since M1:
 # the math primitives, owned memory, log events, errors and JSON. Since M2: the closed-form physics.
@@ -53,9 +68,19 @@ modules = [
     "src/soorat.cyr",
 ]
 
-# [features]: none yet. A Cyrius feature must select an optional dependency, so `optics` (prakash), `thermal` (ushma)
-# and `nuclear` (kimiya) stay reserved names until the port is complete, and each then enters with its bridge (D5,
-# port plan §12).
+# The bridges, one file and one bundle each (ADR 006): a program lists dist/tara-<name>.cyr after dist/tara.cyr, beside the
+# library it stands on. They do not compile without the core, so `cyrius distlib --all` writes them and exits 1;
+# `--check` passes. `nuclear` (kimiya) joins with its bridge.
+[lib.optics]
+modules = ["src/optics.cyr"]
+
+[lib.thermal]
+modules = ["src/thermal.cyr"]
+
+[features]
+default = []
+optics = ["prakash"]
+thermal = ["ushma"]
 
 # Test, bench and fuzz compiles only.
 [test]

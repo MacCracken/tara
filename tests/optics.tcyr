@@ -1,0 +1,151 @@
+# optics.tcyr — the bridge to prakash (ADR 007), as a program has it: tara's bundle, prakash, then the bridge. The
+# golden module `optics` is replayed here, beside published values, and the bridge is held to allocate nothing a call.
+
+include "dist/tara.cyr"
+include "lib/prakash.cyr"
+include "src/optics.cyr"
+include "tests/close.cyr"
+include "tests/parity_core.cyr"
+
+# Records an f64.
+fn got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# Records the three f32s at `p`.
+fn got_f32x3(p): i64 {
+    _par_got(103, load32(p));
+    _par_got(103, load32(p + 4));
+    return _par_got(103, load32(p + 8));
+}
+
+# The golden rows' functions.
+fn _par_dispatch(fp, n): i64 {
+    var t: f64 = load64(&_par_in_val);
+    var v: TaraF64x3;
+    var c: TaraF32x3;
+    if (_par_eq(fp, n, "optics::blackbody_xyz") == 1) {
+        tara_optics_blackbody_xyz(&v, t);
+        got_f(v.x);
+        got_f(v.y);
+        got_f(v.z);
+        return 1;
+    }
+    if (_par_eq(fp, n, "optics::blackbody_chromaticity") == 1) {
+        var x, y = tara_optics_blackbody_chromaticity(t);
+        got_f(x);
+        got_f(y);
+        return 1;
+    }
+    if (_par_eq(fp, n, "optics::blackbody_srgb") == 1) {
+        tara_optics_blackbody_srgb(&c, t);
+        got_f32x3(&c);
+        return 1;
+    }
+    if (_par_eq(fp, n, "optics::luminous_efficacy") == 1) {
+        got_f(tara_optics_luminous_efficacy(t));
+        return 1;
+    }
+    if (_par_eq(fp, n, "optics::illuminance") == 1) {
+        var star: TaraStar;
+        tara_star_sun(&star, 0);
+        star.luminosity_solar = t;
+        star.temperature_k = load64(&_par_in_val + 8);
+        got_f(tara_optics_illuminance(&star, load64(&_par_in_val + 16)));
+        return 1;
+    }
+    return 0;
+}
+
+# Published colours and brightness.
+fn published() {
+    test_group("published values");
+    # CIE illuminant A, a black body at 2,855.54 K on today's constants: CIE 15 has 0.44758 and 0.40745.
+    var x, y = tara_optics_blackbody_chromaticity(2855.54);
+    assert(close(x, 0.44758, 0.00002) == 1 && close(y, 0.40745, 0.00002) == 1, "illuminant A's chromaticity");
+    # The Planckian locus at 6,500 K (Wyszecki & Stiles): 0.3135 and 0.3237.
+    x, y = tara_optics_blackbody_chromaticity(6500.0);
+    assert(close(x, 0.3135, 0.0001) == 1 && close(y, 0.3237, 0.0001) == 1, "the locus at 6,500 K");
+    # Sunlight above the air is 127,000 to 133,000 lux; the Sun is not quite a black body.
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var lux: f64 = tara_optics_illuminance(&sun, 0.00000484813681109536);
+    assert(lux > 120000.0 && lux < 133000.0, "sunlight at 1 au");
+    var far: f64 = tara_optics_illuminance(&sun, 0.00000969627362219072);
+    assert(close(far * 4.0, lux, 0.000001) == 1, "... is four times that at 2");
+    # Cool stars are red, hot ones blue, and the brightest part is 1.
+    var c: TaraF32x3;
+    tara_optics_blackbody_srgb(&c, 3000.0);
+    assert(f32_to(c.x) == 1.0 && f32_to(c.y) > f32_to(c.z), "3,000 K is red");
+    tara_optics_blackbody_srgb(&c, 20000.0);
+    assert(f32_to(c.z) == 1.0 && f32_to(c.x) < f32_to(c.y), "20,000 K is blue");
+    var most: f64 = 0.0;
+    var at = 0;
+    var k = 3000;
+    while (k <= 12000) {
+        var e: f64 = tara_optics_luminous_efficacy(f64_from(k));
+        if (e > most) {
+            most = e;
+            at = k;
+        }
+        k = k + 50;
+    }
+    assert(most > 95.0 && most < 96.0 && at >= 6500 && at <= 6700, "the eye makes most of 6,600 K");
+    return 0;
+}
+
+# An Allocator that refuses everything.
+fn refuse(state, size): i64 {
+    return 0;
+}
+
+# What a call costs the heap that is never freed, and what it answers when that heap has nothing left for the table.
+fn memory() {
+    test_group("memory");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var c: TaraF32x3;
+    tara_optics_blackbody_srgb(&c, 5772.0);
+    var used = alloc_used();
+    var sum: f64 = 0.0;
+    var k = 0;
+    while (k < 200) {
+        tara_optics_blackbody_srgb(&c, 3000.0 + 50.0 * f64_from(k));
+        sum = sum + tara_optics_illuminance(&sun, 10.0);
+        k = k + 1;
+    }
+    assert(sum > 0.0 && alloc_used() == used, "400 calls allocate nothing");
+
+    prakash_reset_caches();
+    var none = allocator_new(&refuse, 0, 0, 0, 0);
+    alloc_push(none);
+    var v: TaraF64x3;
+    v.x = 7.0;
+    var e = tara_optics_blackbody_xyz(&v, 5772.0);
+    var f = tara_optics_blackbody_srgb(&c, 5772.0);
+    var x, y = tara_optics_blackbody_chromaticity(5772.0);
+    var lux: f64 = tara_optics_illuminance(&sun, 10.0);
+    alloc_pop();
+    assert(e == TARA_ERR_OUT_OF_MEMORY && v.x == 7.0, "without memory for the table, XYZ is refused");
+    assert_eq(f, TARA_ERR_OUT_OF_MEMORY, "... and so is sRGB");
+    assert(f64_is_nan(x) == 1 && f64_is_nan(y) == 1 && f64_is_nan(lux) == 1, "... and numbers are a NaN");
+    assert_eq(tara_optics_blackbody_xyz(&v, 5772.0), TARA_ERR_NONE, "with memory again, it answers");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    published();
+    memory();
+    test_group("golden rows (python3 -I -B scripts/oracle/gen.py --write . writes them)");
+    assert(_par_file("tests/golden/optics.tsv") > 0, "tests/golden/optics.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -23,7 +23,7 @@ counterpart nor a row fails the surface gate. `docs/guides/migration-2.0.md` (M8
 | 6 | `#[non_exhaustive]` enums | integer `TARA_*` members, append-only, with the `_ =>` arm | class A |
 | 7 | tuple returns, e.g. `pp_branch_fractions` | Cyrius multi-value returns | per value |
 | 8 | `logging::try_init` and `try_init_dev` reading `RUST_LOG`; an error when a subscriber is already set | `tara_log_init` and `tara_log_init_dev` reading `TARA_LOG` (D9), and returning the level in force, 0 (off) to 5 (trace): the first call decides and a later one changes nothing. The level is one for the whole library, and sakshi's, so the process's. A list holds levels and `tara[=<level>]`; a directive for one module, a span or another library is refused with a warning, and the default applies | parsing rows, class A |
-| 9 | the reserved Cargo features `optics`, `thermal`, `nuclear` | reserved names, not in `cyrius.cyml` yet: a Cyrius feature must select a dependency, so each enters with its bridge after the port is complete (D5) | — |
+| 9 | the reserved Cargo features `optics`, `thermal`, `nuclear` | reserved names, not in `cyrius.cyml` yet: a Cyrius feature must select a dependency, so each enters with its bridge after the port is complete (D5). `optics` and `thermal` have, in 2.1.0 (ADRs 007, 008) | `tests/optics.tcyr`, `tests/thermal.tcyr` |
 | 10 | glibc's `pow`, `exp`, `log`, `log10`, `expm1` | correctly rounded (ADR 003) | class F (1), listed |
 | 11 | `powi`: compiler-builtins' square-and-multiply, more than one rounding for n ≥ 3 | correctly rounded xⁿ (ADR 003) | class F (1), listed |
 | 12 | the expected values of the 32 pinned SSE test rows, from SSE on glibc's rounding | the oracle's values; 1.1.0's are measured (ADR 005) | class F (3) |

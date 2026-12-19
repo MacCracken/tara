@@ -34,7 +34,7 @@ fn main() {
 |---|---|
 | `soorat-compat` | part of the one bundle; what a program never calls is left out of it |
 | `logging` | build with `-D TARA_LOGGING`, and add `sakshi` to your own stdlib list (row 8) |
-| `optics`, `thermal`, `nuclear` | still reserved, and still empty (row 9) |
+| `optics`, `thermal`, `nuclear` | empty in 1.1.0. From 2.1.0 they are [bridges](bridges.md), bundles of their own (row 9) |
 
 The [examples](../examples/) are 1.1.0's three in Cyrius.
 

@@ -3,7 +3,7 @@
 # The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
 # the accurate ones (ADR 001). The reader and the comparison are tests/parity_core.cyr; tests/parity_fns.cyr, generated,
 # calls the functions on plain values and the JSON codecs; this file holds the other dispatchers, and replays every
-# module that modules.txt lists but `logging`, which is tests/logging.tcyr's.
+# module that modules.txt lists but `logging` and the bridges', which have suites of their own.
 
 include "src/mathx.cyr"
 include "src/constants.cyr"
@@ -606,7 +606,13 @@ fn _par_replay(p, n): i64 {
     return 0;
 }
 
-# Replays every module modules.txt lists.
+# 1 when another suite replays the module whose name is the `n` bytes at `p`.
+#must_use
+fn _par_elsewhere(p, n): i64 {
+    return _par_eq(p, n, "logging") == 1 || _par_eq(p, n, "optics") == 1 || _par_eq(p, n, "thermal") == 1;
+}
+
+# Replays every other module modules.txt lists.
 fn main() {
     alloc_init();
     fl_poison_enable();          # so that fl_live_count counts
@@ -621,7 +627,7 @@ fn main() {
     var at = 0;
     while (list > 0 && at < size) {
         var end = _par_field(list + at, list + size, 10) - list;
-        if (_par_eq(list + at, end - at, "logging") == 0) { _par_replay(list + at, end - at); }
+        if (_par_elsewhere(list + at, end - at) == 0) { _par_replay(list + at, end - at); }
         modules = modules + 1;
         at = end + 1;
     }

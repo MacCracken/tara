@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- **The optics bridge**, `dist/tara-optics.cyr`, on prakash 2.15.3 ([guide](docs/guides/bridges.md), ADRs 006 and 007): the CIE 1931 colour of a black
+  body as XYZ, chromaticity or sRGB, its luminous efficacy, and a star's illuminance in lux. It is a bundle of its own, so the core has no new
+  dependency. 1,716 golden rows, bit-identical on three targets. A call takes about 7.4 µs
+  ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
+- **The thermal bridge**, `dist/tara-thermal.cyr`, on ushma 2.0.1 ([guide](docs/guides/bridges.md#thermal), ADR 008): Saha's equation for any element,
+  and for hydrogen its ionised share, the share of its atoms in the second level, and how much of it can absorb the Balmer lines. 1,617 golden
+  rows, bit-identical on three targets. A call takes 83 to 358 ns.
+- Two examples: `starlight`, the colours and brightness of five stars, and `hydrogen_lines`, why hydrogen's lines are strongest in class A.
+
+### Changed
+
+- A release publishes every bundle in `dist/`, with its sidecar.
+
 ## [2.0.1] — 2026-12-18
 
 What the post-release audit of 2.0.0 found ([state](docs/development/state.md)). No result changes: the 136,230 golden rows of 2.0.0 are the same to

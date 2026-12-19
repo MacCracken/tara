@@ -1,0 +1,61 @@
+# hydrogen_lines.cyr — why the hydrogen lines are strongest in class A, through the bridge to ushma (ADR 008).
+#
+#   cyrius build docs/examples/hydrogen_lines.cyr build/hydrogen_lines && ./build/hydrogen_lines
+#
+# It prints hydrogen_lines.expected, which scripts/oracle/gen.py writes from the accurate model. In a cool star few
+# atoms are in the second level, from which the Balmer lines are absorbed; in a hot one few are atoms at all.
+
+include "dist/tara.cyr"
+include "lib/hisab.cyr"
+include "lib/ushma.cyr"
+include "dist/tara-thermal.cyr"
+include "docs/examples/print.cyr"
+
+const PRESSURE = 20.0;          # of the electrons, in Pa
+
+var temperatures: f64[9] = {3500.0, 4500.0, 5772.0, 7000.0, 8500.0, 9870.0, 11500.0, 15000.0, 25000.0};
+
+# Puts the class of a temperature (K), as "A0", in the 8 bytes at `out`.
+fn class_name(temperature_k: f64, out): i64 {
+    var text: TaraBuf;
+    tara_buf_init(&text, 0);
+    var e = tara_spectral_class_display(tara_spectral_class_from_temperature(temperature_k), &text);
+    memset(out, 0, 8);
+    if (e == TARA_ERR_NONE) { memcpy(out, text.ptr, text.len); }
+    store8(out + text.len, 48 + tara_spectral_subclass(temperature_k));
+    return tara_buf_drop(&text);
+}
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    say("=== Hydrogen in the atmospheres of stars, at 20 Pa ===");
+    end_line();
+    say_right("T (K)", 8);
+    say_right("class", 7);
+    say_right("ionised", 10);
+    say_right("level 2", 11);
+    say_right("Balmer", 11);
+    end_line();
+    var k = 0;
+    while (k < 9) {
+        var t: f64 = temperatures[k];
+        var name: u8[8];
+        class_name(t, &name);
+        say_fixed(t, 0, 8, 0);
+        say(" ");
+        say_right(&name, 6);
+        say(" ");
+        say_fixed(tara_thermal_hydrogen_ionization(t, PRESSURE), 4, 9, 0);
+        say(" ");
+        say_power(tara_thermal_hydrogen_excitation(t), 2, 10);
+        say(" ");
+        say_power(tara_thermal_balmer_strength(t, PRESSURE), 2, 10);
+        end_line();
+        k = k + 1;
+    }
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

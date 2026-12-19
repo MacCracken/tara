@@ -1,0 +1,123 @@
+# optics.cyr — the bridge to prakash (ADR 007): what a star's light looks like to an eye.
+#
+# model: optics.py
+#
+# The spectrum is tara's Planck function and the eye prakash's CIE 1931 standard observer, read at its 81 wavelengths
+# from 380 to 780 nm. It is a bundle of its own, dist/tara-optics.cyr: a program lists it after dist/tara.cyr, beside
+# prakash. prakash makes the observer's table once, at the first call; nothing here allocates after that. A program that
+# calls the stdlib's alloc_reset calls prakash_reset_caches after it, as for prakash itself.
+
+const _TARA_OPTICS_ROWS = 81;
+
+# Puts in `out` the sums over the observer's table of a black body's radiance times x, y and z. Returns 1; or 0 where
+# there is no light to see or too much to add up, with `out` holding no answer; or -1 when the table cannot be made.
+fn _tara_optics_sums(out: *TaraF64x3, temperature_k: f64): i64 {
+    var row = cie_1931_table();
+    if (row == 0) { return 0 - 1; }
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var z: f64 = 0.0;
+    var i = 0;
+    while (i < _TARA_OPTICS_ROWS) {
+        var light: f64 = tara_planck_radiance_nm(f64_from(380 + 5 * i), temperature_k);
+        var cx: f64 = load64(row);
+        var cy: f64 = load64(row + 8);
+        var cz: f64 = load64(row + 16);
+        x = x + light * cx;
+        y = y + light * cy;
+        z = z + light * cz;
+        row = row + 24;
+        i = i + 1;
+    }
+    out.x = x;
+    out.y = y;
+    out.z = z;
+    return y > 0.0 && f64_is_finite(x + y + z) == 1;
+}
+
+# Makes `out` the CIE 1931 tristimulus values X, Y and Z of a black body at an effective temperature (K), with Y = 1.
+# They are 0 where it gives no light to see: below 26.4 K, for a NaN, and past about 10^290 K, where the radiance is no
+# f64. Returns TARA_ERR_NONE, or TARA_ERR_OUT_OF_MEMORY with `out` as it was.
+fn tara_optics_blackbody_xyz(out: *TaraF64x3, temperature_k: f64): i64 {
+    var s: TaraF64x3;
+    var seen = _tara_optics_sums(&s, temperature_k);
+    if (seen < 0) { return TARA_ERR_OUT_OF_MEMORY; }
+    out.x = 0.0;
+    out.y = 0.0;
+    out.z = 0.0;
+    if (seen == 1) {
+        out.x = s.x / s.y;
+        out.y = 1.0;
+        out.z = s.z / s.y;
+    }
+    return TARA_ERR_NONE;
+}
+
+# The CIE 1931 chromaticity x and y of a black body at an effective temperature (K). Both are 0 where it gives no light
+# to see, as for tara_optics_blackbody_xyz, and a NaN when memory is refused.
+#must_use
+fn tara_optics_blackbody_chromaticity(temperature_k: f64): (f64, f64) {
+    var s: TaraF64x3;
+    var seen = _tara_optics_sums(&s, temperature_k);
+    if (seen < 0) { return (F64_NAN, F64_NAN); }
+    if (seen == 0) { return (0.0, 0.0); }
+    var whole: f64 = s.x + s.y + s.z;
+    return (s.x / whole, s.y / whole);
+}
+
+# sRGB's curve (IEC 61966-2-1): what is stored for a linear part of 0 to 1.
+#must_use
+fn _tara_optics_gamma(c: f64): f64 {
+    if (c <= 0.0031308) { return 12.92 * c; }
+    var p: f64 = _tara_pow(c, 1.0 / 2.4);
+    return 1.055 * p - 0.055;
+}
+
+# Makes `out` the sRGB colour of a black body at an effective temperature (K), each part from 0 to 1 and the brightest
+# 1. It is what the light measures, where tara_soorat_temperature_to_rgb is a fit made for drawing. A part that sRGB
+# cannot show, as the blue of a star below about 1,900 K, is 0. It is black where there is no light to see. Returns
+# TARA_ERR_NONE, or TARA_ERR_OUT_OF_MEMORY with `out` as it was.
+fn tara_optics_blackbody_srgb(out: *TaraF32x3, temperature_k: f64): i64 {
+    var v: TaraF64x3;
+    var e = tara_optics_blackbody_xyz(&v, temperature_k);
+    if (e != TARA_ERR_NONE) { return e; }
+    out.x = f32_from(0.0);
+    out.y = f32_from(0.0);
+    out.z = f32_from(0.0);
+    if (v.y == 0.0) { return TARA_ERR_NONE; }
+    # XYZ to linear sRGB, whose white is D65.
+    var red: f64 = _tara_max(3.2404542 * v.x - 1.5371385 * v.y - 0.4985314 * v.z, 0.0);
+    var green: f64 = _tara_max(1.8760108 * v.y - 0.9692660 * v.x + 0.0415560 * v.z, 0.0);
+    var blue: f64 = _tara_max(0.0556434 * v.x - 0.2040259 * v.y + 1.0572252 * v.z, 0.0);
+    var top: f64 = _tara_max(_tara_max(red, green), blue);
+    out.x = f32_from(_tara_optics_gamma(red / top));
+    out.y = f32_from(_tara_optics_gamma(green / top));
+    out.z = f32_from(_tara_optics_gamma(blue / top));
+    return TARA_ERR_NONE;
+}
+
+# The luminous efficacy (lm/W) of a black body at an effective temperature (K): the lumens an eye makes of each watt of
+# all it radiates. The Sun's is 92, and the most any temperature gives about 95, near 6,600 K. 0 where there is no light
+# to see, and a NaN when memory is refused.
+#must_use
+fn tara_optics_luminous_efficacy(temperature_k: f64): f64 {
+    var s: TaraF64x3;
+    var seen = _tara_optics_sums(&s, temperature_k);
+    if (seen < 0) { return F64_NAN; }
+    if (seen == 0) { return 0.0; }
+    var t4: f64 = _tara_powi(temperature_k, 4);
+    return 683.0 * (s.y * 0.000000005) * _TARA_PI / (TARA_SIGMA_SB * t4);
+}
+
+# The illuminance (lux) of `star` at `distance_pc` parsecs, facing it with nothing between: its light as a black body's.
+# The Sun gives 125,000 lux at 1 au. 0 for a distance that is not above 0, and a NaN when memory is refused.
+#must_use
+fn tara_optics_illuminance(star: *TaraStar, distance_pc: f64): f64 {
+    if (distance_pc > 0.0) {
+        var d: f64 = distance_pc * 30856775814913673.0;
+        var watts: f64 = star.luminosity_solar * TARA_L_SUN / (4.0 * _TARA_PI * d * d);
+        var efficacy: f64 = tara_optics_luminous_efficacy(star.temperature_k);
+        return watts * efficacy;
+    }
+    return 0.0;
+}

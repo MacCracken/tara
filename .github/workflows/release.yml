@@ -51,7 +51,7 @@ jobs:
         run: cyrius deps --locked
 
       - name: Bundle current
-        # dist/tara.cyr is what a consumer's `cyrius deps` vendors from this tag.
+        # dist/ is what a consumer's `cyrius deps` vendors from this tag: the core, and a bundle for each bridge.
         run: cyrius distlib --check
 
       - name: Extract changelog
@@ -65,16 +65,16 @@ jobs:
           fi
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/release-body.md"
 
-      - name: Assets — the source tarball, the bundle with its dependency sidecar, and their checksums
-        # tara is a library: what it publishes is its source and its bundle, not the scaffold binary src/main.cyr builds.
+      - name: Assets — the source tarball, the bundles with their dependency sidecars, and their checksums
+        # tara is a library: what it publishes is its source and its bundles, not the scaffold binary src/main.cyr builds.
         run: |
           TAG="${GITHUB_REF_NAME}"
           NAME="${{ github.event.repository.name }}"
           mkdir -p build/release
           git archive --format=tar.gz --prefix="$NAME-$TAG/" -o "build/release/$NAME-$TAG.tar.gz" HEAD
-          cp dist/tara.cyr dist/tara.deps build/release/
+          cp dist/*.cyr dist/*.deps build/release/
           cd build/release
-          sha256sum "$NAME-$TAG.tar.gz" tara.cyr tara.deps > SHA256SUMS
+          sha256sum "$NAME-$TAG.tar.gz" *.cyr *.deps > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create release
@@ -85,6 +85,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             build/release/${{ github.event.repository.name }}-${{ github.ref_name }}.tar.gz
-            build/release/tara.cyr
-            build/release/tara.deps
+            build/release/*.cyr
+            build/release/*.deps
             build/release/SHA256SUMS

@@ -13,6 +13,10 @@ Decisions about tara: what we chose, the context, and the consequences we accept
 | [003](003-correct-rounding-and-rust-float-semantics.md) | Correct rounding, and Rust's float semantics | Accepted |
 | [004](004-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted |
 | [005](005-sse-references.md) | SSE's references: the model, Hurley's Fortran, trajectories and the pinned rows | Accepted |
+| [006](006-how-bridges-are-built.md) | How the bridges are built | Accepted |
+| [007](007-optics-bridge.md) | The optics bridge: what a star looks like | Accepted |
+| [008](008-thermal-bridge.md) | The thermal bridge: hydrogen in a star's atmosphere | Accepted |
+| [009](009-nuclear-bridge.md) | The nuclear bridge: lines, weights, energies and nickel | Accepted |
 
 The plan of record is the [port plan](../development/tara-port-plan.md). Why a decision was made lives here; what is
 non-obvious about the code lives in [`../architecture/`](../architecture/); how to do something lives in

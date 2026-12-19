@@ -1,11 +1,12 @@
-"""What the three examples print (docs/examples/*.expected): 1.1.0's examples/*.rs, transcribed, on the accurate models.
+"""What the examples print (docs/examples/*.expected): 1.1.0's three, examples/*.rs, transcribed, and tara's own `starlight` and
+`hydrogen_lines`, on the accurate models.
 
 Python's `f` format rounds a double's exact value half to even, as Rust's does. Rust's `{:.4e}` has neither a plus sign nor a
 leading zero in its exponent. A derived Debug writes a variant's name without regard to the width asked for, so the last
 column of the crossover table is not aligned. star_basics ends with a part of its own, the refusal of a star there cannot be.
 """
 import rustsrc as R
-from model import classification, evolution, luminosity, nucleosynthesis, num, spectral
+from model import classification, evolution, luminosity, nucleosynthesis, num, optics, spectral, thermal
 from model import star as stars
 
 K = {n: v for n, _, _, v, _ in R.consts("constants.rs")}
@@ -86,8 +87,28 @@ def nucleosynthesis_():
     return out
 
 
+def starlight():
+    out = ["=== Starlight ===", f"{'Star':>12} {'T (K)':>7} {'x':>7} {'y':>7} {'sRGB':>8} {'lm/W':>6} {'lux':>10}"]
+    for name, t, lum, distance in (("Sun at 1 au", 5772.0, 1.0, 0.00000484813681109536), ("Proxima", 2992.0, 0.00155, 1.302),
+                                   ("Betelgeuse", 3600.0, 126000.0, 168.0), ("Sirius A", 9940.0, 25.4, 2.637), ("Rigel", 12100.0, 120000.0, 264.0)):
+        x, y = optics.blackbody_chromaticity(t)
+        colour = "#" + "".join(f"{int(c * 255.0 + 0.5):02x}" for c in optics.blackbody_srgb(t))
+        out.append(f"{name:>12} {t:>7.0f} {x:>7.4f} {y:>7.4f} {colour:>8} {optics.luminous_efficacy(t):>6.1f} {power(optics.illuminance(lum, t, distance), 2, 10)}")
+    return out
+
+
+def hydrogen_lines():
+    out = ["=== Hydrogen in the atmospheres of stars, at 20 Pa ===", f"{'T (K)':>8} {'class':>6} {'ionised':>9} {'level 2':>10} {'Balmer':>10}"]
+    for t in (3500.0, 4500.0, 5772.0, 7000.0, 8500.0, 9870.0, 11500.0, 15000.0, 25000.0):
+        name = f"{classification.spectral_class_from_temperature(t)}{classification.spectral_subclass(t)}"
+        out.append(f"{t:>8.0f} {name:>6} {thermal.hydrogen_ionization(t, 20.0):>9.4f} {power(thermal.hydrogen_excitation(t), 2, 10)} "
+                   f"{power(thermal.balmer_strength(t, 20.0), 2, 10)}")
+    return out
+
+
 def files():
-    """{path: text} of the three expected outputs."""
+    """{path: text} of the expected outputs."""
     num.use(num.CR)
     return {f"docs/examples/{name}.expected": "\n".join(fn()) + "\n" for name, fn in
-            (("star_basics", star_basics), ("spectral_analysis", spectral_analysis), ("nucleosynthesis", nucleosynthesis_))}
+            (("star_basics", star_basics), ("spectral_analysis", spectral_analysis), ("nucleosynthesis", nucleosynthesis_), ("starlight", starlight),
+             ("hydrogen_lines", hydrogen_lines))}

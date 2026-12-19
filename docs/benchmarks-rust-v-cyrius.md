@@ -100,6 +100,24 @@ calls them.
 Recorded 2026-12-18 by `scripts/bench-history.sh` on x86_64 ELF, at a load average of 2 to 5 on 16 threads from another session's work. P5 timed the same functions, also under load, at 46 (`exp`), 57 (`ln`), 82
 (`log10`) and 151 (`pow`) ns ([port-parity.md](development/port-parity.md)).
 
+## Cyrius only: the bridges
+
+`tests/optics.bcyr` and `tests/thermal.bcyr`. A call of the optics bridge adds up the Planck function at 81 wavelengths, about 90 ns each. One of the
+thermal bridge is one or two exponentials and, where there are ions, a power.
+
+| Operation | ns a call, least of three runs |
+|---|---:|
+| `tara_optics_blackbody_xyz` | 7,340 |
+| `tara_optics_blackbody_srgb` | 7,863 |
+| `tara_optics_luminous_efficacy` | 7,382 |
+| `tara_optics_illuminance` | 7,354 |
+| `tara_thermal_saha_ratio` | 265 |
+| `tara_thermal_hydrogen_ionization` | 274 |
+| `tara_thermal_hydrogen_excitation` | 83 |
+| `tara_thermal_balmer_strength` | 358 |
+
+Recorded 2026-12-18 at a load average of 4 on 16 threads from another session's work.
+
 ## Cyrius only: JSON
 
 `tests/json.bcyr`. 1.1.0 benched no serde, so there is no Rust figure to set these against.

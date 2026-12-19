@@ -1,0 +1,86 @@
+# thermal.cyr — the bridge to ushma (ADR 008): how hot gas in a star's atmosphere is ionised and excited, and so why the
+# hydrogen lines are strongest in class A.
+#
+# model: thermal.py
+#
+# The two laws are Saha's and Boltzmann's, made of ushma's Boltzmann factor and its partition function of a free
+# particle. The gas is in equilibrium and thin, as an atmosphere is: deep in a star pressure ionises too, which neither
+# law knows. It is a bundle of its own, dist/tara-thermal.cyr: a program lists it after dist/tara.cyr, beside ushma,
+# which brings hisab.
+
+# 1 when x is finite and above 0.
+#must_use
+fn _tara_thermal_usable(x: f64): i64 {
+    return x > 0.0 && f64_is_finite(x) == 1;
+}
+
+# e^(-E / kT) for an energy E in eV at a temperature (K) that is finite and above 0: a higher level over the ground one,
+# each counted once. A NaN should ushma refuse it.
+#must_use
+fn _tara_thermal_boltzmann(energy_ev: f64, temperature_k: f64): f64 {
+    var t, v = us_boltzmann_ratio(0.0, energy_ev * 0.0000000000000000001602176634, temperature_k);
+    if (is_ok(t) != 1) { return F64_NAN; }
+    var factor: f64 = v;
+    return factor;
+}
+
+# The states open to a free electron in a cubic metre at a temperature (K) that is finite and above 0, its two spins
+# apart. A NaN should ushma refuse it.
+#must_use
+fn _tara_thermal_electron_states(temperature_k: f64): f64 {
+    var t, v = us_partition_translational(0.00000000000000000000000000000091093837139, 1.0, temperature_k);
+    if (is_ok(t) != 1) { return F64_NAN; }
+    var states: f64 = v;
+    return states;
+}
+
+# Saha's equation: the ions of an element over its atoms, or over ions of one charge less, at a temperature (K) and
+# electron pressure `p_e` (Pa). `ionization_ev` is the energy (eV) that takes the electron off, and `lower` and `upper`
+# the partition functions before and after: 2 and 1 for hydrogen, and about 1.32 and 2.30 for calcium in the Sun. 0 when
+# the temperature, the pressure or a partition function is not finite and above 0.
+#must_use
+fn tara_thermal_saha_ratio(temperature_k: f64, p_e: f64, ionization_ev: f64, lower: f64, upper: f64): f64 {
+    if (_tara_thermal_usable(temperature_k) == 0 || _tara_thermal_usable(p_e) == 0) { return 0.0; }
+    if (_tara_thermal_usable(lower) == 0 || _tara_thermal_usable(upper) == 0) { return 0.0; }
+    var electrons: f64 = p_e / (TARA_K_B * temperature_k);
+    var open: f64 = _tara_thermal_electron_states(temperature_k);
+    var factor: f64 = _tara_thermal_boltzmann(ionization_ev, temperature_k);
+    return 2.0 * upper / lower * (open / electrons) * factor;
+}
+
+# Hydrogen's ions over its atoms.
+#must_use
+fn _tara_thermal_hydrogen_ratio(temperature_k: f64, p_e: f64): f64 {
+    return tara_thermal_saha_ratio(temperature_k, p_e, 13.598434599702, 2.0, 1.0);          # lit: IONIZATION_EV
+}
+
+# The ionised share of hydrogen, 0 to 1, at a temperature (K) and electron pressure `p_e` (Pa). In the Sun's atmosphere
+# it is under one in ten thousand, and at 20 Pa half of it at 9,600 K. 0 when either is not finite and above 0.
+#must_use
+fn tara_thermal_hydrogen_ionization(temperature_k: f64, p_e: f64): f64 {
+    var ratio: f64 = _tara_thermal_hydrogen_ratio(temperature_k, p_e);
+    if (ratio == F64_INFINITY) { return 1.0; }
+    return ratio / (1.0 + ratio);
+}
+
+# The share of neutral hydrogen that is in its second level, of the atoms in the first two, at a temperature (K). It
+# takes 85,000 K to make it a half. 0 for a temperature that is not finite and above 0.
+#must_use
+fn tara_thermal_hydrogen_excitation(temperature_k: f64): f64 {
+    if (_tara_thermal_usable(temperature_k) == 0) { return 0.0; }
+    # The second level has four times the first one's states.
+    var factor: f64 = _tara_thermal_boltzmann(10.19882993, temperature_k);          # lit: SECOND_LEVEL_EV
+    var ratio: f64 = 4.0 * factor;
+    return ratio / (1.0 + ratio);
+}
+
+# The share of all hydrogen that can absorb the Balmer lines, being neutral and in its second level, at a temperature
+# (K) and electron pressure `p_e` (Pa). It rises with the temperature until there are no atoms left to excite: at 20 Pa
+# it is most at 9,870 K, in class A. 0 when either is not finite and above 0.
+#must_use
+fn tara_thermal_balmer_strength(temperature_k: f64, p_e: f64): f64 {
+    if (_tara_thermal_usable(p_e) == 0) { return 0.0; }
+    var ratio: f64 = _tara_thermal_hydrogen_ratio(temperature_k, p_e);
+    var excited: f64 = tara_thermal_hydrogen_excitation(temperature_k);
+    return excited / (1.0 + ratio);
+}

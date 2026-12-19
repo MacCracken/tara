@@ -1,0 +1,7 @@
+=== Starlight ===
+        Star   T (K)       x       y     sRGB   lm/W        lux
+ Sun at 1 au    5772  0.3266  0.3359  #fff1ea   92.0     1.25e5
+     Proxima    2992  0.4375  0.4043  #ffb76d   20.4   5.97e-10
+  Betelgeuse    3600  0.3998  0.3879  #ffca91   41.0    5.85e-6
+    Sirius A    9940  0.2810  0.2887  #cddaff   74.0    8.65e-6
+       Rigel   12100  0.2715  0.2772  #c0d0ff   56.6    3.12e-6

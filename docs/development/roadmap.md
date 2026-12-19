@@ -43,10 +43,13 @@
 
 - The maintainer deletes `rust-old/`, which nothing needs since the audit checked it
 
-## 2.1
+## 2.1.0
 
-- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash), `thermal` (ushma), `nuclear` (kimiya)
-- Faster wind integration: most of 1.1.0's ~1.4 µs per step is `star()` recomputed as the current mass changes. Splitting
+- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash; built), `thermal` (ushma; built), `nuclear` (kimiya)
+
+## 2.1.1
+
+- Faster wind integration, with every golden row the same to the bit: most of 1.1.0's ~1.4 µs per step is `star()` recomputed as the current mass changes. Splitting
   it into its initial-mass and current-mass parts would cut late-phase `evolve` calls substantially. In the port, three in four of the
   55,000 `pow` calls of a 5 M☉ star followed to a white dwarf repeat one of the 256 before them. They are the larger part of its
   11 ms, so keeping them is worth more than any faster `pow`. A cache has to live in the run: a model is shared between threads

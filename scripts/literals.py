@@ -11,9 +11,11 @@ zero is easy to miss and still compiles. A hand-written module names its spec fi
 
 Each of its float literals must then round to the same binary64 as a literal of those files: of the Rust fn it ports,
 when the Cyrius fn's name ends with that fn's name (`_tara_sse_lalpha` ports `lalpha`), and otherwise of any fn or const
-in the files. A literal the port needs and the spec does not spell carries `# lit: <reason>` on its line.
+in the files. A literal the port needs and the spec does not spell carries `# lit: <reason>` on its line. A bridge has no Rust
+text (ADR 006): it names its model in scripts/oracle/model/ instead, `# model: optics.py`, whose literals stand in for the spec's.
 Files gen.py generates are checked against the spec's consts. The spec comes from the record (spec_facts.txt).
 """
+import ast
 import re
 import sys
 from pathlib import Path
@@ -61,6 +63,15 @@ def spec_literals(files):
     return by_fn, every
 
 
+def model_literals(name):
+    """The same two of a model's Python: a function may use its own floats and those outside every function."""
+    tree = ast.parse((HERE / "oracle" / "model" / name).read_text(encoding="utf-8"))
+    floats = lambda node: {M.bits(abs(x.value)) for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, float)}
+    fns = {x.name: floats(x) for x in tree.body if isinstance(x, ast.FunctionDef)}
+    outside = set().union(*(floats(x) for x in tree.body if not isinstance(x, ast.FunctionDef)))
+    return {fn: own | outside for fn, own in fns.items()}, outside.union(*fns.values())
+
+
 def ported_fn(cyr_fn, names):
     """The Rust fn a Cyrius fn is named after: the longest one its name ends with, after an underscore."""
     hits = [r for r in names if cyr_fn.endswith("_" + r)]
@@ -75,6 +86,10 @@ def check_module(name, text, spec=None):
     if spec is None and any(f not in R.FILES for f in files):
         return [f"{name}: `# spec:` names a file the spec has not: {files}"], set()
     by_fn, every = spec or spec_literals(files)
+    model = re.search(r"^# model: (\w+\.py)$", text, re.M)
+    if model:
+        by_fn, every = model_literals(model.group(1))
+        files = [model.group(1)]
     lits = cyr_literals(text)
     for n, fn, t, comment in lits:
         if re.match(r"lit: \S", comment):
@@ -113,7 +128,11 @@ def self_test():
     got, _ = check_module("case", cases[0][0])
     if len(got) != 1:
         raise SystemExit("literals --self-test: a file without a `# spec:` line passed")
-    print(f"literals --self-test: {len(cases) + 1} cases pass")
+    bridge = "# model: optics.py\nfn tara_optics_luminous_efficacy(x: f64): f64 {\n    return %s * x;\n}\n"
+    for text, want in (("683.0", 0), ("0.000000005", 0), ("683.002", 1), ("0.00000005", 1), ("12.92", 1)):   # the last is gamma's
+        if len(check_module("case", bridge % text)[0]) != want:
+            raise SystemExit(f"literals --self-test: a bridge's {text} is not judged by its model")
+    print(f"literals --self-test: {len(cases) + 6} cases pass")
     return 0
 
 
