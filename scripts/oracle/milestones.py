@@ -5,9 +5,9 @@ rust_test_ledger.py its tests. SSE's split across M3-M6 follows what each functi
 calls giant.rs, so it is M4's, and `timescales` calls hrdiag.rs's remnant_formation_time, so it is M5's.
 """
 
-# Module files whose part has landed; an SSE step as "sse:M3" … "sse:M6".
+# Module files whose part has landed; an SSE step as "sse:M3" … "sse:M6", and "M8" for the integration and doc tests.
 LANDED = ["constants.rs", "error.rs", "logging.rs", "lib.rs", "integration/mod.rs", "star.rs", "classification.rs",
-          "luminosity.rs", "atmosphere.rs", "spectral.rs", "bridge.rs", "nucleosynthesis.rs", "evolution.rs", "sse:M3", "sse:M4", "sse:M5", "sse:M6", "integration/soorat.rs"]
+          "luminosity.rs", "atmosphere.rs", "spectral.rs", "bridge.rs", "nucleosynthesis.rs", "evolution.rs", "sse:M3", "sse:M4", "sse:M5", "sse:M6", "integration/soorat.rs", "M8"]
 
 # What the Cyrius name of a file's public fn starts with (D4).
 PREFIX = {"sse.rs": "tara_sse_", "integration/soorat.rs": "tara_soorat_"}
@@ -37,7 +37,7 @@ def landed(file, name=""):
 
 def of_test(file, test, names):
     """(milestone, due) of a Rust test: its module's, or for sse.rs the latest of what it calls; an integration or doc test
-    is M8's, and due once everything it names has landed."""
+    is M8's."""
     if file == "src/sse.rs" and not test.startswith("doc "):
         steps = [SSE.get(n, "M3") for n in names]
         # `evolve_with` is the analytic path only without winds; any other options integrate.
@@ -46,6 +46,6 @@ def of_test(file, test, names):
         ms = max(steps, default="M3")
         return ms, f"sse:{ms}" in LANDED
     if file.startswith("tests/") or test.startswith("doc "):
-        return "M8", False
+        return "M8", "M8" in LANDED
     ms = FILES[file.removeprefix("src/")]
     return ms, file.removeprefix("src/") in LANDED

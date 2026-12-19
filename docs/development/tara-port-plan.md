@@ -577,3 +577,5 @@ Each model change lands with its own ADR, its own golden rows and its benchmark 
 - **2026-12-18, M0 is complete**: the scaffold, the oracle, probes P1–P7, the ledgers and the gates. `mc_fraction_tms`
   moved to M4 and `timescales` to M5, because of what they call (§4.1), and no upstream draft was needed (§10).
 - **2026-12-18, D19's layout** (P1): the private SSE blocks become named fields, not `*f64` blocks or accessors.
+- **2026-12-18, the port is complete**: M1 to M8 are done, with 360 of 360 public items and 212 of 212 tests. `VERSION` and the tag
+  wait for the maintainer (M8).

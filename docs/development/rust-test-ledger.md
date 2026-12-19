@@ -4,7 +4,7 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**200 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**212 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
@@ -15,7 +15,7 @@
 | M5 | 12 | 12 |
 | M6 | 22 | 22 |
 | M7 | 20 | 20 |
-| M8 | 12 | 0 |
+| M8 | 12 | 12 |
 
 | File | Test | Milestone | Ported by |
 |---|---|---|---|
@@ -219,15 +219,15 @@
 | `src/star.rs` | `sun_convenience` | M2 | `tests/star.tcyr:99` |
 | `src/star.rs` | `builder_auto_classifies` | M2 | `tests/star.tcyr:99` |
 | `src/star.rs` | `builder_override_class` | M2 | `tests/star.tcyr:99` |
-| `tests/integration.rs` | `crate_loads` | M8 | — |
-| `tests/integration.rs` | `sun_end_to_end` | M8 | — |
-| `tests/integration.rs` | `massive_star_cross_module` | M8 | — |
-| `tests/integration.rs` | `bridge_round_trips` | M8 | — |
-| `tests/integration.rs` | `spectral_pipeline` | M8 | — |
-| `tests/integration.rs` | `atmosphere_chain` | M8 | — |
-| `tests/integration.rs` | `magnitude_distance_consistency` | M8 | — |
-| `tests/integration.rs` | `sse_solar_evolution` | M8 | — |
-| `tests/integration.rs` | `sse_metallicity_consistency` | M8 | — |
-| `tests/integration.rs` | `sse_mass_ordering` | M8 | — |
-| `tests/integration.rs` | `sse_evolve_lifecycle` | M8 | — |
-| `src/sse.rs` | `doc 21` | M8 | — |
+| `tests/integration.rs` | `crate_loads` | M8 | `tests/integration.tcyr:14` |
+| `tests/integration.rs` | `sun_end_to_end` | M8 | `tests/integration.tcyr:14` |
+| `tests/integration.rs` | `massive_star_cross_module` | M8 | `tests/integration.tcyr:37` |
+| `tests/integration.rs` | `bridge_round_trips` | M8 | `tests/integration.tcyr:54` |
+| `tests/integration.rs` | `spectral_pipeline` | M8 | `tests/integration.tcyr:73` |
+| `tests/integration.rs` | `atmosphere_chain` | M8 | `tests/integration.tcyr:88` |
+| `tests/integration.rs` | `magnitude_distance_consistency` | M8 | `tests/integration.tcyr:105` |
+| `tests/integration.rs` | `sse_solar_evolution` | M8 | `tests/integration.tcyr:119` |
+| `tests/integration.rs` | `sse_metallicity_consistency` | M8 | `tests/integration.tcyr:119` |
+| `tests/integration.rs` | `sse_mass_ordering` | M8 | `tests/integration.tcyr:119` |
+| `tests/integration.rs` | `sse_evolve_lifecycle` | M8 | `tests/integration.tcyr:185` |
+| `src/sse.rs` | `doc 21` | M8 | `tests/integration.tcyr:223` |

@@ -1,0 +1,155 @@
+# star_basics.cyr — stars made, classified and looked at: 1.1.0's examples/star_basics.rs.
+#
+#   cyrius build docs/examples/star_basics.cyr build/star_basics && ./build/star_basics
+#
+# It prints star_basics.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/tara.cyr"
+include "docs/examples/print.cyr"
+
+# Says `star`'s class, as "Classification: G2V".
+fn say_class(star: *TaraStar): i64 {
+    var mk: TaraBuf;
+    tara_buf_init(&mk, 0);
+    say("Classification: ");
+    if (tara_format_classification(&mk, star.temperature_k, star.luminosity_class) == TARA_ERR_NONE) {
+        var k = 0;
+        while (k < mk.len) {
+            _say_byte(load8(mk.ptr + k));
+            k = k + 1;
+        }
+    }
+    tara_buf_drop(&mk);
+    return end_line();
+}
+
+# Says how long it burns hydrogen.
+fn say_lifetime(star: *TaraStar): i64 {
+    say("Main-sequence lifetime: ");
+    say_power(tara_main_sequence_lifetime(star.mass_solar), 2, 0);
+    say(" yr");
+    return end_line();
+}
+
+# Says what it leaves.
+fn say_remnant(star: *TaraStar): i64 {
+    say("Remnant type: ");
+    say_variant(&tara_remnant_type_to_json, tara_remnant_type(star.mass_solar));
+    return end_line();
+}
+
+var temperatures: f64[7] = {35000.0, 15000.0, 8000.0, 6500.0, 5772.0, 4500.0, 3000.0};
+var distances: f64[4] = {1.0, 10.0, 100.0, 1000.0};
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    var why: TaraError;
+    var text: TaraBuf;
+    tara_error_init(&why, 0);
+    tara_buf_init(&text, 0);
+
+    # The Sun, by its own constructor.
+    var sun: TaraStar;
+    if (tara_star_sun(&sun, &why) != TARA_ERR_NONE) { return 1; }
+    say("=== The Sun ===");
+    end_line();
+    say_class(&sun);
+    say("Temperature: ");
+    say_number(sun.temperature_k);
+    say(" K");
+    end_line();
+    say("Luminosity: ");
+    say_fixed(sun.luminosity_solar, 2, 0, 0);
+    say(" L_sun");
+    end_line();
+    var abs_mag: f64 = tara_absolute_bolometric_magnitude(sun.luminosity_solar);
+    say("Absolute magnitude: ");
+    say_fixed(abs_mag, 2, 0, 0);
+    end_line();
+    say_lifetime(&sun);
+    say("Evolutionary phase: ");
+    say_variant(&tara_evolutionary_phase_to_json, tara_evolutionary_phase(sun.mass_solar, sun.age_years));
+    end_line();
+    say_remnant(&sun);
+
+    # A massive star, by the builder.
+    end_line();
+    say("=== Rigel (approximation) ===");
+    end_line();
+    var b: TaraStarBuilder;
+    var rigel: TaraStar;
+    tara_star_builder(&b, 21.0, 78.9, 12100.0, 120000.0, 8000000.0);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_IA);
+    tara_star_builder_metallicity(&b, -0.06);
+    if (tara_star_builder_build(&b, &rigel, &why) != TARA_ERR_NONE) { return 1; }
+    say_class(&rigel);
+    say("Mass: ");
+    say_fixed(rigel.mass_solar, 1, 0, 0);
+    say(" M_sun");
+    end_line();
+    say_lifetime(&rigel);
+    say_remnant(&rigel);
+
+    # A red dwarf.
+    end_line();
+    say("=== Proxima Centauri (approximation) ===");
+    end_line();
+    var proxima: TaraStar;
+    tara_star_builder(&b, 0.122, 0.154, 3042.0, 0.0017, 4850000000.0);
+    tara_star_builder_luminosity_class(&b, TARA_LUMINOSITY_CLASS_V);
+    if (tara_star_builder_build(&b, &proxima, &why) != TARA_ERR_NONE) { return 1; }
+    say_class(&proxima);
+    say_lifetime(&proxima);
+    say("(Much longer than the age of the universe!)");
+    end_line();
+
+    # The class a temperature has.
+    end_line();
+    say("=== Auto-classification ===");
+    end_line();
+    var k = 0;
+    while (k < 7) {
+        var t: f64 = temperatures[k];
+        say_fixed(t, 0, 8, 0);
+        say(" K → ");
+        say_variant(&tara_spectral_class_to_json, tara_spectral_class_from_temperature(t));
+        say_number(f64_from(tara_spectral_subclass(t)));
+        end_line();
+        k = k + 1;
+    }
+
+    # How bright the Sun is from afar.
+    end_line();
+    say("=== Distance ===");
+    end_line();
+    k = 0;
+    while (k < 4) {
+        say("Sun at ");
+        say_fixed(distances[k], 0, 6, 0);
+        say(" pc: apparent mag = ");
+        say_fixed(tara_apparent_magnitude(abs_mag, distances[k]), 2, 0, 1);
+        end_line();
+        k = k + 1;
+    }
+
+    # A star there cannot be: the builder says why.
+    end_line();
+    say("=== A star that is refused ===");
+    end_line();
+    tara_star_builder(&b, -1.0, 1.0, 5772.0, 1.0, 0.0);
+    if (tara_star_builder_build(&b, &sun, &why) == TARA_ERR_NONE) { return 1; }
+    if (tara_error_display(&why, &text) != TARA_ERR_NONE) { return 1; }
+    k = 0;
+    while (k < text.len) {
+        _say_byte(load8(text.ptr + k));
+        k = k + 1;
+    }
+    end_line();
+    tara_buf_drop(&text);
+    tara_error_drop(&why);
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

@@ -8,18 +8,27 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 
 ## Status
 
-**Tara is being ported from Rust to Cyrius. Every public item of 1.1.0 now has its Cyrius
-counterpart; what is left is the release.** It ships as 2.0.0. Progress is in
-[`state.md`](docs/development/state.md), and the [port plan](docs/development/tara-port-plan.md) says what comes when.
+**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius. It is complete and not released yet.** It has every public item,
+test, benchmark and example of 1.1.0, and every transcendental is correctly rounded, so results are the same on every target.
 
-Until then, use the Rust crate. 1.1.0 is the final Rust release; it stays on crates.io and receives no new features.
+1.1.0 is the final Rust release. It stays on crates.io and receives no new features.
+
+## Use it
 
 ```toml
-[dependencies]
-tara = { version = "1.1.0", features = ["soorat-compat"] }
+[deps.tara]
+git = "https://github.com/MacCracken/tara.git"
+tag = "2.0.0"
+modules = ["dist/tara.cyr"]
 ```
 
-The modules and features below are 1.1.0's, which is the port's functional spec.
+```cyrius
+var sun: TaraStellarState;
+tara_sse_evolve(&sun, 1.0, TARA_Z_SUN, 4600000000.0);        # 1 solar mass, solar metals, today: 5,753 K
+```
+
+- [Getting started](docs/guides/getting-started.md), and three runnable [examples](docs/examples/)
+- [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
 
 ## Modules
 
@@ -35,20 +44,13 @@ The modules and features below are 1.1.0's, which is the port's functional spec.
 | `atmosphere` | Opacity, radiative transfer, limb darkening |
 | `luminosity` | Magnitude and distance calculations |
 | `bridge` | Cross-crate primitive-value conversions (falak, prakash, tanmatra) |
-| `integration::soorat` | Visualization structs and SSE evolution tracks for soorat rendering (feature-gated) |
+| `soorat` | Visualization structs, colours and SSE evolution tracks for soorat rendering |
 
 ## Features
 
-| Feature | What it enables |
-|---------|----------------|
-| `soorat-compat` | Soorat visualization integration |
-| `logging` | Tracing-based logging via `tracing-subscriber` |
-| `optics` | Reserved for a future prakash bridge (no-op today) |
-| `thermal` | Reserved for a future ushma bridge (no-op today) |
-| `nuclear` | Reserved for a future kimiya bridge (no-op today) |
-
-In 2.0.0, `soorat-compat` is part of the one core bundle, `logging` becomes the build flag `-D TARA_LOGGING`, and the
-three reserved names stay reserved until the port is complete.
+Everything is in one bundle, and a program carries only what it calls. Log events are compiled in with `-D TARA_LOGGING`, through
+the stdlib's sakshi, at the level `TARA_LOG` asks for. The names `optics`, `thermal` and `nuclear` are reserved for bridges to prakash,
+ushma and kimiya, planned for 2.1.
 
 ## Consumers
 
@@ -60,10 +62,10 @@ See [CLAUDE.md](CLAUDE.md) for development process, conventions, and work loop.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ```sh
-cyrius deps                             # resolve dependencies (vendors lib/)
-cyrius build src/main.cyr build/tara    # compile
-cyrius test                             # run the suites
-cyrius audit                            # fmt, lint, docs, tests, bench
+cyrius deps                                     # resolve dependencies (vendors lib/)
+python3 -I -B scripts/oracle/gen.py --write .   # write the golden corpus the tests replay
+cyrius test                                     # run the suites
+bash scripts/gates.sh                           # every gate, on three targets: what CI runs
 ```
 
 ## Citation

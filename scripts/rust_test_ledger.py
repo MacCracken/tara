@@ -34,7 +34,7 @@ def spec_tests():
     """[(file, test, milestone, due)], in the spec's order."""
     used = R.test_names_used()
     out = [(f, t, *MS.of_test(f, t, used[f][t])) for f, t in R.tests()]
-    return out + [(f, f"doc {n}", "M8", False) for f, n, info in R.doc_tests() if info != "ignore"]
+    return out + [(f, f"doc {n}", *MS.of_test(f, f"doc {n}", ())) for f, n, info in R.doc_tests() if info != "ignore"]
 
 
 def markers(texts):

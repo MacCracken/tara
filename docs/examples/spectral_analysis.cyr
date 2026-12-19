@@ -1,0 +1,109 @@
+# spectral_analysis.cyr — a black body's spectrum, Doppler shifts and line profiles: 1.1.0's
+# examples/spectral_analysis.rs.
+#
+#   cyrius build docs/examples/spectral_analysis.cyr build/spectral_analysis && ./build/spectral_analysis
+#
+# It prints spectral_analysis.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/tara.cyr"
+include "docs/examples/print.cyr"
+
+var velocities: f64[6] = {-300000.0, -100000.0, 0.0, 100000.0, 300000.0, 100000000.0};
+
+# Says how wide heat makes a line for atoms of one mass, after `label`.
+fn say_broadening(label: cstring, sigma: f64): i64 {
+    say(label);
+    say_power(sigma, 4, 0);
+    say(" m = ");
+    say_fixed(sigma * 1000000000000.0, 4, 0, 0);
+    say(" pm");
+    return end_line();
+}
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    var sun: TaraStar;
+    if (tara_star_sun(&sun, 0) != TARA_ERR_NONE) { return 1; }
+
+    say("=== Solar Blackbody Spectrum ===");
+    end_line();
+    say_right("λ (nm)", 10);
+    say(" ");
+    say_right("B(λ,T) (W/sr/m³)", 15);
+    end_line();
+    var k = 200;
+    while (k <= 1200) {
+        var wave: f64 = f64_from(k);
+        say_fixed(wave, 0, 10, 0);
+        say(" ");
+        say_power(tara_planck_radiance_nm(wave, sun.temperature_k), 4, 15);
+        end_line();
+        k = k + 100;
+    }
+    end_line();
+    say("Wien peak wavelength: ");
+    say_fixed(TARA_WIEN_B_NM / sun.temperature_k, 1, 0, 0);
+    say(" nm");
+    end_line();
+
+    end_line();
+    say("=== Doppler Shifts (H-alpha 656.3 nm) ===");
+    end_line();
+    var h_alpha: f64 = 656.3;
+    k = 0;
+    while (k < 6) {
+        var v: f64 = velocities[k];
+        say("v = ");
+        say_fixed(v, 0, 12, 1);
+        say(" m/s → classical: ");
+        say_fixed(tara_doppler_shift(h_alpha, v), 3, 8, 0);
+        say(" nm, relativistic: ");
+        say_fixed(tara_doppler_shift_relativistic(h_alpha, v), 3, 8, 0);
+        say(" nm");
+        end_line();
+        k = k + 1;
+    }
+
+    end_line();
+    say("=== Thermal Broadening ===");
+    end_line();
+    var line: f64 = 0.0000006563;
+    say_broadening("H-alpha broadening (hydrogen): σ = ", tara_thermal_broadening(line, sun.temperature_k, TARA_AMU));
+    say_broadening("H-alpha broadening (iron):     σ = ",
+      tara_thermal_broadening(line, sun.temperature_k, 55.845 * TARA_AMU));
+    say("(Heavier atoms have narrower thermal lines)");
+    end_line();
+
+    end_line();
+    say("=== Line Profile Comparison (centered at 656.3 nm) ===");
+    end_line();
+    var sigma: f64 = 0.01;
+    var gamma: f64 = 0.005;
+    say_right("Δλ (nm)", 10);
+    say(" ");
+    say_right("Gaussian", 12);
+    say(" ");
+    say_right("Lorentzian", 12);
+    say(" ");
+    say_right("Voigt", 12);
+    end_line();
+    k = -10;
+    while (k <= 10) {
+        var step: f64 = f64_from(k);
+        var lam: f64 = h_alpha + step * 0.005;
+        say_fixed(lam - h_alpha, 4, 10, 1);
+        say(" ");
+        say_fixed(tara_gaussian_profile(lam, h_alpha, sigma), 4, 12, 0);
+        say(" ");
+        say_fixed(tara_lorentzian_profile(lam, h_alpha, gamma), 4, 12, 0);
+        say(" ");
+        say_fixed(tara_pseudo_voigt_profile(lam, h_alpha, sigma, gamma), 4, 12, 0);
+        end_line();
+        k = k + 1;
+    }
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

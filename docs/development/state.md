@@ -28,10 +28,22 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M4: SSE's giant branch and timescales. **M4 is complete** | done 2026-12-18 (ad86e38) |
 | M5: `hrdiag` and constant-mass evolution. **M5 is complete** | done 2026-12-18 (bb6dd6a) |
 | M6: evolution with winds, and the model of a metallicity. **M6 is complete**, and SSE with it | done 2026-12-18 (97feb2f) |
-| M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18, awaiting the maintainer's commit |
-| M8: the release | next |
+| M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18 (2b5174b) |
+| M8: the release's parts | done 2026-12-18, awaiting the maintainer's commit |
+| 2.0.0 itself: `VERSION`, the tag, the recipe | awaiting the maintainer's word |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M8, 2026-12-18
+
+- **All 212 of 1.1.0's tests are accounted for.** `tests/integration.tcyr` has its 11 integration tests and its documentation's
+  example, on `dist/tara.cyr` as a consumer takes it. The gate on the ledger is now `--complete`.
+- **The three examples** (`docs/examples/`) print what the accurate model computes, to the byte, and the gates hold them to it on three
+  targets. They share `print.cyr`, Rust's number formats from a double's exact digits, which agreed with Python's on 4,818 numbers
+  chosen for their ties, carries and extremes.
+- **`docs/guides/migration-2.0.md`**, from ADR 002. Every block of code in it and in the README was compiled and run in a project that
+  takes tara as a dependency, and the links gate now also checks that each tara name they use is in the bundle.
+- **No change to the library**: `src/` and `dist/` are M7's, so there are no new benchmarks and no fault run.
 
 ### M7, 2026-12-18
 
@@ -292,9 +304,9 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ## Tests
 
-Fourteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `logging`, and `parity`. The last two replay the golden corpus (446 and 136,230 rows). One
-fuzz harness. The Rust test ledger stands at 200 of 212 (200 unit, 11 integration, 1 doc).
+Fifteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `logging`, and `parity`. The last two replay the golden corpus (446 and 136,230 rows). One
+fuzz harness. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -306,6 +318,13 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M8, the release: the 11 integration tests and the doc test, which bring the ledger to 212 of 212; the three examples as
-`docs/examples/*.cyr` with their expected output; `docs/guides/migration-2.0.md`, written from ADR 002; and the zugot recipe.
-`VERSION` becomes 2.0.0 only with the maintainer's word.
+The release, on the maintainer's word:
+
+1. `VERSION` becomes 2.0.0, `cyrius distlib` writes it into the bundle, and the CHANGELOG's `[Unreleased]` becomes `[2.0.0]` with the date.
+   The README, the roadmap and this file say that it is out.
+2. The gates run, and the maintainer commits and pushes the tag `2.0.0`. `release.yml` runs the gates again and publishes the tarball.
+3. The zugot recipe moves from the Rust crate to that tarball, whose checksum exists only then, and tara's entries in
+   `agnosticos/docs/applications/libs/` and `vidya/content/cyrius/ecosystem.cyml` say it is Cyrius.
+4. crates.io gets a notice that 1.1.0 is the last Rust release (D16).
+
+Then 2.0.x: the post-release audit, after which the maintainer deletes `rust-old/`.

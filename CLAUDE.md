@@ -48,7 +48,7 @@ python3 -I -B scripts/oracle/gen.py --write .
 ```
 
 Generated files are never edited by hand: `src/constants.cyr`, `src/sse_data.cyr`, `tests/parity_const.cyr`,
-`scripts/oracle/spec_facts.txt`, `scripts/oracle/digests.txt`, `docs/development/rust-test-ledger.md` and `dist/`. Tools read the Rust spec only through
+`scripts/oracle/spec_facts.txt`, `scripts/oracle/digests.txt`, `docs/examples/*.expected`, `docs/development/rust-test-ledger.md` and `dist/`. Tools read the Rust spec only through
 `rustsrc.py`'s recorded facts, never directly.
 
 ## Development Process
@@ -198,7 +198,7 @@ docs/:
   architecture/overview.md — module map, data flow, consumers
   adr/NNN-title.md — architectural decision records
   guides/ — task-oriented how-tos
-  examples/ — runnable Cyrius examples (M8)
+  examples/ — runnable Cyrius examples, each with its `.expected`, which `gen.py` writes
 rust-old/ — the Rust 1.1.0 crate: the functional spec, read as text
 ```
 

@@ -1,0 +1,37 @@
+=== The Sun ===
+Classification: G2V
+Temperature: 5772 K
+Luminosity: 1.00 L_sun
+Absolute magnitude: 4.74
+Main-sequence lifetime: 1.00e10 yr
+Evolutionary phase: MainSequence
+Remnant type: WhiteDwarf
+
+=== Rigel (approximation) ===
+Classification: B8Ia
+Mass: 21.0 M_sun
+Main-sequence lifetime: 3.53e6 yr
+Remnant type: NeutronStar
+
+=== Proxima Centauri (approximation) ===
+Classification: M4V
+Main-sequence lifetime: 6.70e11 yr
+(Much longer than the age of the universe!)
+
+=== Auto-classification ===
+   35000 K → O7
+   15000 K → B7
+    8000 K → A8
+    6500 K → F6
+    5772 K → G2
+    4500 K → K4
+    3000 K → M4
+
+=== Distance ===
+Sun at      1 pc: apparent mag = -0.26
+Sun at     10 pc: apparent mag = +4.74
+Sun at    100 pc: apparent mag = +9.74
+Sun at   1000 pc: apparent mag = +14.74
+
+=== A star that is refused ===
+invalid parameter: mass_solar must be finite and positive, got -1

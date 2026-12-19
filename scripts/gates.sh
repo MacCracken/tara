@@ -117,10 +117,10 @@ beside literals '^literals --check: .* 0 problems$' $PY scripts/literals.py --ch
 beside surface-self-test 'ok \(' $PY scripts/surface_parity.py --self-test
 beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py .
 beside test-ledger-self-test 'ok \(' $PY scripts/rust_test_ledger.py --self-test
-beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --check
+beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --complete
 beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
 beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
-beside doc-links '^doc links: .* 0 broken$' $PY scripts/doc_links.py .
+beside doc-links '^doc links: .* 0 broken, [1-9][0-9]* names, 0 unknown$' $PY scripts/doc_links.py .
 # Hurley's Fortran is measured, not gated, but for the stellar types (ADR 005). It needs gfortran and its sources, which
 # fetch.py downloads once at pinned hashes, so it runs where both are.
 if ! command -v gfortran > /dev/null; then
@@ -167,6 +167,23 @@ for t in elf aarch64 pe; do
 done
 n=$(warnings "$OUT/steps/build.out")
 [ "$n" -eq 0 ] || fail "build ($n warnings)"
+# The examples, on the bundle as a consumer builds them: no warning, and on each target the output the model gives.
+for e in star_basics spectral_analysis nucleosynthesis; do
+    for t in elf aarch64 pe; do
+        case $t in
+            elf) flag=() how=() ;;
+            aarch64) flag=(--aarch64) how=(qemu-aarch64) ;;
+            pe) flag=(--win) how=(wine) ;;
+        esac
+        run "example-$e-$t-build" 'OK \(' cyrius build "${flag[@]}" "docs/examples/$e.cyr" "build/gates/$e-$t"
+        n=$(warnings "$OUT/steps/example-$e-$t-build.out")
+        [ "$n" -eq 0 ] || fail "example-$e-$t-build ($n warnings)"
+        run "example-$e-$t" '.' "${how[@]}" "build/gates/$e-$t"
+        if ! diff <(tr -d '\r' < "$OUT/steps/example-$e-$t.out") "docs/examples/$e.expected" > "$OUT/steps/example-$e-$t.diff"; then
+            fail "example-$e-$t (its output is not docs/examples/$e.expected)" "$OUT/steps/example-$e-$t.diff"
+        fi
+    done
+done
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)

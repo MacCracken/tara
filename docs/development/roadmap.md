@@ -1,9 +1,9 @@
 # Tara Roadmap
 
-> **The port to Cyrius is under way** (M0 began 2026-12-18). 1.1.0 is the final Rust release; it stays on crates.io and
-> receives no new features. The plan of record is [`tara-port-plan.md`](tara-port-plan.md), and progress is in
-> [`state.md`](state.md). Nothing below 2.0.0 folds into the port (D14): each model change lands afterwards with its own
-> ADR, golden rows and benchmark numbers.
+> **The port to Cyrius is complete, and 2.0.0 is next to be released** ([`state.md`](state.md)). 1.1.0 is the final Rust
+> release; it stays on crates.io and receives no new features. The port's plan of record is
+> [`tara-port-plan.md`](tara-port-plan.md). Nothing below 2.0.0 was folded into the port (D14): each model change lands
+> afterwards with its own ADR, golden rows and benchmark numbers.
 
 ## Completed
 
@@ -38,7 +38,7 @@ Everything 1.1.0 does, at correctly rounded accuracy, f64 only.
 | M5 | `hrdiag` and constant-mass evolution |
 | M6 | The winds integrator |
 | M7 | soorat structs |
-| M8 | Release |
+| M8 | Release: the integration tests, the examples, the migration guide |
 
 ## 2.0.x
 

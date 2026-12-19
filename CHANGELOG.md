@@ -6,8 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/tara-port-plan.md)). `VERSION` stays at 1.1.0
-until the release milestone.
+The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/tara-port-plan.md)). Everything 1.1.0 has is in it.
+
+### Breaking
+
+tara is a Cyrius library now. [The migration guide](docs/guides/migration-2.0.md) says what each part of the Rust crate became, and
+[ADR 002](docs/adr/002-port-api-divergences.md) lists every difference. In short:
+
+- It is taken as `dist/tara.cyr`, from Cyrius 6.7.21 on. Functions are `tara_*`, types `Tara*`, constants and variants `TARA_*`.
+- A fallible function returns a `TARA_ERR_*` code and fills its result through a pointer. Nothing in the library aborts.
+- `Vec` and `String` fields are `TaraBuf`s: a record that has one is made with its `_init` and freed with its `_drop`.
+- Logging reads `TARA_LOG`, not `RUST_LOG`, and is compiled in with `-D TARA_LOGGING`.
+- `Debug` text and `From<std::io::Error>` are gone.
+- Results differ from 1.1.0's in their last digits, because every transcendental is correctly rounded.
+- It is slower: 47 of the 57 benchmarks take 4 to 24 times 1.1.0's time ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
 
 ### Added
 
@@ -52,6 +64,9 @@ until the release milestone.
   of temperatures, in the core bundle (D5). 1,281 golden rows, all bit-identical. With it every public item of 1.1.0 has
   its counterpart (360 of 360), and each of its 57 benches a twin; 200 of its 212 tests are accounted for, and the other 12 are
   the integration and documentation tests of M8.
+- **M8, the release's parts**: 1.1.0's integration tests and its documentation's example, run on the bundle as a consumer takes it
+  (`tests/integration.tcyr`), which accounts for all 212 of its tests; its three examples (`docs/examples/`), whose output the gates
+  compare with the accurate model's on three targets; and the migration guide.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

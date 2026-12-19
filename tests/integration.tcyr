@@ -1,0 +1,253 @@
+# integration.tcyr — tara from outside: 1.1.0's integration tests and its documentation's example, on the bundle a
+# consumer takes, dist/tara.cyr.
+
+include "dist/tara.cyr"
+include "tests/close.cyr"
+
+# 1 when a name's JSON is `want`, with its quotes.
+#must_use
+fn says(out: *TaraBuf, want: cstring): i64 {
+    return out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1;
+}
+
+# The Sun, built and looked at by every module.
+# rust tests/integration.rs: crate_loads, sun_end_to_end
+fn the_sun() {
+    test_group("the Sun, end to end");
+    var sun: TaraStar;
+    assert_eq(tara_star_sun(&sun, 0), TARA_ERR_NONE, "the bundle loads, and builds it");
+    assert_eq(sun.spectral_class, TARA_SPECTRAL_CLASS_G, "class G");
+    assert_eq(sun.spectral_subclass, 2, "subclass 2");
+    assert_eq(sun.luminosity_class, TARA_LUMINOSITY_CLASS_V, "on the main sequence");
+    var mk: TaraBuf;
+    tara_buf_init(&mk, 0);
+    assert_eq(tara_format_classification(&mk, sun.temperature_k, sun.luminosity_class), TARA_ERR_NONE, "written out");
+    assert_eq(says(&mk, "G2V"), 1, "... G2V");
+    tara_buf_drop(&mk);
+    var l: f64 = tara_luminosity_solar(sun.radius_solar, sun.temperature_k);
+    assert_eq(close(l, 1.0, 0.02), 1, "its radius and temperature give its luminosity");
+    var m_bol: f64 = tara_absolute_bolometric_magnitude(l);
+    assert_eq(close(m_bol, 4.74, 0.1), 1, "... and its magnitude");
+    var phase = tara_evolutionary_phase(sun.mass_solar, sun.age_years);
+    assert_eq(phase, TARA_EVOLUTIONARY_PHASE_MAIN_SEQUENCE, "at its age it burns hydrogen");
+    assert_eq(tara_remnant_type(sun.mass_solar), TARA_REMNANT_TYPE_WHITE_DWARF, "and will leave a white dwarf");
+    return 0;
+}
+
+# rust tests/integration.rs: massive_star_cross_module
+fn a_massive_star() {
+    test_group("a massive star");
+    var b: TaraStarBuilder;
+    var star: TaraStar;
+    tara_star_builder(&b, 30.0, 10.0, 35000.0, 200000.0, 3000000.0);
+    assert_eq(tara_star_builder_build(&b, &star, 0), TARA_ERR_NONE, "30 solar masses at 35,000 K");
+    assert_eq(star.spectral_class, TARA_SPECTRAL_CLASS_O, "class O");
+    var life: f64 = tara_main_sequence_lifetime(star.mass_solar);
+    assert(life < 100000000.0, "gone within a hundred million years");
+    assert_eq(tara_remnant_type(star.mass_solar), TARA_REMNANT_TYPE_BLACK_HOLE, "it leaves a black hole");
+    var region = tara_hr_region(star.temperature_k, star.luminosity_solar);
+    assert_eq(region, TARA_HR_REGION_SUPERGIANT, "a supergiant on the HR diagram");
+    assert_eq(tara_dominant_process(30000000.0), TARA_FUSION_PROCESS_CNO_CYCLE, "its core burns by the CNO cycle");
+    return 0;
+}
+
+# rust tests/integration.rs: bridge_round_trips
+fn bridges() {
+    test_group("bridges");
+    var x: f64 = tara_stellar_mass_solar_to_mu(1.0);
+    assert(x > 100000000000000000000.0, "falak's gravitational parameter");
+    x = tara_temperature_to_peak_wavelength_nm(5772.0);
+    assert_eq(close(x, 502.0, 5.0), 1, "prakash's peak wavelength");
+    var log_g: f64 = tara_log_surface_gravity(1.0, 1.0);
+    x = tara_surface_gravity_to_limb_darkening(log_g);
+    assert(x > 0.4 && x < 0.7, "... and limb darkening");
+    x = tara_composition_to_lifetime_scale(0.74);
+    assert_eq(close(x, 1.0, 0.01), 1, "tanmatra's lifetime scale");
+    x = tara_core_temp_to_cno_fraction(15700000.0);
+    assert(x < 0.5, "... and CNO share: the Sun's core is the pp chain's");
+    x = tara_luminosity_class_to_abs_magnitude(TARA_LUMINOSITY_CLASS_V);
+    assert_eq(close(x, 5.0, 0.1), 1, "a main-sequence star's magnitude");
+    return 0;
+}
+
+# rust tests/integration.rs: spectral_pipeline
+fn a_line() {
+    test_group("a spectral line");
+    var h_alpha: f64 = 656.3;
+    var x: f64 = tara_planck_radiance_nm(h_alpha, 5772.0);
+    assert(x > 0.0, "the Sun shines at H-alpha");
+    x = tara_doppler_shift(h_alpha, 100000.0);
+    assert(x > h_alpha, "a star that recedes is redder");
+    x = tara_thermal_broadening(0.0000006563, 5772.0, TARA_AMU);
+    assert(x > 0.0 && x < 0.000000001, "heat broadens the line");
+    x = tara_pseudo_voigt_profile(h_alpha, h_alpha, 0.01, 0.005);
+    assert(x > 0.0, "... whose profile peaks at its centre");
+    return 0;
+}
+
+# rust tests/integration.rs: atmosphere_chain
+fn an_atmosphere() {
+    test_group("an atmosphere");
+    var t_eff: f64 = tara_effective_temperature(TARA_L_SUN, TARA_R_SUN);
+    assert_eq(close(t_eff, 5772.0, 10.0), 1, "the Sun's temperature");
+    var log_g: f64 = tara_log_surface_gravity(1.0, 1.0);
+    assert_eq(close(log_g, 4.44, 0.02), 1, "... and gravity");
+    var t23: f64 = tara_grey_atmosphere_temperature(t_eff, 2.0 / 3.0);
+    assert_eq(close(t23, t_eff, 1.0), 1, "at an optical depth of 2/3 it is as hot as it looks");
+    var kappa: f64 = tara_electron_scattering_opacity(0.74);
+    assert_eq(close(kappa, 0.348, 0.01), 1, "electrons scatter");
+    var g_cgs: f64 = _tara_pow(10.0, log_g);
+    var h: f64 = tara_scale_height(t_eff, 1.3, g_cgs / 100.0);
+    assert(h > 100000.0 && h < 300000.0, "it is some hundred kilometres deep");
+    return 0;
+}
+
+# rust tests/integration.rs: magnitude_distance_consistency
+fn magnitudes() {
+    test_group("magnitudes and distance");
+    var abs_mag: f64 = tara_absolute_bolometric_magnitude(1.0);
+    var app: f64 = tara_apparent_magnitude(abs_mag, 10.0);
+    assert_eq(close(app, abs_mag, 0.0000000000000002), 1, "at ten parsecs the two are one");
+    app = tara_apparent_magnitude(abs_mag, 100.0);
+    assert_eq(close(app - abs_mag, 5.0, 0.0000000001), 1, "at a hundred they are five apart");
+    var l: f64 = tara_luminosity_from_abs_bol_mag(abs_mag);
+    var back: f64 = tara_absolute_bolometric_magnitude(l);
+    assert_eq(close(back, abs_mag, 0.0000000001), 1, "a magnitude's luminosity has that magnitude");
+    return 0;
+}
+
+# rust tests/integration.rs: sse_solar_evolution, sse_metallicity_consistency, sse_mass_ordering
+fn the_main_sequence() {
+    test_group("the main sequence");
+    var z: f64 = TARA_Z_SUN;
+    var zams: TaraZamsProperties;
+    tara_sse_zams_properties(&zams, 1.0, z);
+    assert(zams.luminosity_solar > 0.5 && zams.luminosity_solar < 1.0, "the young Sun is fainter");
+    assert(zams.radius_solar > 0.7 && zams.radius_solar < 1.2, "... about as large");
+    assert(zams.temperature_k > 5000.0 && zams.temperature_k < 6500.0, "... and as hot");
+    var life: f64 = tara_sse_ms_lifetime(1.0, z);
+    assert(life > 8000000000.0 && life < 13000000000.0, "it lasts ten billion years");
+    var mid: TaraMsProperties;
+    tara_sse_ms_properties(&mid, 1.0, z, life * 0.5);
+    var l_tms: f64 = tara_sse_tms_luminosity(1.0, z);
+    var r_tms: f64 = tara_sse_tms_radius(1.0, z);
+    assert(mid.luminosity_solar >= zams.luminosity_solar && mid.luminosity_solar <= l_tms, "halfway it is in between");
+    assert(l_tms > zams.luminosity_solar && r_tms >= zams.radius_solar, "at the end it is brighter and larger");
+
+    var masses: f64[6];
+    masses[0] = 0.5;
+    masses[1] = 1.0;
+    masses[2] = 2.0;
+    masses[3] = 5.0;
+    masses[4] = 10.0;
+    masses[5] = 20.0;
+    var bad = 0;
+    var k = 0;
+    while (k < 5) {
+        var low: f64 = tara_sse_zams_luminosity(masses[k], 0.001);
+        var high: f64 = tara_sse_zams_luminosity(masses[k], 0.02);
+        if (k != 2 && low <= high) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "stars of few metals are brighter");
+    var t_low: f64 = tara_sse_ms_lifetime(1.0, 0.001);
+    assert(t_low < life, "... and burn out sooner");
+    k = 0;
+    while (k < 5) {
+        var a: f64 = tara_sse_zams_luminosity(masses[k], z);
+        var b: f64 = tara_sse_zams_luminosity(masses[k + 1], z);
+        if (b <= a) { bad = bad + 1; }
+        a = tara_sse_tms_luminosity(masses[k], z);
+        b = tara_sse_tms_luminosity(masses[k + 1], z);
+        if (b <= a) { bad = bad + 1; }
+        a = tara_sse_ms_lifetime(masses[k], z);
+        b = tara_sse_ms_lifetime(masses[k + 1], z);
+        if (b >= a) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "the heavier the brighter, at both ends, and the shorter-lived");
+    return 0;
+}
+
+# The luminosity and the radius of the star `at` looked at last.
+var light: f64[1] = {0.0};
+var size: f64[1] = {0.0};
+
+# The phase a star of solar metallicity is in at an age, its luminosity in `light` and its radius in `size`.
+fn at(mass: f64, age: f64): i64 {
+    var s: TaraStellarState;
+    tara_sse_evolve(&s, mass, TARA_Z_SUN, age);
+    light[0] = s.luminosity_solar;
+    size[0] = s.radius_solar;
+    return s.phase;
+}
+
+# rust tests/integration.rs: sse_evolve_lifecycle
+fn a_life() {
+    test_group("a star's life");
+    var ms: f64 = tara_sse_ms_lifetime(1.0, TARA_Z_SUN);
+    var bgb: f64 = tara_sse_t_bgb(1.0, TARA_Z_SUN);
+    bgb = bgb * 1000000.0;
+    var l_zams: f64 = tara_sse_zams_luminosity(1.0, TARA_Z_SUN);
+    var l_tms: f64 = tara_sse_tms_luminosity(1.0, TARA_Z_SUN);
+    assert_eq(at(1.0, ms * 0.1), TARA_SSE_PHASE_MAIN_SEQUENCE, "early on the main sequence");
+    assert(light[0] > 0.0, "... it shines");
+    assert_eq(at(1.0, ms * 0.5), TARA_SSE_PHASE_MAIN_SEQUENCE, "halfway");
+    assert(light[0] >= l_zams && light[0] <= l_tms, "... between its first light and its last");
+    assert_eq(at(1.0, ms + (bgb - ms) * 0.5), TARA_SSE_PHASE_HERTZSPRUNG_GAP, "past it, the gap");
+    assert(light[0] > l_tms, "... brighter");
+    assert_eq(at(1.0, bgb * 1.01), TARA_SSE_PHASE_RED_GIANT_BRANCH, "then a red giant");
+    assert(size[0] > 1.5, "... and large");
+    assert_eq(at(1.0, 100000000000.0), TARA_SSE_PHASE_WHITE_DWARF, "in the end a white dwarf");
+    assert_eq(at(30.0, 10000000000.0), TARA_SSE_PHASE_BLACK_HOLE, "30 solar masses leave a black hole");
+    assert_eq(at(12.0, 10000000000.0), TARA_SSE_PHASE_NEUTRON_STAR, "12 a neutron star");
+
+    var t: TaraSseTimescales;
+    assert_eq(tara_sse_timescales(&t, 1.0, TARA_Z_SUN), 1, "the Sun's timescales");
+    at(1.0, ms * 0.99);
+    var l_ms: f64 = light[0];
+    at(1.0, ms + (bgb - ms) * 0.99);
+    var l_hg: f64 = light[0];
+    at(1.0, 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr) * 1000000.0);
+    assert(l_hg > l_ms && light[0] > l_hg, "it brightens through all three");
+    var phase = at(1.0, 0.5 * (t.helium_ignition_myr + t.base_agb_myr) * 1000000.0);
+    assert_eq(phase, TARA_SSE_PHASE_CORE_HELIUM_BURNING, "then it burns helium");
+    phase = at(1.0, 0.5 * (t.base_agb_myr + t.remnant_formation_myr) * 1000000.0);
+    assert_eq(phase, TARA_SSE_PHASE_ASYMPTOTIC_GIANT_BRANCH, "climbs the asymptotic branch");
+    phase = at(1.0, t.remnant_formation_myr * 1001000.0);
+    assert_eq(phase, TARA_SSE_PHASE_WHITE_DWARF, "and is a white dwarf");
+    return 0;
+}
+
+# The example 1.1.0's documentation of `sse` gives.
+# rust src/sse.rs: doc 21
+fn the_documentation() {
+    test_group("the documentation's example");
+    var t: TaraSseTimescales;
+    assert_eq(tara_sse_timescales(&t, 1.0, TARA_Z_SUN), 1, "the Sun has timescales");
+    var red_clump: f64 = 0.5 * (t.helium_ignition_myr + t.base_agb_myr) * 1000000.0;
+    var s: TaraStellarState;
+    assert_eq(tara_sse_evolve(&s, 1.0, TARA_Z_SUN, red_clump), TARA_ERR_NONE, "in the red clump");
+    assert_eq(s.phase, TARA_SSE_PHASE_CORE_HELIUM_BURNING, "... it burns helium");
+    assert_eq(tara_stellar_type_kw(s.stellar_type), 4, "... as Hurley's type 4");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    the_sun();
+    a_massive_star();
+    bridges();
+    a_line();
+    an_atmosphere();
+    magnitudes();
+    the_main_sequence();
+    a_life();
+    the_documentation();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

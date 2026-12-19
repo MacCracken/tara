@@ -1,0 +1,124 @@
+# nucleosynthesis.cyr — how fast stars burn: the pp chain, the CNO cycle and the triple-alpha process: 1.1.0's
+# examples/nucleosynthesis.rs.
+#
+#   cyrius build docs/examples/nucleosynthesis.cyr build/nucleosynthesis && ./build/nucleosynthesis
+#
+# It prints nucleosynthesis.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/tara.cyr"
+include "docs/examples/print.cyr"
+
+var chain: f64[8] = {5.0, 8.0, 10.0, 12.0, 14.0, 17.0, 20.0, 25.0};
+var crossover: f64[8] = {10.0, 13.0, 15.0, 17.0, 19.0, 22.0, 25.0, 30.0};
+
+# Says a rate with four decimals, after `label`.
+fn say_rate(label: cstring, rate: f64): i64 {
+    say(label);
+    say_fixed(rate, 4, 12, 0);
+    say(" erg/g/s");
+    return end_line();
+}
+
+# Says a rate as a power of ten, after `label`.
+fn say_rate_power(label: cstring, rate: f64): i64 {
+    say(label);
+    say_power(rate, 4, 12);
+    say(" erg/g/s");
+    return end_line();
+}
+
+# Says which process gives the most at a temperature.
+fn say_dominant(temperature_k: f64): i64 {
+    say("Dominant: ");
+    say_variant(&tara_fusion_process_to_json, tara_dominant_process(temperature_k));
+    return end_line();
+}
+
+# Runs the example.
+fn main() {
+    alloc_init();
+    say("=== Nuclear Energy Generation Rates ===");
+    end_line();
+    end_line();
+    say("--- Solar Core (ρ=150 g/cm³, T=15.7 MK, X=0.34, X_CNO=0.01) ---");
+    end_line();
+    var core: f64 = 15700000.0;
+    say_rate("pp-chain:     ", tara_pp_chain_rate(150.0, 0.34, core));
+    say_rate("CNO cycle:    ", tara_cno_cycle_rate(150.0, 0.34, 0.01, core));
+    say_rate_power("Triple-alpha: ", tara_triple_alpha_rate(150.0, 0.64, core));
+    say_dominant(core);
+
+    end_line();
+    say("--- Massive Star Core (ρ=100, T=25 MK, X=0.70) ---");
+    end_line();
+    core = 25000000.0;
+    var pp: f64 = tara_pp_chain_rate(100.0, 0.70, core);
+    var cno: f64 = tara_cno_cycle_rate(100.0, 0.70, 0.01, core);
+    say_rate("pp-chain:  ", pp);
+    say_rate("CNO cycle: ", cno);
+    say("CNO/pp ratio: ");
+    say_fixed(cno / pp, 1, 0, 0);
+    say("×");
+    end_line();
+    say_dominant(core);
+
+    end_line();
+    say("--- Helium Burning (ρ=10⁴, T=200 MK, Y=0.98) ---");
+    end_line();
+    say_rate_power("Triple-alpha: ", tara_triple_alpha_rate(10000.0, 0.98, 200000000.0));
+    say_dominant(200000000.0);
+
+    end_line();
+    say("=== pp-Chain Branch Fractions ===");
+    end_line();
+    say_right("T (MK)", 8);
+    say(" ");
+    say_right("ppI", 8);
+    say(" ");
+    say_right("ppII", 8);
+    say(" ");
+    say_right("ppIII", 8);
+    end_line();
+    var k = 0;
+    while (k < 8) {
+        var one, two, three = tara_pp_branch_fractions(chain[k] * 1000000.0);
+        say_fixed(chain[k], 0, 8, 0);
+        say(" ");
+        say_fixed(one, 3, 8, 0);
+        say(" ");
+        say_fixed(two, 3, 8, 0);
+        say(" ");
+        say_fixed(three, 3, 8, 0);
+        end_line();
+        k = k + 1;
+    }
+
+    end_line();
+    say("=== pp vs CNO Crossover ===");
+    end_line();
+    say_right("T (MK)", 8);
+    say(" ");
+    say_right("pp (erg/g/s)", 14);
+    say(" ");
+    say_right("CNO (erg/g/s)", 14);
+    say(" ");
+    say_right("Dominant", 10);
+    end_line();
+    k = 0;
+    while (k < 8) {
+        var t: f64 = crossover[k] * 1000000.0;
+        say_fixed(crossover[k], 0, 8, 0);
+        say(" ");
+        say_power(tara_pp_chain_rate(150.0, 0.70, t), 4, 14);
+        say(" ");
+        say_power(tara_cno_cycle_rate(150.0, 0.70, 0.01, t), 4, 14);
+        say(" ");
+        say_variant(&tara_fusion_process_to_json, tara_dominant_process(t));
+        end_line();
+        k = k + 1;
+    }
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

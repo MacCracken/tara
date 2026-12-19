@@ -1,0 +1,39 @@
+=== Nuclear Energy Generation Rates ===
+
+--- Solar Core (ρ=150 g/cm³, T=15.7 MK, X=0.34, X_CNO=0.01) ---
+pp-chain:          17.0000 erg/g/s
+CNO cycle:          1.1224 erg/g/s
+Triple-alpha:  9.5900e-105 erg/g/s
+Dominant: PpChain
+
+--- Massive Star Core (ρ=100, T=25 MK, X=0.70) ---
+pp-chain:      308.8569 erg/g/s
+CNO cycle:    3645.3467 erg/g/s
+CNO/pp ratio: 11.8×
+Dominant: CnoCycle
+
+--- Helium Burning (ρ=10⁴, T=200 MK, Y=0.98) ---
+Triple-alpha:     1.2498e9 erg/g/s
+Dominant: TripleAlpha
+
+=== pp-Chain Branch Fractions ===
+  T (MK)      ppI     ppII    ppIII
+       5    0.980    0.020    0.000
+       8    0.980    0.020    0.000
+      10    0.980    0.020    0.000
+      12    0.655    0.345    0.000
+      14    0.330    0.670    0.000
+      17    0.230    0.613    0.157
+      20    0.130    0.557    0.313
+      25    0.030    0.500    0.470
+
+=== pp vs CNO Crossover ===
+  T (MK)   pp (erg/g/s)  CNO (erg/g/s)   Dominant
+      10       1.1860e1      1.2366e-3 PpChain
+      13       3.3874e1      9.8875e-2 PpChain
+      15       6.0042e1       1.0788e0 PpChain
+      17       9.9057e1       8.7243e0 CnoCycle
+      19       1.5456e2       5.5901e1 CnoCycle
+      22       2.7783e2       6.4668e2 CnoCycle
+      25       4.6329e2       5.4680e3 CnoCycle
+      30       9.6067e2       1.1486e5 CnoCycle
