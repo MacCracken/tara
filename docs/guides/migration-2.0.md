@@ -15,7 +15,7 @@ stdlib = ["alloc", "fmt", "string", "syscalls"]
 
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/tara.cyr"]
 ```
 

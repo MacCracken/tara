@@ -5,7 +5,8 @@
 
 ## Version
 
-**2.0.1**, [released](https://github.com/MacCracken/tara/releases/tag/2.0.1) 2026-12-18 (99e62d5): what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
+**2.1.0**, 2026-12-18: the three bridges, ready for the maintainer to tag. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
+(2026-12-18, 99e62d5) is what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
 is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
 ## Port progress
@@ -32,6 +33,8 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M8: the release's parts. **M8 is complete**, and the port with it | done 2026-12-18 (69eea25) |
 | 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 (cbf3368), released the same day |
 | 2.0.1: the post-release audit | done 2026-12-18 (99e62d5), tagged the same day |
+| 2.1.0: the optics and thermal bridges | done 2026-12-18 (c8dc894) |
+| 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -409,8 +412,7 @@ version patch.
 
 ## Next
 
-1. The maintainer sets 2.1.0: its three bridges are built, each on a released tag.
-2. **2.1.1**: faster wind integration.
+**2.1.1**: faster wind integration.
 
 Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the
 last Rust release (D16). hisab is updated after the cyrius 6.7 closeout (the maintainer, 2026-12-18); the pins of what stands on it move then,

@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [2.1.0] — 2026-12-18
+
+Three bridges, which join tara to other AGNOS libraries. Each is a bundle of its own beside `dist/tara.cyr`. Nothing in the core changes but its
+version: a program that takes `dist/tara.cyr` alone gets the same code as 2.0.1's, with no new dependency.
 
 ### Added
 

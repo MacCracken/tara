@@ -26,7 +26,8 @@ modules = ["dist/tara.cyr", "dist/tara-optics.cyr"]
 ```
 
 For `thermal` it is ushma, at tag `2.0.1` with `modules = ["dist/ushma.cyr"]`, and `"dist/tara-thermal.cyr"`. For `nuclear` it is kimiya, at tag
-`2.0.3` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab with it. The compiler then warns twice that hisab defines `f64_fmod` and `f64_copysign`, names the stdlib took up later. tara calls neither.
+`2.0.3` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab with it. The compiler then warns twice that hisab defines `f64_fmod` and `f64_copysign`, names the stdlib took up later. tara calls neither. hisab also
+brings a sakshi older than the stdlib's. tara's log events are the same with either; add `sakshi` to your stdlib list to keep the stdlib's.
 
 ## optics
 

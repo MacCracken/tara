@@ -18,7 +18,7 @@ test, benchmark and example of 1.1.0, and every transcendental is correctly roun
 ```toml
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/tara.cyr"]
 ```
 
@@ -27,7 +27,7 @@ var sun: TaraStellarState;
 tara_sse_evolve(&sun, 1.0, TARA_Z_SUN, 4600000000.0);        # 1 solar mass, solar metals, today: 5,753 K
 ```
 
-- [Getting started](docs/guides/getting-started.md), and five runnable [examples](docs/examples/)
+- [Getting started](docs/guides/getting-started.md), and six runnable [examples](docs/examples/)
 - [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
 
 ## Modules

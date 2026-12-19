@@ -24,6 +24,7 @@
   `evolve_track` for sampling one integration
 - **2.0.0** (2026-12-18) — the port to Cyrius: everything 1.1.0 does, at correctly rounded accuracy, f64 only
 - **2.0.1** (2026-12-18) — the post-release audit: faster integer powers, and one refusal that was missing
+- **2.1.0** (2026-12-18) — the bridges to prakash (`optics`), ushma (`thermal`) and kimiya (`nuclear`), each with its own ADR and bundle
 
 ### 2.0.0's milestones
 
@@ -39,13 +40,9 @@
 | M7 | soorat structs |
 | M8 | Release: the integration tests, the examples, the migration guide |
 
-## 2.0.x
+## 2.1.x
 
 - The maintainer deletes `rust-old/`, which nothing needs since the audit checked it
-
-## 2.1.0
-
-- The three reserved bridges, each with its own ADR and bundle: `optics` (prakash; built), `thermal` (ushma; built), `nuclear` (kimiya; built)
 - When hisab is updated, after the cyrius 6.7 closeout: the pins of ushma, kimiya and hisab move here as they are released, and the gates stop
   letting off hisab's two duplicate names
 
