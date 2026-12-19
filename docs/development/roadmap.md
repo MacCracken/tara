@@ -1,9 +1,8 @@
 # Tara Roadmap
 
-> **The port to Cyrius is complete, and 2.0.0 is next to be released** ([`state.md`](state.md)). 1.1.0 is the final Rust
-> release; it stays on crates.io and receives no new features. The port's plan of record is
-> [`tara-port-plan.md`](tara-port-plan.md). Nothing below 2.0.0 was folded into the port (D14): each model change lands
-> afterwards with its own ADR, golden rows and benchmark numbers.
+> **2.0.0 is the port to Cyrius** ([`state.md`](state.md)). 1.1.0 is the final Rust release; it stays on crates.io and
+> receives no new features. The port's plan of record is [`tara-port-plan.md`](tara-port-plan.md). None of the plans below
+> was folded into the port (D14): each model change lands with its own ADR, golden rows and benchmark numbers.
 
 ## Completed
 
@@ -23,10 +22,9 @@
   Nieuwenhuijzen & de Jager / WR-like / helium-star / LBV winds with MS
   rejuvenation, a constant-mass analytic mode, a reusable `SseModel` and
   `evolve_track` for sampling one integration
+- **2.0.0** (2026-12-18) — the port to Cyrius: everything 1.1.0 does, at correctly rounded accuracy, f64 only
 
-## 2.0.0 — the Cyrius port
-
-Everything 1.1.0 does, at correctly rounded accuracy, f64 only.
+### 2.0.0's milestones
 
 | Milestone | Content |
 |---|---|

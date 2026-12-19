@@ -8,7 +8,7 @@
 
 **Tara** (Sanskrit: तारा — star) — Stellar astrophysics engine for the AGNOS science stack
 
-- **Type**: Flat library (Cyrius), ported from the Rust crate 1.1.0; the port ships as 2.0.0
+- **Type**: Flat library (Cyrius), ported from the Rust crate 1.1.0 as 2.0.0
 - **License**: GPL-3.0-only
 - **Language**: Cyrius. The toolchain is pinned in `cyrius.cyml` `[package].cyrius`
 - **Version**: `VERSION` at the project root is the source of truth. Don't inline the number here
@@ -180,7 +180,7 @@ Every f64 type diagnostic is a warning, not an error, and each one is a bug.
 - Do not add unnecessary dependencies
 - Do not break backward compatibility without a major version bump
 - Do not skip benchmarks before claiming performance improvements
-- **Do not update VERSION without explicit user permission** — it stays at 1.1.0 until M8
+- **Do not update VERSION without explicit user permission**
 
 ## Documentation Structure
 

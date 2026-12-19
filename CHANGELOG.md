@@ -4,9 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [2.0.0] — 2026-12-18
 
-The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/tara-port-plan.md)). Everything 1.1.0 has is in it.
+The port from Rust to Cyrius ([port plan](docs/development/tara-port-plan.md)). Everything 1.1.0 has is in it.
 
 ### Breaking
 
@@ -83,6 +83,7 @@ tara is a Cyrius library now. [The migration guide](docs/guides/migration-2.0.md
 
 ### Changed
 
+- A release publishes the source tarball, the bundle with the stdlib modules it needs, and their checksums.
 - The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, the README, the roadmap and the architecture overview describe the port; the roadmap's backlog is ordered
   by 2.x release.

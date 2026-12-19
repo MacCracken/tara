@@ -8,7 +8,7 @@ Core library for star classification, stellar evolution, nucleosynthesis, spectr
 
 ## Status
 
-**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius. It is complete and not released yet.** It has every public item,
+**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius.** It has every public item,
 test, benchmark and example of 1.1.0, and every transcendental is correctly rounded, so results are the same on every target.
 
 1.1.0 is the final Rust release. It stays on crates.io and receives no new features.
