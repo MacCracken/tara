@@ -183,6 +183,12 @@ def snake(name):
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
 
 
+# The private SSE functions whose own name the port gives to another: star.f's branch is _tara_sse_helium_star.
+RENAMED = {("sse/hrdiag.rs", "evolve"): "hr_evolve", ("sse/hrdiag.rs", "helium_star"): "hr_helium_star"}
+# The input tokens of a parameter, where they are not one.
+WIDTH = {"&[f64;10]": 9, "&Track": 3, "&Event": 3, "&SseOptions": 6}
+
+
 def in_arg(k, ty):
     """The Cyrius text of input k of a row, as type `ty`."""
     if ty in physics.ENUMS:
@@ -193,18 +199,19 @@ def in_arg(k, ty):
 def parity_fns():
     """tests/parity_fns.cyr: each landed function on plain values, and each landed type's JSON codec, by its Rust name."""
     fns = [(f, *fn) for f in physics.FILES if MS.landed(f) for fn in physics.scalar_fns(f)]
-    width = lambda t: 9 if t.startswith("&[") else 1                  # the input tokens of a parameter
+    width = lambda t: WIDTH.get(t, 1)
     most = max(sum(width(t) for _, t in params) for _, _, params, _ in fns)
     public = {(f, x[2]) for f in physics.FILES for x in R.fns(f) if x[3] == "pub"}
     lines = [MARK, "#", "# The parity harness's dispatcher for the functions that take and give plain values, and for the JSON codecs",
-             "# (tests/parity.tcyr). A module joins when scripts/oracle/milestones.py says it has landed. SSE's coefficients go in as",
-             "# the metallicity they are made from, and a track's core-mass law as its nine numbers.", "",
+             "# (tests/parity.tcyr). A module joins when scripts/oracle/milestones.py says it has landed. SSE's coefficients go in",
+             "# as the metallicity they are made from, a track's core-mass law as its nine numbers, a track as the type and the",
+             "# masses it is made for, and options as their six fields.", "",
              "# Calls the function `p[0..n)` names on the row's inputs and records its outputs: 1, or 0 for no such function.",
              "fn _par_fn(p, n): i64 {",
              *(f"    var x{k}: f64 = load64(&_par_in_val + {8 * k});" for k in range(most))]
     for file, name, params, ret in fns:
         inner = file.startswith("sse/")
-        last = "coeffs_new" if name == "GbCoeffs::new" else name.split("::")[-1]
+        last = "coeffs_new" if name == "GbCoeffs::new" else RENAMED.get((file, name), name.split("::")[-1])
         call = "_tara_sse_" + last + "(" if inner else (
             ("" if (file, name) in public else "_") + MS.PREFIX.get(file, "tara_") + name + "(")
         lines.append(f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{')
@@ -216,6 +223,8 @@ def parity_fns():
                 lines.append("        var law: TaraSseTrack;")
                 lines += [f"        law.gb_{j + 1} = x{k + j};" for j in range(9)]
                 args.append("&law")
+            elif t in WIDTH:
+                args.append({"&Track": f"_par_in_track({k})", "&Event": f"_par_in_event({k})", "&SseOptions": f"_par_in_options({k})"}[t])
             else:
                 args.append(in_arg(k, t))
             k += width(t)
@@ -225,6 +234,14 @@ def parity_fns():
         elif ret == "Track":
             lines += ["        var track: TaraSseTrack;", f"        {call}&track, {args});",
                       f"        _par_got_cells(&track, {len(physics.sse_giant.CELLS[ret])});"]
+        elif ret == "HrState":
+            lines += ["        var hr: TaraSseHrState;", f"        {call}&hr, {args});", "        _par_got(105, hr.kw);",
+                      "        _par_got_cells(&hr + 8, 4);"]
+        elif ret == "Option<Event>":
+            lines += ["        var ev: TaraSseEvent;", f"        _par_got_event({call}&ev, {args}), &ev);"]
+        elif ret.startswith("Option<") and ret[7:-1] in physics.RECORDS:                       # all f64s
+            lines += [f"        var opt: Tara{ret[7:-1]};",
+                      f"        if ({call}&opt, {args}) == 1) {{ _par_got_cells(&opt, {len(physics.RECORDS[ret[7:-1]])}); }} else {{ _par_got(110, 0); }}"]
         elif ret == "f64":
             lines.append(f"        _par_got_f({call}{args}));")
         elif ret == "u8":
@@ -242,7 +259,7 @@ def parity_fns():
                       f"        var e = {call}&text, {args});", "        if (e == TARA_ERR_NONE) { _par_got_buf(&text); }",
                       "        tara_buf_drop(&text);"]
         else:
-            names = [f"y{k}" for k in range(ret.count("f64"))]
+            names = [f"y{k}" for k in range(3 if ret == "AgbEnd" else ret.count("f64"))]
             lines += [f"        var {', '.join(names)} = {call}{args});", *(f"        _par_got_f({y});" for y in names)]
         lines += ["        return 1;", "    }"]
     lines += ["    return 0;", "}", "",
@@ -265,6 +282,10 @@ def parity_fns():
                       f"        if (e == TARA_ERR_NONE) {{ w = tara_{s}_to_json({'' if unit else '&'}{var}, out); }}"]
             lines += [f"        tara_{s}_drop(&{var});"] * owns
             lines += ["        return (1, e | w);", "    }"]
+    for k, x in enumerate(lines):
+        if len(x) > 118 and not x.startswith("#"):                                                   # on two lines, which no row of arguments outgrows
+            at = x.rindex(", ", 0, 116) + 1
+            lines[k] = x[:at] + "\n         " + x[at:]
     return "\n".join(lines + ["    return (0, 0);", "}"]) + "\n"
 
 

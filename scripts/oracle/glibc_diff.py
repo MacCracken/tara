@@ -4,7 +4,7 @@
 
 Each golden row of the closed-form physics is recomputed on the primitives 1.1.0 ran on, this host's glibc and
 compiler-builtins' powi (model/num.py's "libm"), and compared with its correctly rounded value. An enum, an integer or a text
-that differs would be a star 1.1.0 classified otherwise, and is listed.
+that differs is a star 1.1.0 classifies otherwise: such rows are counted, with one of them.
 """
 import math
 import sys
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mpfr_ref as M  # noqa: E402
 from emit import physics  # noqa: E402
-from model import num  # noqa: E402
+from model import giant, hrdiag, num, track  # noqa: E402
 
 
 def ulps(a, b):
@@ -27,23 +27,32 @@ def ulps(a, b):
     return abs(key(a) - key(b))
 
 
+def flat(v):
+    """The values of a result, in order: a record's cells, an evaluator's state, several values, one, or None."""
+    if isinstance(v, (giant.GbCoeffs, track.Track)):
+        return physics.sse_giant.cells(v)
+    if isinstance(v, hrdiag.HrState):
+        return [v.kw, v.mt, v.mc, v.lum, v.r]
+    return list(v) if isinstance(v, tuple) else [v]
+
+
 def main():
     print("| Function | Rows | differ | largest, ulp |\n|---|---:|---:|---:|")
-    for file, name, _, ret, fn, args in physics.calls():
-        flat = physics.sse_giant.cells if ret in physics.sse_giant.CELLS else lambda v: list(v) if isinstance(v, tuple) else [v]
+    for file, name, _, _, fn, args in physics.calls():
         num.use(num.CR)
         want = [flat(fn(*a)) for a in args]
         num.use(num.libm())
         got = [flat(fn(*a)) for a in args]
         num.use(num.CR)
-        if ret == "f64" or ret.startswith("(") or set(physics.RECORDS.get(ret, "-")) == {"f64"} or ret in physics.sse_giant.CELLS:
-            d = [max(map(ulps, w, g)) for w, g in zip(want, got)]
-            if any(d):
-                print(f"| `{name}` | {len(d)} | {sum(x > 0 for x in d)} | {max(d)} |")
-        else:
-            for a, w, g in zip(args, want, got):
-                if w != g:
-                    print(f"| `{name}`{a} | | {w} here, {g} in 1.1.0 | |")
+        kinds = lambda v: [x for x in v if not isinstance(x, float)]
+        other = [k for k, (w, g) in enumerate(zip(want, got)) if kinds(w) != kinds(g)]
+        d = [max((ulps(x, y) for x, y in zip(w, g) if isinstance(x, float)), default=0)
+             for w, g in zip(want, got) if kinds(w) == kinds(g)]
+        if any(d):
+            print(f"| `{name}` | {len(args)} | {sum(x > 0 for x in d)} | {max(d)} |")
+        if other:
+            k = other[0]
+            print(f"| `{name}`: another type | {len(args)} | {len(other)} | {args[k]}: {kinds(want[k])} here, {kinds(got[k])} in 1.1.0 |")
     return 0
 
 

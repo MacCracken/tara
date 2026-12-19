@@ -33,7 +33,7 @@ NO_TWIN = {
     "default_helium_wind": "SseOptions' default argument", "SseOptions::without_winds": "SseOptions(reimers_eta=0.0)",
     "<SseOptions as Default>::default": "SseOptions()", "invalid_state": "INVALID_STATE",
     "StellarType::kw": "the model's types are kw numbers", "StellarType::from_kw": "the same",
-    "StellarType::phase": "follows from kw (M5)", "evolve": "a wrapper of SseModel", "evolve_with": "a wrapper of SseModel",
+    "evolve": "a wrapper of SseModel", "evolve_with": "a wrapper of SseModel",
     "evolve_helium_star": "a wrapper of SseModel", "evolve_helium_star_with": "a wrapper of SseModel",
     "timescales": "a wrapper of SseModel", "SseModel::evolve": "evolve_with with SseOptions()",
     "SseModel::metallicity": "coeffs.z", "SseModel::evolve_helium_star": "its _with form with SseOptions()"}

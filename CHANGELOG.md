@@ -37,12 +37,24 @@ until the release milestone.
 - **M4, SSE's giant branch and timescales**: `src/sse_giant.cyr` (Hurley's `zcnsts.f` and `zfuncs.f`), `src/sse_track.cyr` (his
   `star.f`) and `src/sse.cyr`, with the four public functions of the Hertzsprung gap and the giant branch. M3 and M4 have
   58,824 golden rows. 146 of 1.1.0's 212 tests are accounted for, and 41 of its 57 benches have their twins.
+- **M5, evolution at constant mass**: `tara_sse_evolve_with` and `tara_sse_evolve_helium_star_with` without winds, from the
+  main sequence to white dwarfs, neutron stars and black holes, and `tara_sse_timescales` (`src/sse_hrdiag.cyr`, Hurley's
+  `hrdiag.f`). `src/sse_types.cyr` has the options, the states and the five enums, with their JSON, 1.0's state documents
+  included. With winds both functions return `TARA_ERR_MODEL` until M6. 33,002 more golden rows, all bit-identical. 158 of
+  1.1.0's 212 tests are accounted for, and 44 of its 57 benches have their twins.
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.
 - ADRs 001–005: the port and its decisions, the divergence register, correct rounding, JSON compatibility, and SSE's
   references.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 57 benchmarks as the Rust column.
+
+### Fixed
+
+- **A light helium star stays a white dwarf.** Without winds, 1.1.0 turns a naked helium star below about 0.32 solar masses into a
+  helium white dwarf, as it should, and then back into a burning star once the helium main sequence it never had would have
+  ended: at 0.3 solar masses its luminosity jumps 600-fold at 1.42 billion years. The port keeps the white dwarf, as SSE does
+  (ADR 002 row 20).
 
 ### Changed
 

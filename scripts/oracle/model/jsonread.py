@@ -12,7 +12,24 @@ import mpfr_ref as M
 import rustsrc as R
 from model import jsontext as J
 
-ATTRS = {(s[0], f[0]): f[3] for file in R.FILES for s in R.structs(file) if s[0] in J.STRUCTS for f in s[4]}
+
+
+def _default(file, ty, attr):
+    """The value of a field whose attribute is `serde(default)` or `serde(default="fn")`, the fn giving one literal."""
+    m = re.fullmatch(r'serde\(default(?:="(\w+)")?\)', attr)
+    if not m:
+        raise ValueError(f"{attr} is not modelled")
+    if m[1]:
+        (literal,) = R.float_literals(file)[m[1]]
+        return M.from_decimal(literal)
+    if ty == "f64":
+        return 0.0
+    (variant,) = [v[0] for f in R.FILES for e in R.enums(f) if e[0] == ty for v in e[4] if "default" in v[2]]
+    return variant
+
+
+DEFAULTS = {(s[0], f[0]): _default(file, f[2], f[3]) for file in R.FILES for s in R.structs(file) if s[0] in J.STRUCTS
+            for f in s[4] if f[3]}
 DEPTH = 128             # the open containers the port's parser allows (bayan's limit)
 ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 
@@ -223,9 +240,9 @@ class Reader:
         for name, t in fields:
             if name in got:
                 continue
-            if ATTRS[ty, name]:
-                raise ValueError(f"{ty}::{name}: {ATTRS[ty, name]} is not modelled yet (M5)")
-            if c == "{" and t.startswith("Option<"):
+            if (ty, name) in DEFAULTS:                          # in an object, and in an array that stops short of it
+                got[name] = DEFAULTS[ty, name]
+            elif c == "{" and t.startswith("Option<"):
                 got[name] = None
             else:
                 raise Refused(f"missing field {name}")
@@ -298,12 +315,16 @@ def read(ty, doc):
 def self_checks():
     for ty, doc, want in (("f64", b" -0 ", "-0.0"), ("f64", b"1E5", "100000.0"), ("u8", b"255", "255"),
                           ("SpectralClass", b'{"G":null}', '"G"'), ("String", rb'"\ud83d\ude00\/"', '"\U0001F600/"'),
-                          ("TaraError", b'{"Io":"a"}', '{"Io":"a"}'), ("[f64;2]", b"[1,2]", "[1.0,2.0]")):
+                          ("TaraError", b'{"Io":"a"}', '{"Io":"a"}'), ("[f64;2]", b"[1,2]", "[1.0,2.0]"),
+                          ("StellarState", b'["BlackHole",1,2,3,4]', '{"phase":"BlackHole","luminosity_solar":1.0,"radius_solar":2.0,'
+                           '"temperature_k":3.0,"core_mass_fraction":4.0,"stellar_type":"MainSequence","mass_solar":0.0,'
+                           '"core_mass_solar":0.0}')):
         v, _ = read(ty, doc)
         assert J.text(ty, v)[0] == want, (ty, doc, v)
     for ty, doc in (("f64", b"01"), ("f64", b"1."), ("f64", b"1e400"), ("f64", b"null"), ("u8", b"-0"), ("u8", b"1.0"),
                     ("u8", b"256"), ("String", b'"\\ud800"'), ("String", b'"a\tb"'), ("SpectralClass", b'{"G":1}'),
-                    ("TaraError", b'"Io"'), ("[f64;2]", b"[1,2,]"), ("[f64;2]", b"[1,2,3]"), ("f64", b"1 2"), ("f64", b"")):
+                    ("TaraError", b'"Io"'), ("StellarState", b'["BlackHole",1,2,3]'), ("SseOptions", b"{}"), ("SseOptions", b"[]"),
+                    ("[f64;2]", b"[1,2,]"), ("[f64;2]", b"[1,2,3]"), ("f64", b"1 2"), ("f64", b"")):
         try:
             got = read(ty, doc)
         except Refused:

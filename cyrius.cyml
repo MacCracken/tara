@@ -45,6 +45,8 @@ modules = [
     "src/sse_ms.cyr",
     "src/sse_giant.cyr",
     "src/sse_track.cyr",
+    "src/sse_types.cyr",
+    "src/sse_hrdiag.cyr",
     "src/sse.cyr",
 ]
 

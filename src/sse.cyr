@@ -1,5 +1,5 @@
-# sse.cyr — SSE's public functions past the main sequence: the Hertzsprung gap and the giant branch. Those of the main
-# sequence are in sse_ms.cyr.
+# sse.cyr — SSE's public functions past the main sequence: a star's whole life, its timescales, the Hertzsprung gap and
+# the giant branch. Those of the main sequence are in sse_ms.cyr, and the types in sse_types.cyr.
 #
 # spec: sse.rs
 
@@ -72,4 +72,126 @@ fn tara_sse_rgb_luminosity(mass: f64, z: f64, tau_rgb: f64): f64 {
     var tau: f64 = _tara_clamp(tau_rgb, 0.0, 1.0);
     var age: f64 = t.tscls_1 + tau * (t.tscls_2 - t.tscls_1);
     return _tara_sse_lgbtf(age, t.gb_1, &t, t.tscls_4, t.tscls_5, t.tscls_6);
+}
+
+# ── a whole life ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `out` the star of initial mass `mass` (solar masses) and metallicity `z` at `age_years`, from Hurley, Pols &
+# Tout's (2000) SSE, for every type from the main sequence to black holes and stars that leave nothing.
+#
+# Without winds (tara_sse_options_without_winds, an eta of 0) the star keeps its mass until it becomes a remnant, and
+# the age alone gives its state. Cores then grow to the star's mass or their own limit, so that stars above about 1.44
+# solar masses end in a supernova and white dwarfs weigh what the whole star did; TARA_WHITE_DWARF_MASS_HPE1995 gives
+# measured masses. With winds the star is followed step by step, which is not ported yet: TARA_ERR_MODEL, and a state
+# of zeros.
+#
+# `z` is held to 0.0001 to 0.03. As in COSMIC, masses above 100 are taken as they are. Below 0.1 solar masses SSE has
+# nothing past the main sequence, and its end is held, with winds or without.
+#
+# Returns TARA_ERR_NONE. A mass that is not finite and above 0, an age that is a NaN or below 0, or a NaN `z` gives a
+# main-sequence state of zeros, with a warning; an option that is none of its kind gives the same zeros and
+# TARA_ERR_INVALID_PARAMETER.
+fn tara_sse_evolve_with(out: *TaraStellarState, mass: f64, z: f64, age_years: f64, options: *TaraSseOptions): i64 {
+    _tara_sse_invalid_state(out);
+    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    if (_tara_sse_valid_evolve_input(mass, z, age_years) == 0) {
+        #ifdef TARA_LOGGING
+        if (f64_is_nan(z) == 1) {
+            _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "z", z,
+              "age_years", age_years);
+        } else {
+            _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "age_years", age_years);
+        }
+        #endif
+        return TARA_ERR_NONE;
+    }
+    if (tara_sse_options_has_winds(options) == 1 && mass >= 0.1) { return TARA_ERR_MODEL; }
+    var c: TaraSseCoeffs;
+    var s: TaraSseHrState;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_hr_evolve(&s, &c, mass, age_years / 1000000.0, options);
+    return _tara_sse_to_stellar_state(out, &s);
+}
+
+# Makes `out` the naked helium star of mass `mass` and metallicity `z` at `age_years` since its helium lit: on its main
+# sequence, in its gap, as a giant, and the remnant after. One lighter than the core that lights helium in a star of
+# M_HeF is a helium white dwarf at once, as in SSE. Input, winds and what is returned are as for tara_sse_evolve_with,
+# but that the winds have no least mass.
+fn tara_sse_evolve_helium_star_with(out: *TaraStellarState, mass: f64, z: f64, age_years: f64,
+  options: *TaraSseOptions): i64 {
+    _tara_sse_invalid_state(out);
+    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    if (_tara_sse_valid_evolve_input(mass, z, age_years) == 0) {
+        #ifdef TARA_LOGGING
+        if (f64_is_nan(z) == 1) {
+            _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass, "z", z,
+              "age_years", age_years);
+        } else {
+            _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass,
+              "age_years", age_years);
+        }
+        #endif
+        return TARA_ERR_NONE;
+    }
+    if (tara_sse_options_has_winds(options) == 1) { return TARA_ERR_MODEL; }
+    var c: TaraSseCoeffs;
+    var s: TaraSseHrState;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_hr_helium_star(&s, &c, mass, age_years / 1000000.0, options);
+    return _tara_sse_to_stellar_state(out, &s);
+}
+
+# 1 when the mass is finite and above 0, the age 0 or above, and the metallicity a number.
+#must_use
+fn _tara_sse_valid_evolve_input(mass: f64, z: f64, age_years: f64): i64 {
+    if (f64_is_finite(mass) == 0 || mass <= 0.0) { return 0; }
+    if (f64_is_nan(age_years) == 1 || age_years < 0.0) { return 0; }
+    return f64_is_nan(z) == 0;
+}
+
+# Makes `out` the public form of the state `s`. SSE gives a black hole and a star that left nothing placeholders for a
+# luminosity and a radius, so neither has a temperature.
+fn _tara_sse_to_stellar_state(out: *TaraStellarState, s: *TaraSseHrState): i64 {
+    var t = s.kw;
+    out.phase = tara_stellar_type_phase(t);
+    out.stellar_type = t;
+    out.luminosity_solar = s.lum;
+    out.radius_solar = s.r;
+    out.temperature_k = 0.0;
+    if (t != TARA_STELLAR_TYPE_BLACK_HOLE && t != TARA_STELLAR_TYPE_MASSLESS_REMNANT && s.lum > 0.0 && s.r > 0.0) {
+        out.temperature_k = _tara_sse_effective_temperature(s.lum, s.r);
+    }
+    out.mass_solar = s.mt;
+    out.core_mass_fraction = 0.0;
+    out.core_mass_solar = 0.0;
+    if (t == TARA_STELLAR_TYPE_MASSLESS_REMNANT) { return TARA_ERR_NONE; }
+    if (s.mt > 0.0) { out.core_mass_fraction = _tara_clamp(s.mc / s.mt, 0.0, 1.0); }
+    out.core_mass_solar = s.mc;
+    return TARA_ERR_NONE;
+}
+
+# Puts the timescales, luminosities and core masses of a star that keeps its initial mass `mass`, at metallicity `z`,
+# in `out` and returns 1; or returns 0, with `out` as it was, for a mass below 0.1 solar masses or not finite, or a NaN
+# `z`.
+#must_use
+fn tara_sse_timescales(out: *TaraSseTimescales, mass: f64, z: f64): i64 {
+    if (f64_is_nan(z) == 1 || f64_is_finite(mass) == 0 || mass < 0.1) { return 0; }
+    var c: TaraSseCoeffs;
+    var t: TaraSseTrack;
+    _tara_sse_coeffs_new(&c, z);
+    _tara_sse_star(&t, &c, 1, mass, mass);
+    out.main_sequence_myr = t.tm;
+    out.base_giant_branch_myr = t.tscls_1;
+    out.helium_ignition_myr = t.tscls_2;
+    out.base_agb_myr = t.tscls_2 + t.tscls_3;
+    out.thermal_pulse_myr = t.tscls_13;
+    out.remnant_formation_myr = _tara_sse_remnant_formation_time(&c, &t, mass);
+    out.zams_luminosity = t.lums_1;
+    out.tms_luminosity = t.lums_2;
+    out.end_hg_luminosity = t.lums_3;
+    out.helium_ignition_luminosity = t.lums_4;
+    out.base_agb_luminosity = t.lums_7;
+    out.base_giant_branch_core_mass = t.gb_9;
+    out.base_agb_core_mass = _tara_sse_mcagbf(&c, mass);
+    return 1;
 }

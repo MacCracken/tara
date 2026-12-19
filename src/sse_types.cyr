@@ -1,0 +1,552 @@
+# sse_types.cyr — what SSE's evolution takes and gives: the phases and stellar types, the options, a star's state, and
+# a track's timescales, each with its JSON.
+#
+# spec: sse.rs
+
+# The coarse phases of a star's life.
+enum TaraSsePhase {
+    # Burning hydrogen in its core.
+    TARA_SSE_PHASE_MAIN_SEQUENCE = 0;
+    # Between the main sequence and the giant branch.
+    TARA_SSE_PHASE_HERTZSPRUNG_GAP = 1;
+    # On the first giant branch, burning hydrogen in a shell.
+    TARA_SSE_PHASE_RED_GIANT_BRANCH = 2;
+    # Burning helium in its core.
+    TARA_SSE_PHASE_CORE_HELIUM_BURNING = 3;
+    # A white dwarf.
+    TARA_SSE_PHASE_WHITE_DWARF = 4;
+    # A neutron star.
+    TARA_SSE_PHASE_NEUTRON_STAR = 5;
+    # A black hole.
+    TARA_SSE_PHASE_BLACK_HOLE = 6;
+    # On the asymptotic giant branch, early or thermally pulsing.
+    TARA_SSE_PHASE_ASYMPTOTIC_GIANT_BRANCH = 7;
+    # A helium star that has lost its envelope.
+    TARA_SSE_PHASE_NAKED_HELIUM = 8;
+    # Nothing left: the star was disrupted.
+    TARA_SSE_PHASE_MASSLESS_REMNANT = 9;
+}
+
+# Hurley's stellar types: each number is his kw.
+enum TaraStellarType {
+    # On the main sequence, wholly or almost wholly convective: a mass below M_hook - 0.3.
+    TARA_STELLAR_TYPE_LOW_MASS_MAIN_SEQUENCE = 0;
+    # On the main sequence.
+    TARA_STELLAR_TYPE_MAIN_SEQUENCE = 1;
+    # In the Hertzsprung gap.
+    TARA_STELLAR_TYPE_HERTZSPRUNG_GAP = 2;
+    # On the first giant branch.
+    TARA_STELLAR_TYPE_FIRST_GIANT_BRANCH = 3;
+    # Burning helium in its core.
+    TARA_STELLAR_TYPE_CORE_HELIUM_BURNING = 4;
+    # On the early asymptotic giant branch.
+    TARA_STELLAR_TYPE_EARLY_AGB = 5;
+    # On the thermally pulsing asymptotic giant branch.
+    TARA_STELLAR_TYPE_THERMALLY_PULSING_AGB = 6;
+    # A naked helium star on its main sequence.
+    TARA_STELLAR_TYPE_NAKED_HELIUM_MAIN_SEQUENCE = 7;
+    # A naked helium star in its Hertzsprung gap.
+    TARA_STELLAR_TYPE_NAKED_HELIUM_HERTZSPRUNG_GAP = 8;
+    # A naked helium star on its giant branch.
+    TARA_STELLAR_TYPE_NAKED_HELIUM_GIANT_BRANCH = 9;
+    # A helium white dwarf.
+    TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF = 10;
+    # A carbon and oxygen white dwarf.
+    TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF = 11;
+    # An oxygen and neon white dwarf.
+    TARA_STELLAR_TYPE_OXYGEN_NEON_WHITE_DWARF = 12;
+    # A neutron star.
+    TARA_STELLAR_TYPE_NEUTRON_STAR = 13;
+    # A black hole.
+    TARA_STELLAR_TYPE_BLACK_HOLE = 14;
+    # Nothing left: the star was disrupted.
+    TARA_STELLAR_TYPE_MASSLESS_REMNANT = 15;
+}
+
+# How a white dwarf cools (SSE's wdflag).
+enum TaraWhiteDwarfCooling {
+    # Mestel (1952): L as M Z^0.4 / (A (t + 0.1))^1.4, t in millions of years.
+    TARA_WHITE_DWARF_COOLING_MESTEL = 0;
+    # The modified law, which falls faster after nine billion years. SSE's default.
+    TARA_WHITE_DWARF_COOLING_MODIFIED_MESTEL = 1;
+}
+
+# The mass of the neutron star or black hole a core leaves (SSE's nsflag).
+enum TaraNsBhMass {
+    # Hurley et al. (2000): 1.17 + 0.09 M_c.
+    TARA_NS_BH_MASS_HURLEY2000 = 0;
+    # Belczynski et al. (2002, ApJ 572, 407): part of the envelope falls back from a core of 5 solar masses, and all of
+    # it from 7.6. SSE's default.
+    TARA_NS_BH_MASS_BELCZYNSKI2002 = 1;
+}
+
+# The mass of the white dwarf that the asymptotic giant branch ends in (SSE's ifflag).
+enum TaraWhiteDwarfMass {
+    # The core's at that moment. SSE's default.
+    TARA_WHITE_DWARF_MASS_CORE_MASS = 0;
+    # The relation of Han, Podsiadlowski & Eggleton (1995, MNRAS 272, 800) from the initial mass.
+    TARA_WHITE_DWARF_MASS_HPE1995 = 1;
+}
+
+# The options of an evolution. tara_sse_options_default gives those of Hurley's own evolve.in.
+# - `reimers_eta`: the coefficient of Reimers' wind (SSE's neta). 0 switches every wind off, as in SSE, and the star
+#   then keeps its mass until it leaves a remnant;
+# - `helium_wind`: the factor of a helium star's wind (SSE's hewind);
+# - `white_dwarf_cooling` a TARA_WHITE_DWARF_COOLING_*, `ns_bh_mass` a TARA_NS_BH_MASS_* and `white_dwarf_mass` a
+#   TARA_WHITE_DWARF_MASS_*;
+# - `max_neutron_star_mass`: in solar masses; what is heavier is a black hole.
+struct TaraSseOptions {
+    reimers_eta: f64; helium_wind: f64; white_dwarf_cooling; ns_bh_mass; white_dwarf_mass; max_neutron_star_mass: f64;
+}
+
+# A star at some moment of its life: `phase` a TARA_SSE_PHASE_* and `stellar_type` a TARA_STELLAR_TYPE_*, luminosity,
+# radius and masses in solar units, the effective temperature in K, 0 for what has no photosphere. The core is of helium
+# or, on the thermally pulsing branch and in a helium giant, of carbon and oxygen; a compact remnant is all core.
+struct TaraStellarState {
+    phase; luminosity_solar: f64; radius_solar: f64; temperature_k: f64; core_mass_fraction: f64; stellar_type;
+    mass_solar: f64; core_mass_solar: f64;
+}
+
+# When a star of constant mass passes from phase to phase, how luminous it then is, and how heavy its core: ages in
+# millions of years from zero age, the rest in solar units.
+# - The ends of the main sequence, of the Hertzsprung gap (helium ignition above M_FGB), of the giant branch (helium
+#   ignition) and of core helium burning, the first thermal pulse, and the remnant's birth, which winds bring forward;
+# - the luminosities at zero age and at each of the first four of those ends;
+# - the core's mass at the bases of the giant and the asymptotic giant branch.
+struct TaraSseTimescales {
+    main_sequence_myr: f64; base_giant_branch_myr: f64; helium_ignition_myr: f64; base_agb_myr: f64;
+    thermal_pulse_myr: f64; remnant_formation_myr: f64; zams_luminosity: f64; tms_luminosity: f64;
+    end_hg_luminosity: f64; helium_ignition_luminosity: f64; base_agb_luminosity: f64;
+    base_giant_branch_core_mass: f64; base_agb_core_mass: f64;
+}
+
+# ── the phase ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of a TARA_SSE_PHASE_*, or "Unknown".
+#must_use
+#pure
+fn _tara_sse_phase_name(phase): cstring {
+    match phase {
+        TARA_SSE_PHASE_MAIN_SEQUENCE => { return "MainSequence"; }
+        TARA_SSE_PHASE_HERTZSPRUNG_GAP => { return "HertzsprungGap"; }
+        TARA_SSE_PHASE_RED_GIANT_BRANCH => { return "RedGiantBranch"; }
+        TARA_SSE_PHASE_CORE_HELIUM_BURNING => { return "CoreHeliumBurning"; }
+        TARA_SSE_PHASE_WHITE_DWARF => { return "WhiteDwarf"; }
+        TARA_SSE_PHASE_NEUTRON_STAR => { return "NeutronStar"; }
+        TARA_SSE_PHASE_BLACK_HOLE => { return "BlackHole"; }
+        TARA_SSE_PHASE_ASYMPTOTIC_GIANT_BRANCH => { return "AsymptoticGiantBranch"; }
+        TARA_SSE_PHASE_NAKED_HELIUM => { return "NakedHelium"; }
+        TARA_SSE_PHASE_MASSLESS_REMNANT => { return "MasslessRemnant"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two phases are the same.
+#must_use
+#pure
+fn tara_sse_phase_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the phase as JSON to `out`: `"RedGiantBranch"`. TARA_ERR_INVALID_PARAMETER for no TARA_SSE_PHASE_*.
+fn tara_sse_phase_to_json(phase, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(phase, &_tara_sse_phase_name, TARA_SSE_PHASE_MASSLESS_REMNANT + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a phase into the word at `out`, which a refused document leaves as it was.
+fn tara_sse_phase_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_sse_phase_name, TARA_SSE_PHASE_MASSLESS_REMNANT + 1);
+}
+
+# ── the stellar type ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The type of a star before anything is known of it: TARA_STELLAR_TYPE_MAIN_SEQUENCE.
+#must_use
+#pure
+fn tara_stellar_type_default(): i64 {
+    return TARA_STELLAR_TYPE_MAIN_SEQUENCE;
+}
+
+# Hurley's kw of a type, 0 to 15, which is its own number; -1 for no TARA_STELLAR_TYPE_*.
+#must_use
+#pure
+fn tara_stellar_type_kw(t): i64 {
+    if (t < 0 || t > TARA_STELLAR_TYPE_MASSLESS_REMNANT) { return 0 - 1; }
+    return t;
+}
+
+# Puts the type of Hurley's `kw` in the word at `out` and returns 1, or returns 0 with `out` as it was when kw is not 0
+# to 15.
+#must_use
+fn tara_stellar_type_from_kw(out, kw): i64 {
+    if (kw < 0 || kw > TARA_STELLAR_TYPE_MASSLESS_REMNANT) { return 0; }
+    store64(out, kw);
+    return 1;
+}
+
+# The phase a type belongs to, a TARA_SSE_PHASE_*; -1 for no TARA_STELLAR_TYPE_*.
+#must_use
+#pure
+fn tara_stellar_type_phase(t): i64 {
+    match t {
+        TARA_STELLAR_TYPE_LOW_MASS_MAIN_SEQUENCE => { return TARA_SSE_PHASE_MAIN_SEQUENCE; }
+        TARA_STELLAR_TYPE_MAIN_SEQUENCE => { return TARA_SSE_PHASE_MAIN_SEQUENCE; }
+        TARA_STELLAR_TYPE_HERTZSPRUNG_GAP => { return TARA_SSE_PHASE_HERTZSPRUNG_GAP; }
+        TARA_STELLAR_TYPE_FIRST_GIANT_BRANCH => { return TARA_SSE_PHASE_RED_GIANT_BRANCH; }
+        TARA_STELLAR_TYPE_CORE_HELIUM_BURNING => { return TARA_SSE_PHASE_CORE_HELIUM_BURNING; }
+        TARA_STELLAR_TYPE_EARLY_AGB => { return TARA_SSE_PHASE_ASYMPTOTIC_GIANT_BRANCH; }
+        TARA_STELLAR_TYPE_THERMALLY_PULSING_AGB => { return TARA_SSE_PHASE_ASYMPTOTIC_GIANT_BRANCH; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_MAIN_SEQUENCE => { return TARA_SSE_PHASE_NAKED_HELIUM; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_HERTZSPRUNG_GAP => { return TARA_SSE_PHASE_NAKED_HELIUM; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_GIANT_BRANCH => { return TARA_SSE_PHASE_NAKED_HELIUM; }
+        TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF => { return TARA_SSE_PHASE_WHITE_DWARF; }
+        TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF => { return TARA_SSE_PHASE_WHITE_DWARF; }
+        TARA_STELLAR_TYPE_OXYGEN_NEON_WHITE_DWARF => { return TARA_SSE_PHASE_WHITE_DWARF; }
+        TARA_STELLAR_TYPE_NEUTRON_STAR => { return TARA_SSE_PHASE_NEUTRON_STAR; }
+        TARA_STELLAR_TYPE_BLACK_HOLE => { return TARA_SSE_PHASE_BLACK_HOLE; }
+        TARA_STELLAR_TYPE_MASSLESS_REMNANT => { return TARA_SSE_PHASE_MASSLESS_REMNANT; }
+        _ => { return 0 - 1; }
+    }
+    return 0 - 1;
+}
+
+# The name of a TARA_STELLAR_TYPE_*, or "Unknown".
+#must_use
+#pure
+fn _tara_stellar_type_name(t): cstring {
+    match t {
+        TARA_STELLAR_TYPE_LOW_MASS_MAIN_SEQUENCE => { return "LowMassMainSequence"; }
+        TARA_STELLAR_TYPE_MAIN_SEQUENCE => { return "MainSequence"; }
+        TARA_STELLAR_TYPE_HERTZSPRUNG_GAP => { return "HertzsprungGap"; }
+        TARA_STELLAR_TYPE_FIRST_GIANT_BRANCH => { return "FirstGiantBranch"; }
+        TARA_STELLAR_TYPE_CORE_HELIUM_BURNING => { return "CoreHeliumBurning"; }
+        TARA_STELLAR_TYPE_EARLY_AGB => { return "EarlyAgb"; }
+        TARA_STELLAR_TYPE_THERMALLY_PULSING_AGB => { return "ThermallyPulsingAgb"; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_MAIN_SEQUENCE => { return "NakedHeliumMainSequence"; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_HERTZSPRUNG_GAP => { return "NakedHeliumHertzsprungGap"; }
+        TARA_STELLAR_TYPE_NAKED_HELIUM_GIANT_BRANCH => { return "NakedHeliumGiantBranch"; }
+        TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF => { return "HeliumWhiteDwarf"; }
+        TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF => { return "CarbonOxygenWhiteDwarf"; }
+        TARA_STELLAR_TYPE_OXYGEN_NEON_WHITE_DWARF => { return "OxygenNeonWhiteDwarf"; }
+        TARA_STELLAR_TYPE_NEUTRON_STAR => { return "NeutronStar"; }
+        TARA_STELLAR_TYPE_BLACK_HOLE => { return "BlackHole"; }
+        TARA_STELLAR_TYPE_MASSLESS_REMNANT => { return "MasslessRemnant"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two types are the same.
+#must_use
+#pure
+fn tara_stellar_type_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the type as JSON to `out`: `"EarlyAgb"`. TARA_ERR_INVALID_PARAMETER for no TARA_STELLAR_TYPE_*.
+fn tara_stellar_type_to_json(t, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(t, &_tara_stellar_type_name, TARA_STELLAR_TYPE_MASSLESS_REMNANT + 1, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a type into the word at `out`, which a refused document leaves as it was.
+fn tara_stellar_type_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_stellar_type_name, TARA_STELLAR_TYPE_MASSLESS_REMNANT + 1);
+}
+
+# ── the options' enums ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# SSE's own choice: TARA_WHITE_DWARF_COOLING_MODIFIED_MESTEL.
+#must_use
+#pure
+fn tara_white_dwarf_cooling_default(): i64 {
+    return TARA_WHITE_DWARF_COOLING_MODIFIED_MESTEL;
+}
+
+# The name of a TARA_WHITE_DWARF_COOLING_*, or "Unknown".
+#must_use
+#pure
+fn _tara_white_dwarf_cooling_name(law): cstring {
+    match law {
+        TARA_WHITE_DWARF_COOLING_MESTEL => { return "Mestel"; }
+        TARA_WHITE_DWARF_COOLING_MODIFIED_MESTEL => { return "ModifiedMestel"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two laws are the same.
+#must_use
+#pure
+fn tara_white_dwarf_cooling_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the law as JSON to `out`: `"Mestel"`. TARA_ERR_INVALID_PARAMETER for no TARA_WHITE_DWARF_COOLING_*.
+fn tara_white_dwarf_cooling_to_json(law, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(law, &_tara_white_dwarf_cooling_name, 2, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a law into the word at `out`, which a refused document leaves as it was.
+fn tara_white_dwarf_cooling_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_white_dwarf_cooling_name, 2);
+}
+
+# SSE's own choice: TARA_NS_BH_MASS_BELCZYNSKI2002.
+#must_use
+#pure
+fn tara_ns_bh_mass_default(): i64 {
+    return TARA_NS_BH_MASS_BELCZYNSKI2002;
+}
+
+# The name of a TARA_NS_BH_MASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_ns_bh_mass_name(rule): cstring {
+    match rule {
+        TARA_NS_BH_MASS_HURLEY2000 => { return "Hurley2000"; }
+        TARA_NS_BH_MASS_BELCZYNSKI2002 => { return "Belczynski2002"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two rules are the same.
+#must_use
+#pure
+fn tara_ns_bh_mass_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the rule as JSON to `out`: `"Hurley2000"`. TARA_ERR_INVALID_PARAMETER for no TARA_NS_BH_MASS_*.
+fn tara_ns_bh_mass_to_json(rule, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(rule, &_tara_ns_bh_mass_name, 2, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a rule into the word at `out`, which a refused document leaves as it was.
+fn tara_ns_bh_mass_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_ns_bh_mass_name, 2);
+}
+
+# SSE's own choice: TARA_WHITE_DWARF_MASS_CORE_MASS.
+#must_use
+#pure
+fn tara_white_dwarf_mass_default(): i64 {
+    return TARA_WHITE_DWARF_MASS_CORE_MASS;
+}
+
+# The name of a TARA_WHITE_DWARF_MASS_*, or "Unknown".
+#must_use
+#pure
+fn _tara_white_dwarf_mass_name(rule): cstring {
+    match rule {
+        TARA_WHITE_DWARF_MASS_CORE_MASS => { return "CoreMass"; }
+        TARA_WHITE_DWARF_MASS_HPE1995 => { return "Hpe1995"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# 1 when the two rules are the same.
+#must_use
+#pure
+fn tara_white_dwarf_mass_eq(a, b): i64 {
+    return a == b;
+}
+
+# Appends the rule as JSON to `out`: `"CoreMass"`. TARA_ERR_INVALID_PARAMETER for no TARA_WHITE_DWARF_MASS_*.
+fn tara_white_dwarf_mass_to_json(rule, out: *TaraBuf): i64 {
+    return _tara_json_write_variant(rule, &_tara_white_dwarf_mass_name, 2, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of a rule into the word at `out`, which a refused document leaves as it was.
+fn tara_white_dwarf_mass_from_json(out, p, n, err: *TaraError): i64 {
+    return _tara_json_read_variant(out, p, n, err, &_tara_white_dwarf_mass_name, 2);
+}
+
+# ── the options ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's Reimers coefficient for a document that gives none.
+#must_use
+fn _tara_sse_default_reimers_eta(): f64 {
+    return 0.5;
+}
+
+# 1.1.0's helium wind factor for a document that gives none.
+#must_use
+fn _tara_sse_default_helium_wind(): f64 {
+    return 0.5;
+}
+
+# Makes `o` the options of Hurley's evolve.in: winds on (eta and the helium wind's factor 0.5), modified Mestel cooling,
+# Belczynski's remnants, a white dwarf as heavy as the core, and neutron stars up to 3 solar masses.
+fn tara_sse_options_default(o: *TaraSseOptions): i64 {
+    o.reimers_eta = _tara_sse_default_reimers_eta();
+    o.helium_wind = _tara_sse_default_helium_wind();
+    o.white_dwarf_cooling = tara_white_dwarf_cooling_default();
+    o.ns_bh_mass = tara_ns_bh_mass_default();
+    o.white_dwarf_mass = tara_white_dwarf_mass_default();
+    o.max_neutron_star_mass = 3.0;
+    return TARA_ERR_NONE;
+}
+
+# Makes `o` those options without winds: a star keeps its mass until it leaves a remnant.
+fn tara_sse_options_without_winds(o: *TaraSseOptions): i64 {
+    tara_sse_options_default(o);
+    o.reimers_eta = 0.0;
+    return TARA_ERR_NONE;
+}
+
+# 1 when the winds are on: an eta above 10^-14, SSE's own threshold.
+#must_use
+fn tara_sse_options_has_winds(o: *TaraSseOptions): i64 {
+    return o.reimers_eta > 0.000000000000010;
+}
+
+# 1 when each choice is one of its kind, which Rust's types ensure.
+#must_use
+fn _tara_sse_options_known(o: *TaraSseOptions): i64 {
+    if (o.white_dwarf_cooling < 0 || o.white_dwarf_cooling > TARA_WHITE_DWARF_COOLING_MODIFIED_MESTEL) { return 0; }
+    if (o.ns_bh_mass < 0 || o.ns_bh_mass > TARA_NS_BH_MASS_BELCZYNSKI2002) { return 0; }
+    return o.white_dwarf_mass >= 0 && o.white_dwarf_mass <= TARA_WHITE_DWARF_MASS_HPE1995;
+}
+
+# 1 when every option of `a` equals b's, as tara_star_eq compares fields.
+#must_use
+fn tara_sse_options_eq(a: *TaraSseOptions, b: *TaraSseOptions): i64 {
+    if (a.reimers_eta != b.reimers_eta || a.helium_wind != b.helium_wind) { return 0; }
+    if (a.white_dwarf_cooling != b.white_dwarf_cooling || a.ns_bh_mass != b.ns_bh_mass) { return 0; }
+    if (a.white_dwarf_mass != b.white_dwarf_mass) { return 0; }
+    return a.max_neutron_star_mass == b.max_neutron_star_mass;
+}
+
+# Appends the options as JSON to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, when a choice is none of its
+# kind.
+fn tara_sse_options_to_json(o: *TaraSseOptions, out: *TaraBuf): i64 {
+    if (_tara_sse_options_known(o) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "reimers_eta") | _tara_json_put_f64(out, o.reimers_eta);
+    e = e | _tara_json_put_key(out, "helium_wind") | _tara_json_put_f64(out, o.helium_wind);
+    e = e | _tara_json_put_key(out, "white_dwarf_cooling")
+    | _tara_json_put_name(out, _tara_white_dwarf_cooling_name(o.white_dwarf_cooling));
+    e = e | _tara_json_put_key(out, "ns_bh_mass") | _tara_json_put_name(out, _tara_ns_bh_mass_name(o.ns_bh_mass));
+    e = e | _tara_json_put_key(out, "white_dwarf_mass")
+    | _tara_json_put_name(out, _tara_white_dwarf_mass_name(o.white_dwarf_mass));
+    e = e | _tara_json_put_key(out, "max_neutron_star_mass") | _tara_json_put_f64(out, o.max_neutron_star_mass)
+    | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of options into `out`, as tara_star_from_json does. A document may leave out
+# the two wind coefficients, which are then 0.5 each.
+fn tara_sse_options_from_json(out: *TaraSseOptions, p, n, err: *TaraError): i64 {
+    var o: TaraSseOptions;
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 6);
+    var eta = _tara_json_field(&r, v, 0, "reimers_eta");
+    o.reimers_eta = _tara_json_f64_or(&r, eta, _tara_sse_default_reimers_eta());
+    var wind = _tara_json_field(&r, v, 1, "helium_wind");
+    o.helium_wind = _tara_json_f64_or(&r, wind, _tara_sse_default_helium_wind());
+    var law = _tara_json_field(&r, v, 2, "white_dwarf_cooling");
+    o.white_dwarf_cooling = _tara_json_variant(&r, law, &_tara_white_dwarf_cooling_name, 2);
+    var rule = _tara_json_field(&r, v, 3, "ns_bh_mass");
+    o.ns_bh_mass = _tara_json_variant(&r, rule, &_tara_ns_bh_mass_name, 2);
+    rule = _tara_json_field(&r, v, 4, "white_dwarf_mass");
+    o.white_dwarf_mass = _tara_json_variant(&r, rule, &_tara_white_dwarf_mass_name, 2);
+    o.max_neutron_star_mass = _tara_json_f64(&r, _tara_json_field(&r, v, 5, "max_neutron_star_mass"));
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(out, &o, sizeof(TaraSseOptions)); }
+    return e;
+}
+
+# ── a star's state ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `out` what input that is no star's gives: a main-sequence state of zeros.
+fn _tara_sse_invalid_state(out: *TaraStellarState): i64 {
+    memset(out, 0, sizeof(TaraStellarState));
+    out.phase = TARA_SSE_PHASE_MAIN_SEQUENCE;
+    out.stellar_type = TARA_STELLAR_TYPE_MAIN_SEQUENCE;
+    return TARA_ERR_NONE;
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares them.
+#must_use
+fn tara_stellar_state_eq(a: *TaraStellarState, b: *TaraStellarState): i64 {
+    if (a.phase != b.phase || a.stellar_type != b.stellar_type) { return 0; }
+    if (a.luminosity_solar != b.luminosity_solar || a.radius_solar != b.radius_solar) { return 0; }
+    if (a.temperature_k != b.temperature_k || a.core_mass_fraction != b.core_mass_fraction) { return 0; }
+    return a.mass_solar == b.mass_solar && a.core_mass_solar == b.core_mass_solar;
+}
+
+# Appends the state as JSON to `out`. TARA_ERR_INVALID_PARAMETER, with nothing written, when the phase or the type is
+# none.
+fn tara_stellar_state_to_json(s: *TaraStellarState, out: *TaraBuf): i64 {
+    if (s.phase < 0 || s.phase > TARA_SSE_PHASE_MASSLESS_REMNANT) { return TARA_ERR_INVALID_PARAMETER; }
+    if (tara_stellar_type_kw(s.stellar_type) < 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _tara_buf_cstr(out, "{") | _tara_json_put_key(out, "phase")
+    | _tara_json_put_name(out, _tara_sse_phase_name(s.phase));
+    e = e | _tara_json_put_key(out, "luminosity_solar") | _tara_json_put_f64(out, s.luminosity_solar);
+    e = e | _tara_json_put_key(out, "radius_solar") | _tara_json_put_f64(out, s.radius_solar);
+    e = e | _tara_json_put_key(out, "temperature_k") | _tara_json_put_f64(out, s.temperature_k);
+    e = e | _tara_json_put_key(out, "core_mass_fraction") | _tara_json_put_f64(out, s.core_mass_fraction);
+    e = e | _tara_json_put_key(out, "stellar_type")
+    | _tara_json_put_name(out, _tara_stellar_type_name(s.stellar_type));
+    e = e | _tara_json_put_key(out, "mass_solar") | _tara_json_put_f64(out, s.mass_solar);
+    e = e | _tara_json_put_key(out, "core_mass_solar") | _tara_json_put_f64(out, s.core_mass_solar)
+    | _tara_buf_cstr(out, "}");
+    if (e != TARA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as the JSON of a state into `out`, as tara_star_from_json does. The last three fields are
+# 1.1.0's: a document of 1.0, without them, is a main-sequence type and masses of 0.
+fn tara_stellar_state_from_json(out: *TaraStellarState, p, n, err: *TaraError): i64 {
+    var s: TaraStellarState;
+    var r: TaraJson;
+    var v = _tara_json_struct(&r, _tara_json_open(&r, p, n, err), 8);
+    var phase = _tara_json_field(&r, v, 0, "phase");
+    s.phase = _tara_json_variant(&r, phase, &_tara_sse_phase_name, TARA_SSE_PHASE_MASSLESS_REMNANT + 1);
+    s.luminosity_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 1, "luminosity_solar"));
+    s.radius_solar = _tara_json_f64(&r, _tara_json_field(&r, v, 2, "radius_solar"));
+    s.temperature_k = _tara_json_f64(&r, _tara_json_field(&r, v, 3, "temperature_k"));
+    s.core_mass_fraction = _tara_json_f64(&r, _tara_json_field(&r, v, 4, "core_mass_fraction"));
+    s.stellar_type = tara_stellar_type_default();
+    var t = _tara_json_field(&r, v, 5, "stellar_type");
+    if (t != 0) {
+        s.stellar_type = _tara_json_variant(&r, t, &_tara_stellar_type_name, TARA_STELLAR_TYPE_MASSLESS_REMNANT + 1);
+    }
+    s.mass_solar = _tara_json_f64_or(&r, _tara_json_field(&r, v, 6, "mass_solar"), 0.0);
+    s.core_mass_solar = _tara_json_f64_or(&r, _tara_json_field(&r, v, 7, "core_mass_solar"), 0.0);
+    var e = _tara_json_close(&r);
+    if (e == TARA_ERR_NONE) { memcpy(out, &s, sizeof(TaraStellarState)); }
+    return e;
+}
+
+# ── the timescales ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The names of the timescales' fields, in order.
+#must_use
+#pure
+fn _tara_sse_timescales_names(): cstring {
+    return "main_sequence_myr\0base_giant_branch_myr\0helium_ignition_myr\0base_agb_myr\0thermal_pulse_myr\0"
+        + "remnant_formation_myr\0zams_luminosity\0tms_luminosity\0end_hg_luminosity\0helium_ignition_luminosity\0"
+        + "base_agb_luminosity\0base_giant_branch_core_mass\0base_agb_core_mass";
+}
+
+# 1 when every field of `a` equals b's, as tara_star_eq compares them.
+#must_use
+fn tara_sse_timescales_eq(a: *TaraSseTimescales, b: *TaraSseTimescales): i64 {
+    return _tara_same_f64s(a, b, 13);
+}
+
+# Appends the timescales as JSON to `out`.
+fn tara_sse_timescales_to_json(t: *TaraSseTimescales, out: *TaraBuf): i64 {
+    return _tara_json_write_f64s(t, _tara_sse_timescales_names(), 13, out);
+}
+
+# Reads the `n` bytes at `p` as the JSON of timescales into `out`, as tara_star_from_json does.
+fn tara_sse_timescales_from_json(out: *TaraSseTimescales, p, n, err: *TaraError): i64 {
+    return _tara_json_read_f64s(out, _tara_sse_timescales_names(), 13, p, n, err);
+}

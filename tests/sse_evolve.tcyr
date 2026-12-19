@@ -1,0 +1,547 @@
+# sse_evolve.tcyr — a star's whole life at constant mass: 1.1.0's tests of it, what is true of every star, and what the
+# port answers to options and input that 1.1.0's types rule out. The bits are parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/luminosity.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/sse_giant.cyr"
+include "src/sse_track.cyr"
+include "src/sse_types.cyr"
+include "src/sse_hrdiag.cyr"
+include "src/sse.cyr"
+include "tests/close.cyr"
+
+# 1.1.0's grid of stars.
+var grid_z: f64[4] = {0.0001, 0.001, 0.02, 0.03};
+var grid_m: f64[12] = {0.5, 0.8, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0, 40.0, 100.0};
+
+# How many variants each of the five enums has.
+var variants: i64[5] = {10, 16, 2, 2, 2};
+
+# The phase of each stellar type.
+var phase_of: i64[16] = {0, 0, 1, 2, 3, 7, 7, 8, 8, 8, 4, 4, 4, 5, 6, 9};
+
+# Z, M, the age in millions of years, kw, the core's mass, L and R of 1.1.0's sixteen reference rows (evolv1's, at
+# constant mass).
+var pinned: f64[112] = {
+    0.0001, 3.0, 271.0413405493522, 3.0, 0.4475509328085768, 389.33419017950337, 26.31858809721505,
+    0.0001, 3.0, 275.2162613992208, 4.0, 0.5065098597490997, 488.7892287752073, 30.071418923167922,
+    0.001, 8.0, 41.760027885800866, 13.0, 1.3430059572781596, 2.4369252891788946, 0.000014,
+    0.001, 60.0, 4.228017964841125, 4.0, 24.924998590612475, 1355855.2907199464, 2111.2727853998713,
+    0.001, 60.0, 4.749385747959469, 6.0, 27.43644670196358, 2916994.172799279, 3969.5302398812582,
+    0.02, 1.0, 11656.528979458522, 3.0, 0.15166725068919865, 2.8533226614309477, 2.351560450760225,
+    0.02, 1.0, 12338.259960936217, 4.0, 0.4802722354068819, 58.64298372750059, 12.009563064995778,
+    0.02, 1.0, 12457.050196855736, 5.0, 0.5122283201423554, 182.91088295819333, 26.144542234212597,
+    0.02, 1.0, 12462.740144192096, 6.0, 0.6048532433047035, 8040.3130256006025, 357.6740960600139,
+    0.02, 5.0, 106.23374761679962, 4.0, 0.8961555782590396, 1661.1515307725265, 74.11935226011471,
+    0.02, 20.0, 8.784473409582537, 4.0, 5.758631402712636, 135989.4293297503, 900.879325698481,
+    0.02, 20.0, 9.669669457571143, 14.0, 5.498331689804349, 0.00000000010, 0.00002331292636477044,
+    0.02, 100.0, 3.3529521339219563, 2.0, 48.739969073302014, 2995349.729106235, 704.8753906982369,
+    0.02, 100.0, 3.390559729512114, 4.0, 50.16424551518178, 2970237.445962178, 3910.369912938239,
+    0.03, 12.0, 16.787501360938826, 2.0, 2.7814094173532045, 22312.7293318395, 55.216225377021836,
+    0.03, 12.0, 17.00197410051935, 4.0, 2.8940289898776888, 32477.866764740353, 471.43881322296863,
+};
+
+# Makes `s` the star of solar metallicity without winds at an age in millions of years.
+fn at(s: *TaraStellarState, mass: f64, myr: f64): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_without_winds(&o);
+    return tara_sse_evolve_with(s, mass, TARA_Z_SUN, myr * 1000000.0, &o);
+}
+
+# The timescales of a star of solar metallicity.
+fn times(t: *TaraSseTimescales, mass: f64): i64 {
+    assert_eq(tara_sse_timescales(t, mass, TARA_Z_SUN), 1, "a star has timescales");
+    return 0;
+}
+
+# rust src/sse.rs: stellar_type_kw_roundtrip
+fn kinds() {
+    test_group("stellar types");
+    var bad = 0;
+    var kw = 0;
+    while (kw < 16) {
+        var t = 0 - 1;
+        if (tara_stellar_type_from_kw(&t, kw) != 1 || t != kw || tara_stellar_type_kw(t) != kw) { bad = bad + 1; }
+        if (tara_stellar_type_phase(t) != phase_of[kw]) { bad = bad + 1; }
+        kw = kw + 1;
+    }
+    assert_eq(bad, 0, "Hurley's sixteen numbers, each with its phase");
+    var kept = 5;
+    assert_eq(tara_stellar_type_from_kw(&kept, 16) + tara_stellar_type_from_kw(&kept, -1), 0, "16 and -1 are none");
+    assert_eq(kept, 5, "... and leave what was there");
+    assert_eq(tara_stellar_type_kw(16) + tara_stellar_type_kw(-1), -2, "nor have they a number");
+    assert_eq(tara_stellar_type_phase(16) + tara_stellar_type_phase(-1), -2, "... or a phase");
+    assert_eq(tara_stellar_type_default(), TARA_STELLAR_TYPE_MAIN_SEQUENCE, "a star is one of the main sequence");
+    return 0;
+}
+
+# Every variant of the five enums, written and read back; and a number that is none is refused.
+# rust src/sse.rs: sse_phase_serde_roundtrip
+fn enums() {
+    test_group("the enums and their JSON");
+    var write: i64[5];
+    var read: i64[5];
+    var same: i64[5];
+    write[0] = &tara_sse_phase_to_json;
+    read[0] = &tara_sse_phase_from_json;
+    same[0] = &tara_sse_phase_eq;
+    write[1] = &tara_stellar_type_to_json;
+    read[1] = &tara_stellar_type_from_json;
+    same[1] = &tara_stellar_type_eq;
+    write[2] = &tara_white_dwarf_cooling_to_json;
+    read[2] = &tara_white_dwarf_cooling_from_json;
+    same[2] = &tara_white_dwarf_cooling_eq;
+    write[3] = &tara_ns_bh_mass_to_json;
+    read[3] = &tara_ns_bh_mass_from_json;
+    same[3] = &tara_ns_bh_mass_eq;
+    write[4] = &tara_white_dwarf_mass_to_json;
+    read[4] = &tara_white_dwarf_mass_from_json;
+    same[4] = &tara_white_dwarf_mass_eq;
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    var bad = 0;
+    var e = 0;
+    while (e < 5) {
+        var k = 0;
+        while (k < variants[e]) {
+            var back = 0 - 1;
+            out.len = 0;
+            if (fncall2(write[e], k, &out) != TARA_ERR_NONE) { bad = bad + 1; }
+            if (fncall4(read[e], &back, out.ptr, out.len, 0) != TARA_ERR_NONE || back != k) { bad = bad + 1; }
+            if (fncall2(same[e], k, back) != 1 || fncall2(same[e], k, k + 1) != 0) { bad = bad + 1; }
+            k = k + 1;
+        }
+        out.len = 0;
+        if (fncall2(write[e], variants[e], &out) != TARA_ERR_INVALID_PARAMETER) { bad = bad + 1; }
+        if (fncall2(write[e], -1, &out) != TARA_ERR_INVALID_PARAMETER || out.len != 0) { bad = bad + 1; }
+        e = e + 1;
+    }
+    assert_eq(bad, 0, "32 variants come back, and the numbers on either side have no JSON");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# The options: their defaults, which are Hurley's, the winds' threshold, and their JSON.
+fn options() {
+    test_group("options");
+    var o: TaraSseOptions;
+    var back: TaraSseOptions;
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    tara_sse_options_default(&o);
+    assert_eq(tara_sse_options_to_json(&o, &out), TARA_ERR_NONE, "written");
+    var head = "{\"reimers_eta\":0.5,\"helium_wind\":0.5,\"white_dwarf_cooling\":\"ModifiedMestel\",";
+    var tail = "\"ns_bh_mass\":\"Belczynski2002\",\"white_dwarf_mass\":\"CoreMass\",\"max_neutron_star_mass\":3.0}";
+    assert_eq(out.len, strlen(head) + strlen(tail), "the defaults as 1.1.0 writes them");
+    var same = memeq(out.ptr, head, strlen(head)) & memeq(out.ptr + strlen(head), tail, strlen(tail));
+    assert_eq(same, 1, "... to the byte");
+    assert_eq(tara_sse_options_from_json(&back, out.ptr, out.len, 0), TARA_ERR_NONE, "read back");
+    assert_eq(tara_sse_options_eq(&o, &back), 1, "the same");
+    assert_eq(tara_sse_options_has_winds(&o), 1, "with winds");
+    tara_sse_options_without_winds(&back);
+    assert_eq(tara_sse_options_has_winds(&back), 0, "or without");
+    assert_eq(tara_sse_options_eq(&o, &back), 0, "which differ");
+    var alike = 0;
+    var f = 0;
+    while (f < 6) {
+        memcpy(&back, &o, sizeof(TaraSseOptions));
+        store64(&back + 8 * f, 0);
+        if (f == 4) { back.white_dwarf_mass = TARA_WHITE_DWARF_MASS_HPE1995; }
+        alike = alike + tara_sse_options_eq(&o, &back);
+        f = f + 1;
+    }
+    assert_eq(alike, 0, "options that differ in any one of the six are not the same");
+    back.reimers_eta = 0.00000000000001;
+    assert_eq(tara_sse_options_has_winds(&back), 0, "an eta of 10^-14 is still none");
+    back.reimers_eta = 0.000000000000010001;
+    assert_eq(tara_sse_options_has_winds(&back), 1, "and one above it is some");
+
+    # Each choice that is none of its kind is refused, and the state is the one of zeros.
+    var bad = 0;
+    var k = 0;
+    while (k < 6) {
+        var s: TaraStellarState;
+        tara_sse_options_without_winds(&back);
+        store64(&back + 16 + 8 * (k / 2), 3 * (k % 2) - 1);
+        out.len = 0;
+        if (tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, 1.0, &back) != TARA_ERR_INVALID_PARAMETER) { bad = bad + 1; }
+        if (s.luminosity_solar != 0.0 || s.mass_solar != 0.0) { bad = bad + 1; }
+        if (tara_sse_evolve_helium_star_with(&s, 1.0, TARA_Z_SUN, 1.0, &back) != TARA_ERR_INVALID_PARAMETER) {
+            bad = bad + 1;
+        }
+        if (tara_sse_options_to_json(&back, &out) != TARA_ERR_INVALID_PARAMETER || out.len != 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "-1 and 2 are none of the cooling laws, the collapse rules or the white-dwarf masses");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# A state's JSON, whole and as 1.0 wrote it.
+# rust src/sse.rs: stellar_state_reads_1_0_json
+fn state_json() {
+    test_group("a state's JSON");
+    var doc = "{\"phase\":\"MainSequence\",\"luminosity_solar\":1.0,\"radius_solar\":1.0,"
+        + "\"temperature_k\":5772.0,\"core_mass_fraction\":0.0}";
+    var s: TaraStellarState;
+    var back: TaraStellarState;
+    assert_eq(tara_stellar_state_from_json(&s, doc, strlen(doc), 0), TARA_ERR_NONE, "1.0's document reads");
+    assert_eq(s.phase, TARA_SSE_PHASE_MAIN_SEQUENCE, "its phase");
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_MAIN_SEQUENCE, "... a type it did not give");
+    assert(s.temperature_k == 5772.0 && s.mass_solar == 0.0 && s.core_mass_solar == 0.0, "... and no masses");
+    at(&s, 5.0, 106.0);
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    assert_eq(tara_stellar_state_to_json(&s, &out), TARA_ERR_NONE, "a giant's is written");
+    assert_eq(tara_stellar_state_from_json(&back, out.ptr, out.len, 0), TARA_ERR_NONE, "... and read");
+    assert_eq(tara_stellar_state_eq(&s, &back), 1, "the same");
+    var alike = 0;
+    var f = 0;
+    while (f < 8) {
+        memcpy(&back, &s, sizeof(TaraStellarState));
+        store64(&back + 8 * f, 0);
+        alike = alike + tara_stellar_state_eq(&s, &back);
+        f = f + 1;
+    }
+    assert_eq(alike, 0, "but not with any of its eight fields another");
+    out.len = 0;
+    s.phase = 10;
+    assert_eq(tara_stellar_state_to_json(&s, &out), TARA_ERR_INVALID_PARAMETER, "an eleventh phase is refused");
+    s.phase = TARA_SSE_PHASE_WHITE_DWARF;
+    s.stellar_type = 16;
+    assert_eq(tara_stellar_state_to_json(&s, &out), TARA_ERR_INVALID_PARAMETER, "... and a seventeenth type");
+    assert_eq(out.len, 0, "with nothing written");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# rust src/sse.rs: timescales_are_ordered
+fn timescales() {
+    test_group("timescales");
+    var t: TaraSseTimescales;
+    var back: TaraSseTimescales;
+    var bad = 0;
+    var i = 0;
+    while (i < 48) {
+        if (tara_sse_timescales(&t, grid_m[i % 12], grid_z[i / 12]) != 1) { bad = bad + 1; }
+        if (t.main_sequence_myr >= t.base_giant_branch_myr) { bad = bad + 1; }
+        if (t.base_giant_branch_myr > t.helium_ignition_myr) { bad = bad + 1; }
+        if (t.helium_ignition_myr >= t.base_agb_myr) { bad = bad + 1; }
+        if (t.remnant_formation_myr <= t.main_sequence_myr) { bad = bad + 1; }
+        if (t.base_agb_core_mass <= 0.0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "48 stars pass their phases in order");
+    times(&back, 1.0);
+    assert_eq(tara_sse_timescales(&back, 0.05, TARA_Z_SUN), 0, "0.05 solar masses have none");
+    assert_eq(tara_sse_timescales(&back, F64_NAN, TARA_Z_SUN), 0, "nor has a NaN mass");
+    assert_eq(tara_sse_timescales(&back, F64_INFINITY, TARA_Z_SUN), 0, "... an infinite one");
+    assert_eq(tara_sse_timescales(&back, 1.0, F64_NAN), 0, "... or a NaN metallicity");
+    times(&t, 1.0);
+    assert_eq(tara_sse_timescales_eq(&t, &back), 1, "and the record stays as it was");
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    assert_eq(tara_sse_timescales_to_json(&t, &out), TARA_ERR_NONE, "the Sun's are written");
+    memset(&back, 0, sizeof(TaraSseTimescales));
+    assert_eq(tara_sse_timescales_from_json(&back, out.ptr, out.len, 0), TARA_ERR_NONE, "... and read");
+    assert_eq(tara_sse_timescales_eq(&t, &back), 1, "the same");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# The sixteen rows 1.1.0 pins, whose core masses, luminosities and radii it holds to a part in 10^9.
+# rust src/sse.rs: evolve_matches_sse_reference
+fn reference_rows() {
+    test_group("1.1.0's reference rows");
+    var o: TaraSseOptions;
+    tara_sse_options_without_winds(&o);
+    var s: TaraStellarState;
+    var types = 0;
+    var apart = 0;
+    var i = 0;
+    while (i < 16) {
+        var myr: f64 = pinned[7 * i + 2];
+        tara_sse_evolve_with(&s, pinned[7 * i + 1], pinned[7 * i], myr * 1000000.0, &o);
+        if (tara_stellar_type_kw(s.stellar_type) != f64_to(pinned[7 * i + 3])) { types = types + 1; }
+        if (close(s.core_mass_solar / pinned[7 * i + 4], 1.0, 0.000000001) == 0) { apart = apart + 1; }
+        if (close(s.luminosity_solar / pinned[7 * i + 5], 1.0, 0.000000001) == 0) { apart = apart + 1; }
+        if (close(s.radius_solar / pinned[7 * i + 6], 1.0, 0.000000001) == 0) { apart = apart + 1; }
+        i = i + 1;
+    }
+    assert_eq(types, 0, "sixteen types");
+    assert_eq(apart, 0, "... and 48 numbers");
+    return 0;
+}
+
+# The Sun's core, from none to the one the asymptotic branch starts with.
+# rust src/sse.rs: evolve_core_mass_follows_sse
+fn the_core() {
+    test_group("the Sun's core");
+    var t: TaraSseTimescales;
+    var s: TaraStellarState;
+    times(&t, 1.0);
+    at(&s, 1.0, 0.5 * t.main_sequence_myr);
+    assert(s.core_mass_fraction == 0.0, "none on the main sequence");
+    at(&s, 1.0, t.main_sequence_myr * 1.000001);
+    assert_eq(close(s.core_mass_fraction, 0.111, 0.005), 1, "a ninth of it as the gap starts");
+    at(&s, 1.0, t.base_giant_branch_myr * 0.999999);
+    var gap: f64 = s.core_mass_fraction;
+    assert_eq(close(gap, t.base_giant_branch_core_mass, 0.001), 1, "what the giant branch starts with as it ends");
+    at(&s, 1.0, 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr));
+    var branch: f64 = s.core_mass_fraction;
+    at(&s, 1.0, t.helium_ignition_myr * 0.999999);
+    var flash: f64 = s.core_mass_fraction;
+    assert(branch > gap && branch < flash, "it grows along the branch");
+    assert_eq(close(flash, 0.47, 0.03), 1, "... to what the helium flash needs");
+    at(&s, 1.0, t.base_agb_myr * 0.999999);
+    assert_eq(close(s.core_mass_solar, t.base_agb_core_mass, 0.001), 1, "... and to the asymptotic branch's");
+    return 0;
+}
+
+# rust src/sse.rs: white_dwarf_cools_and_options_apply, constant_mass_intermediate_stars_leave_no_remnant
+fn white_dwarfs() {
+    test_group("white dwarfs, and none");
+    var t: TaraSseTimescales;
+    var young: TaraStellarState;
+    var old: TaraStellarState;
+    var o: TaraSseOptions;
+    times(&t, 1.0);
+    at(&young, 1.0, t.remnant_formation_myr + 100.0);
+    at(&old, 1.0, t.remnant_formation_myr + 5000.0);
+    assert_eq(young.stellar_type, TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF, "the Sun leaves carbon and oxygen");
+    assert(old.luminosity_solar < young.luminosity_solar, "it cools");
+    assert(young.radius_solar > 0.005 && young.radius_solar < 0.02, "it is as small as the Earth");
+    assert_eq(close(young.mass_solar, 1.0, 0.000000001), 1, "and weighs what the Sun did");
+    var age: f64 = (t.remnant_formation_myr + 100.0) * 1000000.0;
+    tara_sse_options_without_winds(&o);
+    o.white_dwarf_mass = TARA_WHITE_DWARF_MASS_HPE1995;
+    tara_sse_evolve_with(&old, 1.0, TARA_Z_SUN, age, &o);
+    assert_eq(close(old.mass_solar, 0.582, 0.000000001), 1, "or 0.582 by Han, Podsiadlowski & Eggleton's relation");
+    tara_sse_options_without_winds(&o);
+    o.white_dwarf_cooling = TARA_WHITE_DWARF_COOLING_MESTEL;
+    tara_sse_evolve_with(&old, 1.0, TARA_Z_SUN, age, &o);
+    assert_eq(close(old.luminosity_solar, young.luminosity_solar, 0.000001), 0, "Mestel's cooling is another");
+
+    # At constant mass the core of 3 solar masses gets to 1.44 before the star is done with it.
+    times(&t, 3.0);
+    at(&old, 3.0, t.remnant_formation_myr + 1.0);
+    assert_eq(old.stellar_type, TARA_STELLAR_TYPE_MASSLESS_REMNANT, "3 solar masses leave nothing");
+    assert(old.mass_solar == 0.0 && old.core_mass_solar == 0.0 && old.temperature_k == 0.0, "... no mass, no light");
+
+    # Han, Podsiadlowski & Eggleton's relation for stars without metals, which no metallicity SSE takes is.
+    var c: TaraSseCoeffs;
+    _tara_sse_coeffs_new(&c, TARA_Z_SUN);
+    c.zp_14 = 0.0;
+    var m: f64 = _tara_sse_hpe1995_white_dwarf_mass(&c, 0.5);
+    assert_eq(close(m, 0.5765, 0.000000001), 1, "0.54 + 0.073 M at 0.5");
+    m = _tara_sse_hpe1995_white_dwarf_mass(&c, 5.0);
+    assert_eq(close(m, 0.96, 0.000000001), 1, "0.65 + 0.062 M at 5");
+    m = _tara_sse_hpe1995_white_dwarf_mass(&c, 3.0);
+    assert_eq(close(m, 0.824, 0.000000001), 1, "0.29 + 0.178 M at 3");
+    return 0;
+}
+
+# rust src/sse.rs: compact_remnant_options_apply
+fn collapse() {
+    test_group("neutron stars and black holes");
+    var t: TaraSseTimescales;
+    var s: TaraStellarState;
+    var o: TaraSseOptions;
+    times(&t, 20.0);
+    var age: f64 = (t.remnant_formation_myr + 10.0) * 1000000.0;
+    at(&s, 20.0, t.remnant_formation_myr + 10.0);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_BLACK_HOLE, "20 solar masses leave a black hole");
+    assert(s.temperature_k == 0.0, "... without a temperature");
+    tara_sse_options_without_winds(&o);
+    o.ns_bh_mass = TARA_NS_BH_MASS_HURLEY2000;
+    tara_sse_evolve_with(&s, 20.0, TARA_Z_SUN, age, &o);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_NEUTRON_STAR, "or, by Hurley's rule, a neutron star");
+    assert(s.mass_solar > 1.2 && s.mass_solar < 2.0 && s.temperature_k > 0.0, "... of its mass, and hot");
+    o.max_neutron_star_mass = 1.0;
+    tara_sse_evolve_with(&s, 20.0, TARA_Z_SUN, age, &o);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_BLACK_HOLE, "... that is a black hole where 1 is the most");
+    return 0;
+}
+
+# rust src/sse.rs: low_mass_core_reaches_total_mass, below_minimum_mass_holds_tms_state
+fn light_stars() {
+    test_group("light stars");
+    var t: TaraSseTimescales;
+    var s: TaraStellarState;
+    var later: TaraStellarState;
+    times(&t, 0.5);
+    at(&s, 0.5, 0.5 * (t.helium_ignition_myr + t.base_agb_myr));
+    assert_eq(s.phase, TARA_SSE_PHASE_CORE_HELIUM_BURNING, "half a solar mass burns helium");
+    at(&s, 0.5, t.base_agb_myr + 1.0);
+    assert_eq(s.phase, TARA_SSE_PHASE_NAKED_HELIUM, "... until it is all core");
+    var ms: f64 = tara_sse_ms_lifetime_myr(0.08, TARA_Z_SUN);
+    at(&s, 0.08, ms * 2.0);
+    at(&later, 0.08, ms * 10.0);
+    assert_eq(tara_stellar_state_eq(&s, &later), 1, "0.08 solar masses stay as the main sequence leaves them");
+    assert_eq(s.phase, TARA_SSE_PHASE_MAIN_SEQUENCE, "... on it");
+    return 0;
+}
+
+# rust src/sse.rs: hg_luminosity_ends_at_he_ignition_above_mfgb
+fn joins() {
+    test_group("the functions of one phase meet the timescales");
+    var t: TaraSseTimescales;
+    times(&t, 20.0);
+    var l: f64 = tara_sse_hg_luminosity(20.0, TARA_Z_SUN, 1.0);
+    assert_eq(close(l, t.helium_ignition_luminosity, 0.000001), 1, "above M_FGB helium lights at the gap's end");
+    l = tara_sse_rgb_luminosity(20.0, TARA_Z_SUN, 0.5);
+    assert_eq(close(l, t.helium_ignition_luminosity, 0.000001), 1, "... and there is no giant branch");
+    times(&t, 1.0);
+    l = tara_sse_rgb_luminosity(1.0, TARA_Z_SUN, 0.0);
+    assert_eq(close(l / t.end_hg_luminosity, 1.0, 0.000000001), 1, "the Sun's starts where the gap ends");
+    l = tara_sse_rgb_luminosity(1.0, TARA_Z_SUN, 1.0);
+    assert_eq(close(l / t.helium_ignition_luminosity, 1.0, 0.000000001), 1, "... and ends where helium lights");
+    return 0;
+}
+
+# 1 when a luminous state is one a star can be in: finite, with a light, a radius, and a core no heavier than itself.
+#must_use
+fn possible(s: *TaraStellarState): i64 {
+    if (f64_is_finite(s.luminosity_solar) == 0 || s.luminosity_solar <= 0.0) { return 0; }
+    if (f64_is_finite(s.radius_solar) == 0 || s.radius_solar <= 0.0) { return 0; }
+    if (f64_is_finite(s.temperature_k) == 0 || s.temperature_k < 0.0) { return 0; }
+    return s.core_mass_solar >= 0.0 && s.core_mass_solar <= s.mass_solar;
+}
+
+# Follows 48 stars, or 48 naked helium stars, through 200 ages each: the number of states that are none a star can be
+# in, types that go back, and masses that change before there is a remnant.
+#must_use
+fn misfits(helium): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_without_winds(&o);
+    var bad = 0;
+    var i = 0;
+    while (i < 48) {
+        var m: f64 = grid_m[i % 12];
+        var t: TaraSseTimescales;
+        assert_eq(tara_sse_timescales(&t, m, grid_z[i / 12]), 1, "a star has timescales");
+        var end: f64 = t.remnant_formation_myr * 1300000.0;
+        if (helium == 1) {
+            m = m * 0.5;
+            end = 30000000.0;
+            if (m <= 1.0) { end = 20000000000.0; }
+        }
+        var kw = 0;
+        var k = 0;
+        while (k < 200) {
+            var s: TaraStellarState;
+            var share: f64 = f64_from(k);
+            share = share / 199.0;
+            if (helium == 1) {
+                tara_sse_evolve_helium_star_with(&s, m, grid_z[i / 12], end * share * share, &o);
+            } else {
+                tara_sse_evolve_with(&s, m, grid_z[i / 12], end * share, &o);
+            }
+            if (possible(&s) == 0 || s.stellar_type < kw) { bad = bad + 1; }
+            if (s.stellar_type < TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF && s.mass_solar != m) { bad = bad + 1; }
+            kw = s.stellar_type;
+            k = k + 1;
+        }
+        if (kw < TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF) { bad = bad + 1; }
+        i = i + 1;
+    }
+    return bad;
+}
+
+# What holds for every star without winds, and for a light helium star what 1.1.0 gets wrong (ADR 002 row 20).
+fn every_star() {
+    test_group("every star");
+    assert_eq(misfits(0), 0, "48 stars at 200 ages each are possible, never go back a type, and keep their mass");
+    assert_eq(misfits(1), 0, "... and so are 48 helium stars");
+    var o: TaraSseOptions;
+    tara_sse_options_without_winds(&o);
+    var s: TaraStellarState;
+    var before: f64 = 1000.0;
+    var bad = 0;
+    var gyr = 0;
+    while (gyr <= 14) {
+        tara_sse_evolve_helium_star_with(&s, 0.3, TARA_Z_SUN, f64_from(gyr) * 1000000000.0, &o);
+        if (s.stellar_type != TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF || s.luminosity_solar >= before) { bad = bad + 1; }
+        before = s.luminosity_solar;
+        gyr = gyr + 1;
+    }
+    assert_eq(bad, 0, "a helium star of 0.3 is a helium white dwarf at once, and cools for good");
+    return 0;
+}
+
+# What no star is, and what is still to come.
+fn no_star() {
+    test_group("input that is no star's");
+    var o: TaraSseOptions;
+    var s: TaraStellarState;
+    var zero: TaraStellarState;
+    tara_sse_options_without_winds(&o);
+    _tara_sse_invalid_state(&zero);
+    var masses: f64[5];
+    masses[0] = 0.0;
+    masses[1] = -1.0;
+    masses[2] = F64_NAN;
+    masses[3] = F64_INFINITY;
+    masses[4] = F64_NEG_INFINITY;
+    var bad = 0;
+    var k = 0;
+    while (k < 5) {
+        if (tara_sse_evolve_with(&s, masses[k], TARA_Z_SUN, 1.0, &o) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+        tara_sse_evolve_helium_star_with(&s, masses[k], TARA_Z_SUN, 1.0, &o);
+        if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    tara_sse_evolve_with(&s, 1.0, F64_NAN, 1.0, &o);
+    if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+    tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, -1.0, &o);
+    if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+    tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, F64_NAN, &o);
+    if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+    assert_eq(bad, 0, "gives a main-sequence state of zeros");
+    assert_eq(tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, F64_INFINITY, &o), TARA_ERR_NONE, "an infinite age is one");
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF, "... of a white dwarf");
+
+    tara_sse_options_default(&o);
+    assert_eq(tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, 1.0, &o), TARA_ERR_MODEL, "winds are still to come");
+    assert_eq(tara_stellar_state_eq(&s, &zero), 1, "... and give zeros");
+    var e = tara_sse_evolve_helium_star_with(&s, 0.05, TARA_Z_SUN, 1.0, &o);
+    assert_eq(e, TARA_ERR_MODEL, "... for helium stars too");
+    e = tara_sse_evolve_with(&s, 0.09, TARA_Z_SUN, 1.0, &o);
+    assert_eq(e, TARA_ERR_NONE, "below 0.1 solar masses there are none");
+    assert(s.mass_solar == 0.09, "... so the star is worked out");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    kinds();
+    enums();
+    options();
+    state_json();
+    timescales();
+    reference_rows();
+    the_core();
+    white_dwarfs();
+    collapse();
+    light_stars();
+    joins();
+    every_star();
+    no_star();
+    assert_eq(fl_live_count(), live, "nothing is left allocated");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

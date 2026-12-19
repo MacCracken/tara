@@ -631,6 +631,28 @@ def rgb_luminosity(mass, z, tau_rgb):
 
 # ── the public API ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+class StellarType:
+    """A type is its kw number here, and NAMES its variants in that order."""
+    NAMES = next([v[0] for v in e[4]] for e in rustsrc.enums("sse.rs") if e[0] == "StellarType")
+
+    def phase(self):
+        if self in (0, 1):
+            return "MainSequence"
+        if self == 2:
+            return "HertzsprungGap"
+        if self == 3:
+            return "RedGiantBranch"
+        if self == 4:
+            return "CoreHeliumBurning"
+        if self in (5, 6):
+            return "AsymptoticGiantBranch"
+        if self in (7, 8, 9):
+            return "NakedHelium"
+        if self in (10, 11, 12):
+            return "WhiteDwarf"
+        return {13: "NeutronStar", 14: "BlackHole", 15: "MasslessRemnant"}[self]
+
+
 class SseOptions:
     """Hurley's evolve.in defaults. The enums are their variant names."""
 

@@ -17,7 +17,8 @@ value its reader keeps:
 - unit enums as their variant names (`"G"`, `"MainSequence"`); `TaraError` externally tagged
   (`{"InvalidParameter":"…"}`); `Option` as `null` or the value;
 - `#[serde(default)]`: a 1.0.x `StellarState` without `stellar_type`, `mass_solar` or `core_mass_solar` reads with their
-  defaults, and `SseOptions` without `reimers_eta` or `helium_wind` reads 0.5;
+  defaults, and `SseOptions` without `reimers_eta` or `helium_wind` reads 0.5. The same holds in the array form, where the
+  fields an array stops short of take their defaults if all of them have one;
 - floats as their shortest round-trip text, binary64 or binary32 by the field's type (`bayan_f64_to_json_serde`,
   `bayan_f32_to_json_serde`); a non-finite float writes `null`, which no reader takes. Large exponents are written
   `1.5e+16`, with the sign.

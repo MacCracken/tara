@@ -229,7 +229,7 @@ targets.
 | M2 | `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge` | 840 | 98 | 28 | one `.cyr` each |
 | M3 | `sse.rs` (ZAMS / TMS anchors, `t_bgb`, MS lifetime, MS L and R with the hook, `ms_properties`, `lbgb`, `rgb_radius`), `sse/tables.rs` | part of 1,418; 215 | 39 | 10 | `sse_data.cyr` (generated), `sse_ms.cyr` |
 | M4 | `sse/giant.rs` (zcnsts GB part, zfuncs), `sse/track.rs` (star.f), `mc_fraction_tms`, `hg_*` / `rgb_luminosity` | 342; 205 | 3 | 3 | `sse_giant.cyr`, `sse_track.cyr` |
-| M5 | `sse/hrdiag.rs`; `timescales`; `evolve_with` and `evolve_helium_star_with` at η = 0 (the analytic path); the types and options | 629 | 12 | 3 | `sse_hrdiag.cyr`, `sse.cyr` (public API) |
+| M5 | `sse/hrdiag.rs`; `timescales`; `evolve_with` and `evolve_helium_star_with` at η = 0 (the analytic path); the types and options | 629 | 12 | 3 | `sse_types.cyr`, `sse_hrdiag.cyr`, `sse.cyr` (public API) |
 | M6 | `sse/evolv.rs` (evolv1, mlwind, deltat): `evolve` and `evolve_helium_star` (winds by default), `evolve_with` with winds, `SseModel`, `evolve_track` | 510 | 22 | 9 | `sse_evolv.cyr`, `sse_model.cyr` |
 | M7 | `integration/soorat.rs` | 212 | 20 | 4 | `soorat.cyr` |
 | M8 | `tests/integration.rs`, the doc test (`sse.rs:21`), the 3 examples | — | 11 integration, 1 doc | — | `docs/examples/*.cyr` + `.expected` |

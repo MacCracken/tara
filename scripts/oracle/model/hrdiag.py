@@ -1,10 +1,14 @@
-"""sse/hrdiag.rs: SSE `hrdiag.f` as a stateless evaluator at constant mass, and the pieces evolv shares."""
+"""sse/hrdiag.rs: SSE `hrdiag.f` as a stateless evaluator at constant mass, and the pieces evolv shares.
+
+One thing differs from 1.1.0, which has it wrong (ADR 002 row 20): `helium_star` makes a star below zpars(10) a helium white
+dwarf for good, where 1.1.0 does so only until the helium main sequence it never had would have ended.
+"""
 import rustsrc
 
 from . import sse
 from .giant import (MCH, lgbtf, lmcgbf, lpertf, lzhef, mcgbf, mcgbtf, mctmsf, rhegbf, rhehgf, rpertf, rzhef,
                     t_at_core_mass, themsf)
-from .num import abs_, clamp, exp, ln, log10, max_, min_, powf, powi, sqrt
+from .num import abs_, clamp, div, exp, ln, log10, max_, min_, powf, powi, sqrt
 from .track import star
 
 _K = {n: v for n, _, _, v, _ in rustsrc.consts("sse/hrdiag.rs")}
@@ -24,7 +28,7 @@ def evolve(c, mass, age, opts):
     tm = max_(mu, c.zp[8]) * sse.t_bgb(mass, c.z)
     if age < tm or mass < 0.1:
         # Below 0.1 SSE has no post-MS model: hold the TMS state.
-        return main_sequence(c, mass, min_(age / tm, 1.0))
+        return main_sequence(c, mass, min_(div(age, tm), 1.0))
     trk = star(c, 1, mass, mt)
     ts = trk.tscls
 
@@ -332,12 +336,12 @@ def core_helium_burning(c, trk, mass, mt, aj):
 
 def helium_star(c, mass, aj, opts):
     mt = mass
+    if mt < c.zp[10]:
+        # SSE turns light helium stars straight into He white dwarfs, and they stay so (ADR 002 row 20).
+        return white_dwarf(c, 10, mt, aj, opts)
     trk = star(c, 7, mass, mt)
     if aj < trk.tm:
         # Helium main sequence
-        if mt < c.zp[10]:
-            # SSE turns light helium stars straight into He white dwarfs.
-            return white_dwarf(c, 10, mt, aj, opts)
         tau = aj / trk.tm
         am = max_(0.85 - 0.08 * mass, 0.0)
         lum = trk.lums[1] * (1.0 + 0.45 * tau + am * tau * tau)

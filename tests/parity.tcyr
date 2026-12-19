@@ -23,6 +23,8 @@ include "src/sse_data.cyr"
 include "src/sse_ms.cyr"
 include "src/sse_giant.cyr"
 include "src/sse_track.cyr"
+include "src/sse_types.cyr"
+include "src/sse_hrdiag.cyr"
 include "src/sse.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
@@ -90,6 +92,59 @@ fn _par_sse_coeffs(z: f64): *TaraSseCoeffs {
         _par_sse_made = 1;
     }
     return &_par_sse_c;
+}
+
+# The track, the event and the options of the row in hand.
+var _par_track_now: i64[33];
+var _par_event_now: i64[3];
+var _par_options_now: i64[6];
+
+# The track that inputs k to k + 2 name, the type and the initial and current mass, for the row's metallicity, which is
+# its first input.
+#must_use
+fn _par_in_track(k): *TaraSseTrack {
+    var mass: f64 = load64(&_par_in_val + 8 * k + 8);
+    var mt: f64 = load64(&_par_in_val + 8 * k + 16);
+    var z: f64 = load64(&_par_in_val);
+    _tara_sse_star(&_par_track_now, _par_sse_coeffs(z), load64(&_par_in_val + 8 * k), mass, mt);
+    return &_par_track_now;
+}
+
+# The Rust name of a core event.
+#must_use
+fn _par_core_event_name(k): cstring {
+    if (k == _TARA_SSE_EVENT_HELIUM_STAR) { return "ZeroAgeHeliumStar"; }
+    if (k == _TARA_SSE_EVENT_WHITE_DWARF) { return "HeliumWhiteDwarf"; }
+    if (k == _TARA_SSE_EVENT_OLD_HELIUM_STAR) { return "EvolvedHeliumStar"; }
+    return "Unknown";
+}
+
+# The event that inputs k to k + 2 are: its time, its kind and the helium age's share.
+#must_use
+fn _par_in_event(k): *TaraSseEvent {
+    store64(&_par_event_now, load64(&_par_in_val + 8 * k));
+    store64(&_par_event_now + 8, _par_in_enum(k + 1, &_par_core_event_name, 3));
+    store64(&_par_event_now + 16, load64(&_par_in_val + 8 * k + 16));
+    return &_par_event_now;
+}
+
+# Records an event, whose share only an evolved helium star's has, or none.
+fn _par_got_event(some, ev: *TaraSseEvent): i64 {
+    if (some == 0) { return _par_got(110, 0); }
+    _par_got_f(ev.time);
+    _par_got_enum("CoreEvent.", _par_core_event_name(ev.kind));
+    if (ev.kind == _TARA_SSE_EVENT_OLD_HELIUM_STAR) { _par_got_f(ev.fraction); }
+    return 0;
+}
+
+# The options that inputs k to k + 5 are.
+#must_use
+fn _par_in_options(k): *TaraSseOptions {
+    memcpy(&_par_options_now, &_par_in_val + 8 * k, 48);
+    store64(&_par_options_now + 16, _par_in_enum(k + 2, &_tara_white_dwarf_cooling_name, 2));
+    store64(&_par_options_now + 24, _par_in_enum(k + 3, &_tara_ns_bh_mass_name, 2));
+    store64(&_par_options_now + 32, _par_in_enum(k + 4, &_tara_white_dwarf_mass_name, 2));
+    return &_par_options_now;
 }
 
 # The TARA_ERR_* code an `e:TaraError.<Variant>` token names, or -1.

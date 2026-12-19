@@ -12,6 +12,8 @@ include "src/sse_data.cyr"
 include "src/sse_ms.cyr"
 include "src/sse_giant.cyr"
 include "src/sse_track.cyr"
+include "src/sse_types.cyr"
+include "src/sse_hrdiag.cyr"
 include "src/sse.cyr"
 
 const CALLS = 2048;       # calls a window
@@ -23,6 +25,9 @@ var z_sun: f64[1] = {0.02};
 var age: f64[1] = {4600000000.0};
 var hundred: f64[1] = {100.0};
 var half: f64[1] = {0.5};
+var age_che: f64[1] = {12390000000.0};
+var age_wd: f64[1] = {13000000000.0};
+var calm: i64[6];                             # the options without winds
 var sink = 0;
 
 # The floor.
@@ -111,6 +116,27 @@ fn b_sse_rgb_luminosity(): i64 {
     return load64(&r);
 }
 
+# tara_sse_timescales.
+fn b_sse_timescales(): i64 {
+    var t: TaraSseTimescales;
+    var some = tara_sse_timescales(&t, one[0], z_sun[0]);
+    return load64(&t) + some;
+}
+
+# tara_sse_evolve_with, without winds, of a Sun that burns helium.
+fn b_sse_evolve_constant_mass_core_he_burning(): i64 {
+    var s: TaraStellarState;
+    tara_sse_evolve_with(&s, one[0], z_sun[0], age_che[0], &calm);
+    return load64(&s + 8);
+}
+
+# The same, of the white dwarf it leaves.
+fn b_sse_evolve_constant_mass_white_dwarf(): i64 {
+    var s: TaraStellarState;
+    tara_sse_evolve_with(&s, one[0], z_sun[0], age_wd[0], &calm);
+    return load64(&s + 8);
+}
+
 # Times WINDOWS windows of CALLS calls of the function at `f`.
 fn measure(name, f) {
     var b = bench_new(name);
@@ -132,6 +158,7 @@ fn measure(name, f) {
 # Runs every twin, in 1.1.0's order.
 fn main(): i64 {
     alloc_init();
+    tara_sse_options_without_winds(&calm);
     measure("sse_floor", &b_floor);
     measure("sse_zams_luminosity", &b_sse_zams_luminosity);
     measure("sse_zams_radius", &b_sse_zams_radius);
@@ -146,6 +173,9 @@ fn main(): i64 {
     measure("sse_hg_radius", &b_sse_hg_radius);
     measure("sse_rgb_luminosity", &b_sse_rgb_luminosity);
     measure("sse_rgb_radius", &b_sse_rgb_radius);
+    measure("sse_timescales", &b_sse_timescales);
+    measure("sse_evolve_constant_mass_core_he_burning", &b_sse_evolve_constant_mass_core_he_burning);
+    measure("sse_evolve_constant_mass_white_dwarf", &b_sse_evolve_constant_mass_white_dwarf);
     return sink & 0;
 }
 

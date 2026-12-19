@@ -193,6 +193,12 @@ fn _tara_json_f64(r: *TaraJson, v): f64 {
     return x;
 }
 
+# The node `v` as an f64, or `other` for no such field, which is serde's default for it.
+fn _tara_json_f64_or(r: *TaraJson, v, other: f64): f64 {
+    if (v == 0) { return other; }
+    return _tara_json_f64(r, v);
+}
+
 # The node `v` as an integer from `low` to `high`. A number with a point or an exponent is none, whatever its value.
 fn _tara_json_int(r: *TaraJson, v, low, high): i64 {
     if (bayan_json_v_is_int(v)) {

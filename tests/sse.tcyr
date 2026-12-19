@@ -12,6 +12,8 @@ include "src/sse_data.cyr"
 include "src/sse_ms.cyr"
 include "src/sse_giant.cyr"
 include "src/sse_track.cyr"
+include "src/sse_types.cyr"
+include "src/sse_hrdiag.cyr"
 include "src/sse.cyr"
 include "tests/close.cyr"
 

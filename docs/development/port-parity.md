@@ -263,3 +263,34 @@ Inside the fits' own range (0.1 to 100 solar masses, Z from 0.0001 to 0.03) the 
 `star`, the whole of `star.f`, has 8,886 rows of 33 cells. All but a handful agree to 1.3e-15. The exceptions are rows placed on a branch
 on purpose, such as a star whose current mass is exactly its core's: there the last bit of glibc's `pow` tips 1.1.0 into the other
 branch, and a time or a luminosity changes. Every such row was checked to sit on a branch.
+
+## Class F (1) and (3) — constant-mass evolution against 1.1.0 (M5, 2026-12-18, measured)
+
+`hrdiag.rs` and the public functions on it, on 1.1.0's primitives. The last column counts the rows where 1.1.0 finds another
+stellar type.
+
+| Function | Rows | differ | largest difference | another type |
+|---|---:|---:|---:|---:|
+| `evolve_with` | 3,081 | 585 | 1.1e-13 | 0 |
+| `evolve_helium_star_with` | 1,410 | 192 | 2.7e-12 | 7 |
+| `timescales` | 407 | 221 | 6.0e-16 | 0 |
+| `evolve` | 9,582 | 1,814 | 5.1e-13 | 8 |
+| `remnant_formation_time` | 490 | 6 | 1 ulp | 0 |
+| `main_sequence` | 108 | 42 | 5 ulp | 0 |
+| `hg_end_core_mass` | 492 | 60 | 1 ulp | 0 |
+| `hg_end_radius` | 489 | 2 | 2 ulp | 0 |
+| `agb_end` | 488 | 93 | 2 ulp | 0 |
+| `giant` | 928 | 226 | 5.3e-13 | 0 |
+| `core_luminosity_radius` | 3,936 | 736 | 48 ulp | 0 |
+| `core_helium_burning` | 3,303 | 1,144 | 5.4e-12 | 0 |
+| `helium_star` | 2,588 | 338 | 5.0e-12 | 26 |
+
+- `core_reaches_total_mass` answers with a moment and a kind: of 2,115 rows 73 differ in the time, and 15 in the kind.
+- **Every row of another type or kind (56) is within one ulp of where the type changes.** The grid puts ages on those edges on
+  purpose, and there the last bit of glibc's `pow` decides for 1.1.0.
+- The largest relative differences come where a star changes fastest: `evolve`'s eight above 1e-13 are all on the asymptotic giant
+  branch of 1.86 to 1.9 solar masses at Z = 0.004, `helium_star`'s in the last ten-thousandth of a helium giant's life, and
+  `core_helium_burning`'s on the age its blue loop starts at.
+- **The 16 pinned constant-mass rows**: the same 16 types, and 45 of their 48 numbers are 1.1.0's to the bit. The worst is off by
+  1.7e-16. They are gated as golden rows on the accurate values, and `tests/sse_evolve.tcyr` holds them to 1.1.0's own 1e-9.
+- The one difference that is not rounding is ADR 002 row 20, a light helium star without winds.

@@ -16,7 +16,7 @@ another.
 | `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `nucleosynthesis`, `evolution`, `bridge` | M2 | one per Rust module |
 | `sse_data`, `sse_ms` | M3 | the generated coefficient tables; ZAMS, TMS and main-sequence fits |
 | `sse_giant`, `sse_track` | M4 | `zcnsts` / `zfuncs`; `star.f`'s timescales |
-| `sse_hrdiag`, `sse` | M5 | `hrdiag` at constant mass; the public API |
+| `sse_types`, `sse_hrdiag`, `sse` | M5 | the types, options and their JSON; `hrdiag` at constant mass; the public API |
 | `sse_evolv`, `sse_model` | M6 | `evolv1`, `mlwind`, `deltat`; `TaraSseModel` and `evolve_track` |
 | `soorat` | M7 | visualization structs |
 
