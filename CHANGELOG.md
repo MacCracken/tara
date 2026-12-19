@@ -40,8 +40,14 @@ until the release milestone.
 - **M5, evolution at constant mass**: `tara_sse_evolve_with` and `tara_sse_evolve_helium_star_with` without winds, from the
   main sequence to white dwarfs, neutron stars and black holes, and `tara_sse_timescales` (`src/sse_hrdiag.cyr`, Hurley's
   `hrdiag.f`). `src/sse_types.cyr` has the options, the states and the five enums, with their JSON, 1.0's state documents
-  included. With winds both functions return `TARA_ERR_MODEL` until M6. 33,002 more golden rows, all bit-identical. 158 of
-  1.1.0's 212 tests are accounted for, and 44 of its 57 benches have their twins.
+  included. 33,002 more golden rows, all bit-identical. 158 of 1.1.0's 212 tests are accounted for, and 44 of its 57 benches
+  have their twins.
+- **M6, evolution with winds**: `tara_sse_evolve` and `tara_sse_evolve_helium_star`, with winds by default, follow a star step by
+  step as Hurley's `evolv1.f`, `mlwind.f` and `deltat.f` do (`src/sse_evolv.cyr`). `TaraSseModel` (`src/sse_model.cyr`) keeps
+  the coefficients of a metallicity, and `tara_sse_model_evolve_track` looks at one star at many ages. 1,233 trajectories of
+  334,740 steps are bit-identical to the accurate model in every field of every step. 180 of 1.1.0's 212 tests are accounted
+  for, and 53 of its 57 benches have their twins. A star followed to its late phases takes 9.8 to 15.5 ms, where 1.1.0 took 0.8
+  to 1.7 ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
 - **M0 part 4, the gates** (`scripts/gates.sh`, which CI runs whole): the reference checks, the bundle, the suites and the
   probes on three targets, hygiene, and three ledgers: `surface_parity.py` (344 public items of 1.1.0),
   `rust_test_ledger.py` (its 212 tests) and `upstream_ledger.py`. `scripts/bench-history.sh` records the Cyrius benches.

@@ -1,0 +1,608 @@
+# sse_winds.tcyr — stars that lose mass to their winds: 1.1.0's tests of them and of the model of one metallicity, what
+# is true of every step, and what the port answers where Rust's types leave nothing to answer. The bits, trajectories
+# among them, are parity.tcyr's.
+
+include "src/mathx.cyr"
+include "src/constants.cyr"
+include "src/owned.cyr"
+include "src/logging.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/luminosity.cyr"
+include "src/sse_data.cyr"
+include "src/sse_ms.cyr"
+include "src/sse_giant.cyr"
+include "src/sse_track.cyr"
+include "src/sse_types.cyr"
+include "src/sse_hrdiag.cyr"
+include "src/sse_evolv.cyr"
+include "src/sse_model.cyr"
+include "src/sse.cyr"
+include "tests/close.cyr"
+
+# Z, M, the age in millions of years, kw, the mass, the core's, L and R of 1.1.0's sixteen reference rows (evolv1's,
+# with winds).
+var pinned: f64[128] = {
+    0.02, 0.5, 2000.0, 0.0, 0.5, 0.0, 0.03807878112691268, 0.46014325779363746,
+    0.02, 1.0, 1100.3130245837506, 1.0, 1.0, 0.0, 0.7410172987563415, 0.9067947585779802,
+    0.02, 5.0, 104.05897654529733, 2.0, 4.9999834427135825, 0.8450359142811649, 1426.4622298458464, 7.527118069458274,
+    0.001, 12.0, 19.53735443887548, 2.0, 11.964023623329123, 2.748386228337707, 32534.74845484731, 8.776642465039545,
+    0.02, 1.0, 11657.138987546474, 3.0, 0.9994056168508297, 0.15164165128558088, 2.850434264237345,
+    2.3506681234618334,
+    0.02, 1.0, 12339.52554720466, 4.0, 0.7614366401573042, 0.4809496996620927, 51.33768533388629, 10.468222467535599,
+    0.001, 20.0, 10.109819514416857, 4.0, 19.76593902565613, 5.747493476773757, 148169.96056478916,
+    35.416761015239224,
+    0.02, 3.0, 473.68438732638367, 5.0, 2.9728880079783733, 0.6710998612638122, 389.9356409803425, 33.05582677736977,
+    0.001, 1.5, 1936.247888581775, 6.0, 1.38697156120231, 0.5655060981630242, 5301.257549702229, 162.18695167907302,
+    0.02, 2.0, 1494.241831742515, 6.0, 1.9278926959288953, 0.5464025695014224, 4988.750211927553, 215.17331151238167,
+    0.02, 60.0, 4.076497338889982, 7.0, 16.91835210654098, 0.0, 384042.32333575416, 1.3109858010580755,
+    0.03, 20.0, 9.278058222886528, 8.0, 6.746569334677513, 4.854894601910282, 178758.9347147075, 1.1103263506110168,
+    0.02, 1.0, 12563.535794423562, 11.0, 0.5195677628784745, 0.5195677628784745, 0.005392642858839423,
+    0.013925310842170815,
+    0.02, 8.0, 43.45880580147162, 12.0, 1.4380131857910166, 1.4380131857910166, 3.0590823851666133,
+    0.0004934174569212802,
+    0.02, 20.0, 10.844480056628061, 13.0, 2.3315753466670692, 2.3315753466670692, 0.03526591287392184, 0.000014,
+    0.0001, 30.0, 8.214381645601506, 14.0, 25.92612826232112, 25.92612826232112, 0.0000000001, 0.00010992678383224156,
+};
+
+# What `follow` found in the run it watched: steps that are none a star can take, and the state of the step before.
+var misfits = 0;
+var steps = 0;
+var was_kw = 0;
+var was_mt: f64[1] = {0.0};
+var was_at: f64[1] = {0.0};
+
+# The types each type may turn into, a bit each, as the model's runs of 6,240 random stars have them.
+var turns: i64[16] = {
+    0x4, 0x4, 0x98, 0x490, 0xA0, 0x6940, 0x3800, 0x6100, 0x6A00, 0xB800, 0, 0, 0, 0, 0, 0
+};
+
+# Makes `s` the Sun at an age in years, with the default winds.
+fn sun(s: *TaraStellarState, age: f64): i64 {
+    return tara_sse_evolve(s, 1.0, TARA_Z_SUN, age);
+}
+
+# The phases the Sun goes through, and what it and a heavy star leave.
+# rust src/sse.rs: evolve_solar_ms, evolve_solar_hg, evolve_solar_rgb, evolve_solar_remnant, evolve_massive_remnant
+# rust src/sse.rs: evolve_phase_ordering
+fn the_sun() {
+    test_group("the Sun's life");
+    var s: TaraStellarState;
+    sun(&s, 4600000000.0);
+    assert_eq(s.phase, TARA_SSE_PHASE_MAIN_SEQUENCE, "today it burns hydrogen");
+    assert(s.luminosity_solar > 0.5 && s.luminosity_solar < 2.0, "... about as bright as it is");
+    assert(s.radius_solar > 0.5 && s.radius_solar < 2.0, "... and as large");
+    var ms: f64 = tara_sse_ms_lifetime(1.0, TARA_Z_SUN);
+    sun(&s, ms * 0.5);
+    assert_eq(s.phase, TARA_SSE_PHASE_MAIN_SEQUENCE, "half its main sequence through");
+    sun(&s, ms * 1.05);
+    assert_eq(s.phase, TARA_SSE_PHASE_HERTZSPRUNG_GAP, "just past it");
+    assert(s.luminosity_solar > tara_sse_tms_luminosity(1.0, TARA_Z_SUN), "... it has brightened");
+    var bgb: f64 = tara_sse_t_bgb(1.0, TARA_Z_SUN);
+    bgb = bgb * 1000000.0;
+    sun(&s, ms + (bgb - ms) * 0.5);
+    assert_eq(s.phase, TARA_SSE_PHASE_HERTZSPRUNG_GAP, "halfway to the giant branch");
+    var t: TaraSseTimescales;
+    assert_eq(tara_sse_timescales(&t, 1.0, TARA_Z_SUN), 1, "its timescales");
+    sun(&s, 0.5 * (t.base_giant_branch_myr + t.helium_ignition_myr) * 1000000.0);
+    assert_eq(s.phase, TARA_SSE_PHASE_RED_GIANT_BRANCH, "halfway up it");
+    assert(s.luminosity_solar > tara_sse_lbgb(1.0, TARA_Z_SUN) && s.radius_solar > 2.0, "... bright and large");
+    sun(&s, bgb * 1.5);
+    assert(s.phase == TARA_SSE_PHASE_RED_GIANT_BRANCH || s.phase == TARA_SSE_PHASE_WHITE_DWARF, "long after");
+    sun(&s, 150000000000.0);
+    assert_eq(s.phase, TARA_SSE_PHASE_WHITE_DWARF, "at last a white dwarf");
+    tara_sse_evolve(&s, 30.0, TARA_Z_SUN, 10000000000.0);
+    assert_eq(s.phase, TARA_SSE_PHASE_BLACK_HOLE, "30 solar masses leave a black hole");
+    return 0;
+}
+
+# rust src/sse.rs: evolve_with_winds_matches_sse_reference
+fn reference_rows() {
+    test_group("1.1.0's reference rows");
+    var s: TaraStellarState;
+    var types = 0;
+    var apart = 0;
+    var i = 0;
+    while (i < 16) {
+        var myr: f64 = pinned[8 * i + 2];
+        tara_sse_evolve(&s, pinned[8 * i + 1], pinned[8 * i], myr * 1000000.0);
+        if (tara_stellar_type_kw(s.stellar_type) != f64_to(pinned[8 * i + 3])) { types = types + 1; }
+        var got: f64[4];
+        got[0] = s.mass_solar;
+        got[1] = s.core_mass_solar;
+        got[2] = s.luminosity_solar;
+        got[3] = s.radius_solar;
+        var k = 0;
+        while (k < 4) {
+            var want: f64 = pinned[8 * i + 4 + k];
+            var x: f64 = got[k];
+            if (want == 0.0) {
+                if (x != 0.0) { apart = apart + 1; }
+            } elif (close(x / want, 1.0, 0.000000001) == 0) {
+                apart = apart + 1;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    assert_eq(types, 0, "sixteen types");
+    assert_eq(apart, 0, "... and 64 numbers to a part in 10^9");
+    return 0;
+}
+
+# Initial masses, and the type and the least and greatest mass of what each leaves at solar metallicity.
+var remnants: f64[20] = {
+    1.0, 11.0, 0.51, 0.53, 3.0, 11.0, 0.70, 0.80, 5.0, 11.0, 0.95, 1.05, 20.0, 13.0, 2.0, 2.6, 60.0, 14.0, 8.0, 15.0
+};
+
+# What winds leave of a star, and how it depends on them.
+# rust src/sse.rs: winds_give_realistic_remnants, wind_options
+fn what_is_left() {
+    test_group("what winds leave");
+    var s: TaraStellarState;
+    var bad = 0;
+    var i = 0;
+    while (i < 5) {
+        tara_sse_evolve(&s, remnants[4 * i], TARA_Z_SUN, 20000000000.0);
+        if (s.stellar_type != f64_to(remnants[4 * i + 1])) { bad = bad + 1; }
+        if (s.mass_solar <= remnants[4 * i + 2] || s.mass_solar >= remnants[4 * i + 3]) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "white dwarfs to 5 solar masses, a neutron star at 20, a black hole at 60, each of its weight");
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    assert(o.reimers_eta == 0.5 && o.helium_wind == 0.5, "both coefficients are 0.5");
+    var doc = "{\"white_dwarf_cooling\":\"ModifiedMestel\",\"ns_bh_mass\":\"Belczynski2002\","
+        + "\"white_dwarf_mass\":\"CoreMass\",\"max_neutron_star_mass\":3.0}";
+    var read: TaraSseOptions;
+    assert_eq(tara_sse_options_from_json(&read, doc, strlen(doc), 0), TARA_ERR_NONE, "options from before the winds");
+    assert_eq(tara_sse_options_eq(&read, &o), 1, "... have the default ones");
+    o.reimers_eta = 0.2;
+    var weak: TaraStellarState;
+    tara_sse_evolve_with(&weak, 1.0, TARA_Z_SUN, 20000000000.0, &o);
+    sun(&s, 20000000000.0);
+    assert(weak.mass_solar > s.mass_solar, "a weaker wind leaves a heavier white dwarf");
+    return 0;
+}
+
+# The integrator's observer: counts what no step of SSE's does.
+fn watch(run: *TaraSseRun): i64 {
+    var kw = run.v.kw;
+    if (steps > 0 && kw != was_kw && (turns[was_kw] & (1 << kw)) == 0) { misfits = misfits + 1; }
+    if (run.v.mt > was_mt[0] && steps > 0) { misfits = misfits + 1; }
+    if (run.tphys < was_at[0] && steps > 0) { misfits = misfits + 1; }
+    if (f64_is_finite(run.lum) == 0 || f64_is_finite(run.r) == 0 || run.lum <= 0.0 || run.r <= 0.0) {
+        misfits = misfits + 1;
+    }
+    if (kw < 15 && (run.mc < 0.0 || run.mc > run.v.mt)) { misfits = misfits + 1; }
+    was_kw = kw;
+    was_mt[0] = run.v.mt;
+    was_at[0] = run.tphys;
+    steps = steps + 1;
+    return 0;
+}
+
+# Every step of 72 stars and 24 naked helium stars: what it weighs, shines and turns into.
+fn every_step() {
+    test_group("every step");
+    var zs: f64[4];
+    zs[0] = 0.0001;
+    zs[1] = 0.001;
+    zs[2] = 0.02;
+    zs[3] = 0.03;
+    var ms: f64[6];
+    ms[0] = 0.3;
+    ms[1] = 1.0;
+    ms[2] = 2.5;
+    ms[3] = 8.0;
+    ms[4] = 25.0;
+    ms[5] = 90.0;
+    var etas: f64[3];
+    etas[0] = 0.5;
+    etas[1] = 0.01;
+    etas[2] = 3.0;
+    var all = 0;
+    var i = 0;
+    misfits = 0;
+    while (i < 96) {
+        var o: TaraSseOptions;
+        var s: TaraStellarState;
+        var age: f64 = 20000000000.0;
+        tara_sse_options_default(&o);
+        o.reimers_eta = etas[(i / 24) % 3];
+        var kw = 1;
+        if (i >= 72) { kw = 7; }
+        var m: TaraSseModel;
+        tara_sse_model_new(&m, zs[i % 4]);
+        steps = 0;
+        _tara_sse_wind_evolve(&s, _tara_sse_model_coeffs(&m), kw, ms[(i / 4) % 6], &age, 1, &o, &watch);
+        all = all + steps;
+        i = i + 1;
+    }
+    assert(all > 20000, "some twenty thousand steps");
+    assert_eq(misfits, 0, "none gains mass, goes back in time, loses its light or takes a turn SSE has not");
+    return 0;
+}
+
+# The same of a track: its masses and types, and the ages between.
+# rust src/sse.rs: winds_mass_never_increases_and_types_never_go_backwards
+fn tracks_run_one_way() {
+    test_group("tracks");
+    var m: TaraSseModel;
+    var o: TaraSseOptions;
+    var track: TaraBuf;
+    tara_buf_init(&track, 0);
+    tara_sse_model_new(&m, TARA_Z_SUN);
+    tara_sse_options_default(&o);
+    var ages: f64[201];
+    var k = 0;
+    while (k <= 200) {
+        ages[k] = f64_from(k) * 100000000.0;
+        k = k + 1;
+    }
+    var masses: f64[6];
+    masses[0] = 0.8;
+    masses[1] = 1.0;
+    masses[2] = 2.5;
+    masses[3] = 8.0;
+    masses[4] = 20.0;
+    masses[5] = 60.0;
+    var bad = 0;
+    var i = 0;
+    while (i < 6) {
+        if (tara_sse_model_evolve_track(&track, &m, masses[i], &ages, 201, &o) != TARA_ERR_NONE) { bad = bad + 1; }
+        var mass: f64 = masses[i];
+        var kw = 0;
+        k = 0;
+        while (k <= 200) {
+            var s: *TaraStellarState = tara_sse_track_at(&track, k);
+            if (s.stellar_type < kw) { bad = bad + 1; }
+            kw = s.stellar_type;
+            if (kw < TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF) {
+                if (s.mass_solar > mass) { bad = bad + 1; }
+                if (f64_is_finite(s.luminosity_solar) == 0 || f64_is_finite(s.radius_solar) == 0) { bad = bad + 1; }
+            }
+            mass = s.mass_solar;
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "six stars at 201 ages never gain mass or go back a type");
+    tara_buf_drop(&track);
+    return 0;
+}
+
+# A track against the star evolved to each of its ages, and the tracks that are refused.
+# rust src/sse.rs: evolve_track_samples_one_integration
+fn tracks_and_single_ages() {
+    test_group("a track and its ages");
+    var m: TaraSseModel;
+    var o: TaraSseOptions;
+    var s: TaraStellarState;
+    var track: TaraBuf;
+    tara_buf_init(&track, 0);
+    tara_sse_model_new(&m, TARA_Z_SUN);
+    var ages: f64[20];
+    var k = 0;
+    while (k < 20) {
+        ages[k] = f64_from(k + 1) * 650000000.0;
+        k = k + 1;
+    }
+    tara_sse_options_default(&o);
+    assert_eq(tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 20, &o), TARA_ERR_NONE, "the Sun at twenty ages");
+    assert_eq(track.len, 20, "... has twenty states");
+    var bad = 0;
+    k = 0;
+    while (k < 20) {
+        var t: *TaraStellarState = tara_sse_track_at(&track, k);
+        tara_sse_model_evolve_with(&s, &m, 1.0, ages[k], &o);
+        if (t.stellar_type != s.stellar_type) { bad = bad + 1; }
+        if (close(t.mass_solar / s.mass_solar, 1.0, 0.0001) == 0) { bad = bad + 1; }
+        if (close(t.luminosity_solar / s.luminosity_solar, 1.0, 0.001) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "each as if it had been evolved to, within what a step is good for");
+    tara_sse_options_without_winds(&o);
+    assert_eq(tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 20, &o), TARA_ERR_NONE, "without winds");
+    k = 0;
+    while (k < 20) {
+        tara_sse_model_evolve_with(&s, &m, 1.0, ages[k], &o);
+        if (tara_stellar_state_eq(tara_sse_track_at(&track, k), &s) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "... each is exactly that");
+    var none = tara_sse_track_at(&track, 20) == 0 && tara_sse_track_at(&track, -1) == 0;
+    assert_eq(none, 1, "there is no twenty-first, nor one before the first");
+
+    tara_sse_options_default(&o);
+    ages[0] = 2000000000.0;
+    ages[1] = 1000000000.0;
+    assert_eq(tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 2, &o), TARA_ERR_NONE, "ages that go down");
+    var zero: TaraStellarState;
+    _tara_sse_invalid_state(&zero);
+    assert_eq(tara_stellar_state_eq(tara_sse_track_at(&track, 0), &zero), 1, "... give zeros");
+    assert_eq(tara_stellar_state_eq(tara_sse_track_at(&track, 1), &zero), 1, "... each");
+    ages[1] = F64_NAN;
+    tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 2, &o);
+    assert_eq(tara_stellar_state_eq(tara_sse_track_at(&track, 0), &zero), 1, "as a NaN among them does");
+    ages[1] = ages[0];
+    tara_sse_model_evolve_track(&track, &m, 0.0, &ages, 2, &o);
+    assert_eq(tara_stellar_state_eq(tara_sse_track_at(&track, 1), &zero), 1, "... or no mass");
+    tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 2, &o);
+    var twin = tara_stellar_state_eq(tara_sse_track_at(&track, 0), tara_sse_track_at(&track, 1));
+    assert_eq(twin, 1, "one age twice is one state");
+    assert_eq(tara_stellar_state_eq(tara_sse_track_at(&track, 0), &zero), 0, "... of a star");
+    # SSE ends a step at each age, but not two at one that is asked for twice.
+    ages[2] = 12000000000.0;
+    steps = 0;
+    _tara_sse_wind_evolve(track.ptr, _tara_sse_model_coeffs(&m), 1, 1.0, &ages + 8, 1, &o, &watch);
+    var once = steps;
+    steps = 0;
+    _tara_sse_wind_evolve(track.ptr, _tara_sse_model_coeffs(&m), 1, 1.0, &ages, 2, &o, &watch);
+    assert_eq(steps, once, "... and takes no step more than that age once");
+    assert_eq(tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 0, &o), TARA_ERR_NONE, "no ages");
+    assert_eq(track.len, 0, "... no states");
+    var e = tara_sse_model_evolve_track(&track, &m, 1.0, &ages, -1, &o);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "fewer than none");
+    o.ns_bh_mass = 2;
+    e = tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 2, &o);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "an option that is none");
+    assert_eq(track.len, 0, "... has no states");
+    tara_buf_drop(&track);
+    tara_sse_options_default(&o);
+    fl_fail_after(0);
+    e = tara_sse_model_evolve_track(&track, &m, 1.0, &ages, 2, &o);
+    fl_fail_after(-1);
+    assert_eq(e, TARA_ERR_OUT_OF_MEMORY, "without memory there is none");
+    assert_eq(track.len, 0, "... and it is empty");
+    return 0;
+}
+
+# Cores no heavier than their stars, on either side of the giant branch's base.
+# rust src/sse.rs: evolve_core_mass_fraction_bounded, evolve_is_continuous_across_ms_hg_and_bgb
+fn across_phases() {
+    test_group("across phases");
+    var s: TaraStellarState;
+    var after: TaraStellarState;
+    var ms: f64[8];
+    ms[0] = 0.8;
+    ms[1] = 1.5;
+    ms[2] = 2.01;
+    ms[3] = 3.0;
+    ms[4] = 5.0;
+    ms[5] = 10.0;
+    ms[6] = 20.0;
+    ms[7] = 40.0;
+    var fs: f64[6];
+    fs[0] = 0.5;
+    fs[1] = 0.97;
+    fs[2] = 0.999;
+    fs[3] = 1.001;
+    fs[4] = 1.05;
+    fs[5] = 1.2;
+    var bad = 0;
+    var i = 0;
+    while (i < 48) {
+        var t: f64 = tara_sse_t_bgb(ms[i / 6], TARA_Z_SUN);
+        tara_sse_evolve(&s, ms[i / 6], TARA_Z_SUN, t * 1000000.0 * fs[i % 6]);
+        if (s.core_mass_fraction < 0.0 || s.core_mass_fraction > 1.0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "the core is none to all of the star, for eight masses at six ages");
+
+    var zs: f64[4];
+    zs[0] = 0.0001;
+    zs[1] = 0.001;
+    zs[2] = 0.02;
+    zs[3] = 0.03;
+    i = 0;
+    while (i < 12) {
+        var m: f64 = 1.0;
+        if (i % 3 == 1) { m = 2.0; }
+        if (i % 3 == 2) { m = 5.0; }
+        var ts: TaraSseTimescales;
+        if (tara_sse_timescales(&ts, m, zs[i / 3]) != 1) { bad = bad + 1; }
+        var edge: f64 = ts.main_sequence_myr;
+        var k = 0;
+        while (k < 2) {
+            tara_sse_evolve(&s, m, zs[i / 3], edge * 1000000.0 * 0.999999999);
+            tara_sse_evolve(&after, m, zs[i / 3], edge * 1000000.0 * 1.000000001);
+            if (close(s.luminosity_solar / after.luminosity_solar, 1.0, 0.0001) == 0) { bad = bad + 1; }
+            if (close(s.radius_solar / after.radius_solar, 1.0, 0.0001) == 0) { bad = bad + 1; }
+            edge = ts.base_giant_branch_myr;
+            k = k + 1;
+            # Above M_FGB the base is helium ignition, where the light rises steeply.
+            if (ts.helium_ignition_myr <= ts.base_giant_branch_myr) { k = 2; }
+        }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "no jump as the main sequence ends or the giant branch starts, for twelve stars");
+    return 0;
+}
+
+# The model of one metallicity gives what the functions that make one each time do.
+# rust src/sse.rs: model_matches_free_functions, new_types_serde_roundtrip, stellar_state_serde_roundtrip
+fn the_model() {
+    test_group("the model of a metallicity");
+    var m: TaraSseModel;
+    var a: TaraStellarState;
+    var b: TaraStellarState;
+    tara_sse_model_new(&m, 0.001);
+    assert(tara_sse_model_metallicity(&m) == 0.001, "it is of the one it was made for");
+    var ages: f64[4];
+    ages[0] = 100000000.0;
+    ages[1] = 1000000000.0;
+    ages[2] = 5000000000.0;
+    ages[3] = 20000000000.0;
+    var same = 0;
+    var k = 0;
+    while (k < 4) {
+        tara_sse_model_evolve(&a, &m, 1.3, ages[k]);
+        tara_sse_evolve(&b, 1.3, 0.001, ages[k]);
+        same = same + tara_stellar_state_eq(&a, &b);
+        tara_sse_model_evolve_helium_star(&a, &m, 1.3, ages[k]);
+        tara_sse_evolve_helium_star(&b, 1.3, 0.001, ages[k]);
+        same = same + tara_stellar_state_eq(&a, &b);
+        k = k + 1;
+    }
+    assert_eq(same, 8, "a star and a helium star at four ages");
+    var s: TaraSseTimescales;
+    var t: TaraSseTimescales;
+    assert_eq(tara_sse_model_timescales(&s, &m, 4.0) + tara_sse_timescales(&t, 4.0, 0.001), 2, "timescales");
+    assert_eq(tara_sse_timescales_eq(&s, &t), 1, "... the same");
+    assert_eq(tara_sse_model_timescales(&s, &m, 0.09), 0, "none below 0.1 solar masses");
+    tara_sse_model_new(&m, 1.0);
+    assert(tara_sse_model_metallicity(&m) == 0.03, "a metallicity past the fits is held to their most");
+    tara_sse_model_new(&m, F64_NAN);
+    assert(tara_sse_model_metallicity(&m) == TARA_Z_SUN, "and a NaN is the Sun's");
+
+    var out: TaraBuf;
+    tara_buf_init(&out, 0);
+    sun(&a, 12390000000.0);
+    assert_eq(tara_stellar_state_to_json(&a, &out), TARA_ERR_NONE, "a Sun that burns helium is written");
+    assert_eq(tara_stellar_state_from_json(&b, out.ptr, out.len, 0), TARA_ERR_NONE, "... and read");
+    assert_eq(tara_stellar_state_eq(&a, &b), 1, "... the same to the bit");
+    tara_buf_drop(&out);
+    return 0;
+}
+
+# rust src/sse.rs: helium_star_lifecycle, helium_star_loses_mass_with_winds
+fn helium_stars() {
+    test_group("naked helium stars");
+    var s: TaraStellarState;
+    tara_sse_evolve_helium_star(&s, 2.0, TARA_Z_SUN, 0.0);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_NAKED_HELIUM_MAIN_SEQUENCE, "it starts on its main sequence");
+    var p: f64 = _tara_pow(2.0, 10.25);
+    var q: f64 = _tara_pow(2.0, 1.5);
+    var l0: f64 = 15262.0 * p / (0.0469 + 64.0 * (31.18 + q * (29.54 + q)));
+    assert_eq(close(s.luminosity_solar / l0, 1.0, 0.000000000001), 1, "... as bright as HPT00 has it");
+    var bad = 0;
+    var kw = 7;
+    var i = 1;
+    while (i < 400) {
+        tara_sse_evolve_helium_star(&s, 2.0, TARA_Z_SUN, f64_from(i) * 100000.0);
+        if (s.stellar_type < kw) { bad = bad + 1; }
+        kw = s.stellar_type;
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "it never goes back a type");
+    assert_eq(kw, TARA_STELLAR_TYPE_NEUTRON_STAR, "... and two solar masses end as a neutron star");
+    tara_sse_evolve_helium_star(&s, 0.3, TARA_Z_SUN, 1000000.0);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF, "a light one is a white dwarf at once");
+    tara_sse_evolve_helium_star(&s, 5.0, TARA_Z_SUN, 1000000.0);
+    assert_eq(s.stellar_type, TARA_STELLAR_TYPE_NAKED_HELIUM_MAIN_SEQUENCE, "one of 5 after a million years");
+    assert(s.mass_solar < 5.0, "... has lost mass");
+    var o: TaraSseOptions;
+    tara_sse_options_without_winds(&o);
+    tara_sse_evolve_helium_star_with(&s, 5.0, TARA_Z_SUN, 1000000.0, &o);
+    assert(s.mass_solar == 5.0, "... and without winds has not");
+    return 0;
+}
+
+# What no star is, and the ends of SSE's range.
+# rust src/sse.rs: evolve_rejects_non_physical_input, winds_below_minimum_mass_hold_tms_state
+# rust src/sse.rs: tms_radius_extrapolates_above_200_at_low_z
+fn the_ends() {
+    test_group("the ends of SSE's range");
+    var s: TaraStellarState;
+    var zero: TaraStellarState;
+    _tara_sse_invalid_state(&zero);
+    var bad = 0;
+    var k = 0;
+    while (k < 7) {
+        var mass: f64 = 1.0;
+        var z: f64 = TARA_Z_SUN;
+        var age: f64 = 1000000000.0;
+        if (k == 0) { mass = 0.0; }
+        if (k == 1) { mass = -1.0; }
+        if (k == 2) { mass = F64_NAN; }
+        if (k == 3) { mass = F64_INFINITY; }
+        if (k == 4) { z = F64_NAN; }
+        if (k == 5) { age = F64_NAN; }
+        if (k == 6) { age = -1.0; }
+        if (tara_sse_evolve(&s, mass, z, age) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+        if (tara_sse_evolve_helium_star(&s, mass, z, age) != TARA_ERR_NONE) { bad = bad + 1; }
+        if (tara_stellar_state_eq(&s, &zero) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "no mass, no metallicity and no age give a main-sequence state of zeros");
+    var ms: f64 = tara_sse_ms_lifetime(0.08, TARA_Z_SUN);
+    tara_sse_evolve(&s, 0.08, TARA_Z_SUN, ms * 2.0);
+    tara_sse_evolve(&zero, 0.08, TARA_Z_SUN, ms * 5.0);
+    assert_eq(tara_stellar_state_eq(&s, &zero), 1, "0.08 solar masses have no winds, and stay as they end");
+
+    var r200: f64 = tara_sse_tms_radius(200.0, 0.0001);
+    var r199: f64 = tara_sse_tms_radius(199.0, 0.0001);
+    var apart = 0;
+    var m: f64 = 200.5;
+    while (m <= 230.5) {
+        var line: f64 = r200 + (r200 - r199) * (m - 200.0);
+        var zams: f64 = tara_sse_zams_radius(m, 0.0001);
+        var r: f64 = tara_sse_tms_radius(m, 0.0001);
+        if (close(r, _tara_max(line, zams), 0.000000001) == 0) { apart = apart + 1; }
+        m = m + 5.0;
+    }
+    assert_eq(apart, 0, "above 200 solar masses the main sequence's last radius goes on in a line");
+    var top: f64 = tara_sse_tms_radius(250.0, 0.0001);
+    var least: f64 = tara_sse_zams_radius(250.0, 0.0001);
+    assert_eq(close(top, least, 0.000000000001), 1, "... and no lower than its first");
+    tara_sse_evolve(&s, 250.0, 0.0001, 1000000.0);
+    assert(f64_is_finite(s.radius_solar) == 1 && s.radius_solar > 0.0, "such a star has a radius");
+    top = tara_sse_tms_radius(250.0, 0.001);
+    assert(top > 0.0, "as has one of more metals");
+    return 0;
+}
+
+# The radius control where no step will do: rounds 20 to 30 halve the step as well.
+fn radius_control() {
+    test_group("the radius control");
+    var m: TaraSseModel;
+    var o: TaraSseOptions;
+    var run: TaraSseRun;
+    tara_sse_model_new(&m, TARA_Z_SUN);
+    tara_sse_options_default(&o);
+    memset(&run, 0, sizeof(TaraSseRun));
+    var v: *TaraSseVars = _tara_sse_run_vars(&run);
+    v.mass = 2.0;
+    v.mt = 2.0;
+    v.kw = 1;
+    _tara_sse_set_track(v, _tara_sse_model_coeffs(&m), 1);
+    run.r = 0.0000000010;                    # a radius that no star of this mass comes back to
+    _tara_sse_next_step(&run, _tara_sse_model_coeffs(&m), &o, 1000.0);
+    assert_eq(run.rounds, 31, "it gives up after 31 rounds");
+    var want: f64 = 0.05 * v.trk.tm;
+    var k = 1;
+    while (k <= 30) {
+        want = want * 0.09;
+        if (k >= 20) { want = want * 0.5; }
+        k = k + 1;
+    }
+    assert_eq(close(run.dtm / want, 1.0, 0.000001), 1, "... each a step of 0.09 of the last, or half that");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    the_sun();
+    reference_rows();
+    what_is_left();
+    every_step();
+    tracks_run_one_way();
+    tracks_and_single_ages();
+    across_phases();
+    the_model();
+    helium_stars();
+    the_ends();
+    radius_control();
+    assert_eq(fl_live_count(), live, "nothing is left allocated");
+    assert_eq(fl_poison_violations(), 0, "... and none overrun");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

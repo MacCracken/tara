@@ -4,7 +4,7 @@
 > tara 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A test is due
 > when its module lands. `sse.rs`'s tests fall to M3–M6 by the functions they call.
 
-**158 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
+**180 of 212 accounted for**, 1 of them as not carried, by an ADR 002 row. `logging.rs`'s doc block is `ignore`d in Rust and not counted.
 
 | Milestone | Tests | Accounted for |
 |---|---:|---:|
@@ -13,7 +13,7 @@
 | M3 | 39 | 39 |
 | M4 | 3 | 3 |
 | M5 | 12 | 12 |
-| M6 | 22 | 0 |
+| M6 | 22 | 22 |
 | M7 | 20 | 0 |
 | M8 | 12 | 0 |
 
@@ -165,49 +165,49 @@
 | `src/sse.rs` | `lbgb_increases_with_mass` | M3 | `tests/sse_ms.tcyr:197` |
 | `src/sse.rs` | `rgb_radius_solar` | M3 | `tests/sse_ms.tcyr:197` |
 | `src/sse.rs` | `rgb_radius_increases_with_luminosity` | M3 | `tests/sse_ms.tcyr:197` |
-| `src/sse.rs` | `mc_fraction_tms_solar` | M4 | `tests/sse.tcyr:23` |
-| `src/sse.rs` | `hg_luminosity_boundaries` | M4 | `tests/sse.tcyr:23` |
-| `src/sse.rs` | `hg_radius_increases` | M4 | `tests/sse.tcyr:23` |
-| `src/sse.rs` | `evolve_solar_ms` | M6 | — |
-| `src/sse.rs` | `evolve_solar_hg` | M6 | — |
-| `src/sse.rs` | `evolve_solar_rgb` | M6 | — |
-| `src/sse.rs` | `evolve_solar_remnant` | M6 | — |
-| `src/sse.rs` | `evolve_massive_remnant` | M6 | — |
-| `src/sse.rs` | `evolve_phase_ordering` | M6 | — |
-| `src/sse.rs` | `sse_phase_serde_roundtrip` | M5 | `tests/sse_evolve.tcyr:86` |
-| `src/sse.rs` | `stellar_state_serde_roundtrip` | M6 | — |
+| `src/sse.rs` | `mc_fraction_tms_solar` | M4 | `tests/sse.tcyr:25` |
+| `src/sse.rs` | `hg_luminosity_boundaries` | M4 | `tests/sse.tcyr:25` |
+| `src/sse.rs` | `hg_radius_increases` | M4 | `tests/sse.tcyr:25` |
+| `src/sse.rs` | `evolve_solar_ms` | M6 | `tests/sse_winds.tcyr:66` |
+| `src/sse.rs` | `evolve_solar_hg` | M6 | `tests/sse_winds.tcyr:66` |
+| `src/sse.rs` | `evolve_solar_rgb` | M6 | `tests/sse_winds.tcyr:66` |
+| `src/sse.rs` | `evolve_solar_remnant` | M6 | `tests/sse_winds.tcyr:66` |
+| `src/sse.rs` | `evolve_massive_remnant` | M6 | `tests/sse_winds.tcyr:66` |
+| `src/sse.rs` | `evolve_phase_ordering` | M6 | `tests/sse_winds.tcyr:67` |
+| `src/sse.rs` | `sse_phase_serde_roundtrip` | M5 | `tests/sse_evolve.tcyr:88` |
+| `src/sse.rs` | `stellar_state_serde_roundtrip` | M6 | `tests/sse_winds.tcyr:424` |
 | `src/sse.rs` | `ms_lifetime_has_x_floor` | M3 | `tests/sse_ms.tcyr:53` |
 | `src/sse.rs` | `lbgb_matches_sse_off_solar_mass` | M3 | `tests/sse_ms.tcyr:198` |
 | `src/sse.rs` | `rgb_radius_matches_sse_off_solar_mass` | M3 | `tests/sse_ms.tcyr:198` |
 | `src/sse.rs` | `rgb_radius_stays_positive_for_supersolar_z` | M3 | `tests/sse_ms.tcyr:199` |
 | `src/sse.rs` | `ms_track_matches_sse_hrdiag` | M3 | `tests/sse_ms.tcyr:128` |
 | `src/sse.rs` | `ms_track_has_no_jumps_before_hook` | M3 | `tests/sse_ms.tcyr:164` |
-| `src/sse.rs` | `evolve_core_mass_follows_sse` | M5 | `tests/sse_evolve.tcyr:284` |
-| `src/sse.rs` | `evolve_core_mass_fraction_bounded` | M6 | — |
-| `src/sse.rs` | `evolve_rejects_non_physical_input` | M6 | — |
-| `src/sse.rs` | `stellar_type_kw_roundtrip` | M5 | `tests/sse_evolve.tcyr:64` |
-| `src/sse.rs` | `new_types_serde_roundtrip` | M6 | — |
-| `src/sse.rs` | `stellar_state_reads_1_0_json` | M5 | `tests/sse_evolve.tcyr:188` |
-| `src/sse.rs` | `timescales_are_ordered` | M5 | `tests/sse_evolve.tcyr:225` |
-| `src/sse.rs` | `evolve_types_never_go_backwards_and_mass_is_kept` | M6 | — |
-| `src/sse.rs` | `evolve_is_continuous_across_ms_hg_and_bgb` | M6 | — |
-| `src/sse.rs` | `model_matches_free_functions` | M6 | — |
-| `src/sse.rs` | `white_dwarf_cools_and_options_apply` | M5 | `tests/sse_evolve.tcyr:308` |
-| `src/sse.rs` | `compact_remnant_options_apply` | M5 | `tests/sse_evolve.tcyr:351` |
-| `src/sse.rs` | `constant_mass_intermediate_stars_leave_no_remnant` | M5 | `tests/sse_evolve.tcyr:308` |
-| `src/sse.rs` | `helium_star_lifecycle` | M6 | — |
-| `src/sse.rs` | `low_mass_core_reaches_total_mass` | M5 | `tests/sse_evolve.tcyr:373` |
-| `src/sse.rs` | `below_minimum_mass_holds_tms_state` | M5 | `tests/sse_evolve.tcyr:373` |
-| `src/sse.rs` | `hg_luminosity_ends_at_he_ignition_above_mfgb` | M5 | `tests/sse_evolve.tcyr:392` |
-| `src/sse.rs` | `tms_radius_extrapolates_above_200_at_low_z` | M6 | — |
-| `src/sse.rs` | `evolve_matches_sse_reference` | M5 | `tests/sse_evolve.tcyr:260` |
-| `src/sse.rs` | `evolve_with_winds_matches_sse_reference` | M6 | — |
-| `src/sse.rs` | `winds_give_realistic_remnants` | M6 | — |
-| `src/sse.rs` | `winds_mass_never_increases_and_types_never_go_backwards` | M6 | — |
-| `src/sse.rs` | `evolve_track_samples_one_integration` | M6 | — |
-| `src/sse.rs` | `wind_options` | M6 | — |
-| `src/sse.rs` | `helium_star_loses_mass_with_winds` | M6 | — |
-| `src/sse.rs` | `winds_below_minimum_mass_hold_tms_state` | M6 | — |
+| `src/sse.rs` | `evolve_core_mass_follows_sse` | M5 | `tests/sse_evolve.tcyr:286` |
+| `src/sse.rs` | `evolve_core_mass_fraction_bounded` | M6 | `tests/sse_winds.tcyr:362` |
+| `src/sse.rs` | `evolve_rejects_non_physical_input` | M6 | `tests/sse_winds.tcyr:503` |
+| `src/sse.rs` | `stellar_type_kw_roundtrip` | M5 | `tests/sse_evolve.tcyr:66` |
+| `src/sse.rs` | `new_types_serde_roundtrip` | M6 | `tests/sse_winds.tcyr:424` |
+| `src/sse.rs` | `stellar_state_reads_1_0_json` | M5 | `tests/sse_evolve.tcyr:190` |
+| `src/sse.rs` | `timescales_are_ordered` | M5 | `tests/sse_evolve.tcyr:227` |
+| `src/sse.rs` | `evolve_types_never_go_backwards_and_mass_is_kept` | M6 | `tests/sse_evolve.tcyr:422` |
+| `src/sse.rs` | `evolve_is_continuous_across_ms_hg_and_bgb` | M6 | `tests/sse_winds.tcyr:362` |
+| `src/sse.rs` | `model_matches_free_functions` | M6 | `tests/sse_winds.tcyr:424` |
+| `src/sse.rs` | `white_dwarf_cools_and_options_apply` | M5 | `tests/sse_evolve.tcyr:310` |
+| `src/sse.rs` | `compact_remnant_options_apply` | M5 | `tests/sse_evolve.tcyr:353` |
+| `src/sse.rs` | `constant_mass_intermediate_stars_leave_no_remnant` | M5 | `tests/sse_evolve.tcyr:310` |
+| `src/sse.rs` | `helium_star_lifecycle` | M6 | `tests/sse_winds.tcyr:469` |
+| `src/sse.rs` | `low_mass_core_reaches_total_mass` | M5 | `tests/sse_evolve.tcyr:375` |
+| `src/sse.rs` | `below_minimum_mass_holds_tms_state` | M5 | `tests/sse_evolve.tcyr:375` |
+| `src/sse.rs` | `hg_luminosity_ends_at_he_ignition_above_mfgb` | M5 | `tests/sse_evolve.tcyr:394` |
+| `src/sse.rs` | `tms_radius_extrapolates_above_200_at_low_z` | M6 | `tests/sse_winds.tcyr:504` |
+| `src/sse.rs` | `evolve_matches_sse_reference` | M5 | `tests/sse_evolve.tcyr:262` |
+| `src/sse.rs` | `evolve_with_winds_matches_sse_reference` | M6 | `tests/sse_winds.tcyr:99` |
+| `src/sse.rs` | `winds_give_realistic_remnants` | M6 | `tests/sse_winds.tcyr:139` |
+| `src/sse.rs` | `winds_mass_never_increases_and_types_never_go_backwards` | M6 | `tests/sse_winds.tcyr:228` |
+| `src/sse.rs` | `evolve_track_samples_one_integration` | M6 | `tests/sse_winds.tcyr:276` |
+| `src/sse.rs` | `wind_options` | M6 | `tests/sse_winds.tcyr:139` |
+| `src/sse.rs` | `helium_star_loses_mass_with_winds` | M6 | `tests/sse_winds.tcyr:469` |
+| `src/sse.rs` | `winds_below_minimum_mass_hold_tms_state` | M6 | `tests/sse_winds.tcyr:503` |
 | `src/sse.rs` | `zams_zero_mass` | M3 | `tests/sse_ms.tcyr:23` |
 | `src/star.rs` | `star_serde_roundtrip` | M2 | `tests/star.tcyr:129` |
 | `src/star.rs` | `spectral_class_serde_roundtrip` | M2 | `tests/star.tcyr:253` |

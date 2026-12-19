@@ -20,7 +20,8 @@ from model import giant, hrdiag, sse, track
 NO_ROWS = {"evolve_helium_star": "helium_star under another name",
            "massless_remnant": "a constant, which remnant and helium_remnant give"}
 KINDS = ["ZeroAgeHeliumStar", "HeliumWhiteDwarf", "EvolvedHeliumStar"]
-PUBLIC = ("timescales", "evolve_with", "evolve_helium_star_with")
+PUBLIC = ("timescales", "evolve", "evolve_with", "evolve_helium_star", "evolve_helium_star_with")
+WINDY = (0.5, 0.5, "ModifiedMestel", "Belczynski2002", "CoreMass", 3.0)            # SseOptions::default()
 COOLING, NSBH, WDMASS = ("Mestel", "ModifiedMestel"), ("Hurley2000", "Belczynski2002"), ("CoreMass", "Hpe1995")
 CALM = (0.0, 0.5, "ModifiedMestel", "Belczynski2002", "CoreMass", 3.0)              # SseOptions::without_winds()
 OTHERS = [(0.0, 0.5, w, n, m, x) for w, n, m, x in itertools.product(COOLING, NSBH, WDMASS, (3.0, 1.3))]
@@ -31,10 +32,10 @@ class Z(float):
     """A metallicity that stands for its coefficients."""
 
 
-def model(name):
-    """The model's function `name` on a row's arguments: a Z is its coefficients, (kw, initial mass, current mass) its track, and
+def model(name, public=False):
+    """The model's function `name`, hrdiag.rs's or sse.rs's `public` one, on a row's arguments: a Z is its coefficients, (kw, initial mass, current mass) its track, and
     six values are options. An Event is the list it is in the model."""
-    fn = public_model(name) if name in PUBLIC else getattr(hrdiag, name)
+    fn = public_model(name) if public else getattr(hrdiag, name)
 
     def call(*a):
         out, c = [], None
@@ -53,7 +54,12 @@ def model(name):
 
 
 def public_model(name):
-    """A public function as a wrapper of SseModel, whose metallicity alone it checks itself."""
+    """A public function as a wrapper of SseModel, whose metallicity alone it checks itself; the two without options take the
+    default ones."""
+    if name in ("evolve", "evolve_helium_star"):
+        full = public_model(f"{name}_with")
+        return lambda mass, z, age: full(mass, z, age, sse.SseOptions())
+
     def call(mass, z, *rest):
         if z != z:
             return None if name == "timescales" else sse.INVALID_STATE
@@ -248,7 +254,18 @@ def public(name, rng):
     if name == "timescales":
         out = [(m, z) for z in ZS for m in masses(coeffs(z)) + STARS]
         return out + [(m, z) for m, z, _ in bad] + [(ten(rng, -1.2, 2.4), ten(rng, -4.3, -1.3)) for _ in range(80)]
+    if not name.endswith("_with"):                                      # the default options, and so winds
+        age = lambda: ten(rng, 5.0, 10.3)
+        if name == "evolve":
+            out = [(m, z, t * 1e6) for z, m, t, *_ in R.pinned_sse_rows()["evolve_with_winds_matches_sse_reference"]]
+            return out + [(ten(rng, -1.3, 2.2), rng.choice(ZS), age()) for _ in range(30)] + bad
+        return [(ten(rng, -1.0, 1.9), rng.choice(ZS), age()) for _ in range(30)] + [b for b in bad if b[2] != INF]
     out = []
+    for _ in range(30):                                                 # winds, whose own rows are sse_evolv.py's
+        o = (rng.choice((0.5, 0.2, 2.0)), rng.choice((0.5, 0.0, 2.0)), *options(rng)[2:])
+        out.append((ten(rng, -0.7, 2.0), rng.choice(ZS), ten(rng, 6.0, 10.3), o))
+    if name == "evolve_with":                                           # the least mass that has winds, as the first and as a giant
+        out += [(m, z, t, WINDY) for m in near(0.1) for z, t in ((1e-4, 2.19e12), (0.02, 3.8e12), (0.02, 4.5e12))]
     for z in ZS:
         c = coeffs(z)
         if name == "evolve_with":

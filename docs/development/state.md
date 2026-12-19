@@ -26,19 +26,38 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M2 part 3: `nucleosynthesis`, `evolution`. **M2 is complete** | done 2026-12-18 (8819fbc) |
 | M3: SSE's main sequence. **M3 is complete** | done 2026-12-18 (9c09f6d) |
 | M4: SSE's giant branch and timescales. **M4 is complete** | done 2026-12-18 (ad86e38) |
-| M5: `hrdiag` and constant-mass evolution. **M5 is complete** | done 2026-12-18, awaiting the maintainer's commit |
-| M6: the winds integrator | next |
-| M7–M8 | — |
+| M5: `hrdiag` and constant-mass evolution. **M5 is complete** | done 2026-12-18 (bb6dd6a) |
+| M6: evolution with winds, and the model of a metallicity. **M6 is complete**, and SSE with it | done 2026-12-18, awaiting the maintainer's commit |
+| M7: soorat's structs | next |
+| M8 | — |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
+
+### M6, 2026-12-18
+
+- **`src/sse_evolv.cyr`**, Hurley's `evolv1.f` with `mlwind.f`, `deltat.f` and the `hrdiag.f` that changes the star it is given; and
+  **`src/sse_model.cyr`**, `TaraSseModel` and `tara_sse_model_evolve_track`. `src/sse.cyr`'s functions make a model for each call. 17
+  public items, 22 tests, 9 bench twins, 6 events. The plan's three steps (§7) were done in one part, each checked before the next.
+- **11,145 golden rows for `evolv.rs`**. 1,233 are trajectories (class T), the plan's 1,056-row grid among them: 334,740 steps, each
+  compared in eleven fields by a digest a run. Every one matched on the first replay. A full log would be hundreds of megabytes; a run's
+  row holds one step whole, to show where a difference lies.
+- **Every change of type a step may make**, 29 of them, is in a table from 6,240 random runs of the model, and
+  `tests/sse_winds.tcyr` holds every step of 96 stars to it, with no mass gained and no light lost.
+- **Two warnings**: the step limit needs an age without end, and the radius control gives up in none of those runs, so its test hands
+  it a star whose radius is wrong.
+- **Planted faults**: 98. The first run missed 22. Fourteen showed missing rows or tests, which are there now: stars on M_HeF, on the
+  hook's mass and of 1.6, cores that are the star to the bit, a remnant of just the greatest neutron star's mass, a core of 1.6 at the
+  asymptotic branch's base, 0.1 solar masses with winds, and one age asked for twice. The other eight change nothing: six by
+  arithmetic, one needs two fits to meet on one double, and one, a helium giant that loses its whole envelope in a step, is in none of
+  1,920 runs.
+- **The generator** works in five processes, and its `--committed` check no longer makes the rows it does not compare.
 
 ### M5, 2026-12-18
 
 - **`src/sse_hrdiag.cyr`**, Hurley's `hrdiag.f` as a function of the age; **`src/sse_types.cyr`**, five enums and three records with
   their JSON; and in `src/sse.cyr` `tara_sse_timescales` and the two `_with` evolutions. 79 public items, 12 tests, 3 bench twins, 2
   events. The types have a file of their own because `sse_hrdiag` needs them and `sse` needs both.
-- **Winds wait for M6.** With `reimers_eta` above 10⁻¹⁴, which the default options have, both evolutions return `TARA_ERR_MODEL` and a
-  state of zeros. A star below 0.1 solar masses has no winds in SSE and is evolved either way.
+- **Winds waited for M6**: until then both evolutions refused them.
 - **28,104 golden rows for `hrdiag.rs`** and 4,898 for the public functions, among them the constant-mass grid. 1.1.0's own 966 rows
   were never recorded, so the plan's grid is `sse_ref.py`'s rebuilt one, of 1,104. On the first replay all but two matched: I had
   turned `r <= rx` round, which a NaN tells apart.
@@ -252,14 +271,15 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 - **Rust spec**: 8,931 lines at `rust-old/`, of which 4,459 are library code. Frozen.
 - **Cyrius port**: `mathx`, `owned`, `logging`, `error`, `json`, `star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`,
-  `nucleosynthesis`, `evolution`, `sse_ms`, `sse_giant`, `sse_track`, `sse_types`, `sse_hrdiag`, `sse`, and the generated constants and SSE tables; the scaffold
+  `nucleosynthesis`, `evolution`, `sse_ms`, `sse_giant`, `sse_track`, `sse_types`, `sse_hrdiag`, `sse_evolv`,
+  `sse_model`, `sse`, and the generated constants and SSE tables; the scaffold
   binary.
 
 ## Tests
 
-Twelve suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `logging`, and `parity`. The last two replay the golden corpus (446 and 122,907 rows). One
-fuzz harness. The Rust test ledger stands at 158 of 212 (200 unit, 11 integration, 1 doc).
+Thirteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `logging`, and `parity`. The last two replay the golden corpus (446 and 134,302 rows). One
+fuzz harness. The Rust test ledger stands at 180 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -271,7 +291,6 @@ No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
 ## Next
 
-M6, `sse/evolv.rs`: the winds integrator (Hurley's `evolv1.f`, `mlwind.f` and `deltat.f`), `evolve` and `evolve_helium_star` with
-their default winds, `SseModel`, which keeps the coefficients of a metallicity, and `evolve_track`. 15 public items and 22 tests. The
-plan sets its grid, 1,056 rows compared step by step, and splits the milestone: the mass loss and the time step, the step loop, then
-`SseModel` and the track.
+M7, `integration/soorat.rs`: the visualization structs (HR diagram points, evolution tracks, spectral profiles, star fields) and their
+makers. 43 public items, 20 tests and the last 4 bench twins. Their `Vec` and `String` fields are `TaraBuf`s (D8), and the six display
+fields stay f32 (D1).

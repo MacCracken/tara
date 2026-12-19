@@ -14,6 +14,8 @@ include "src/sse_giant.cyr"
 include "src/sse_track.cyr"
 include "src/sse_types.cyr"
 include "src/sse_hrdiag.cyr"
+include "src/sse_evolv.cyr"
+include "src/sse_model.cyr"
 include "src/sse.cyr"
 include "tests/close.cyr"
 
@@ -415,8 +417,9 @@ fn possible(s: *TaraStellarState): i64 {
     return s.core_mass_solar >= 0.0 && s.core_mass_solar <= s.mass_solar;
 }
 
-# Follows 48 stars, or 48 naked helium stars, through 200 ages each: the number of states that are none a star can be
+# Follows 48 stars, or 48 naked helium stars, through 601 ages each: the number of states that are none a star can be
 # in, types that go back, and masses that change before there is a remnant.
+# rust src/sse.rs: evolve_types_never_go_backwards_and_mass_is_kept
 #must_use
 fn misfits(helium): i64 {
     var o: TaraSseOptions;
@@ -425,9 +428,11 @@ fn misfits(helium): i64 {
     var i = 0;
     while (i < 48) {
         var m: f64 = grid_m[i % 12];
+        var model: TaraSseModel;
         var t: TaraSseTimescales;
-        assert_eq(tara_sse_timescales(&t, m, grid_z[i / 12]), 1, "a star has timescales");
-        var end: f64 = t.remnant_formation_myr * 1300000.0;
+        tara_sse_model_new(&model, grid_z[i / 12]);
+        if (tara_sse_model_timescales(&t, &model, m) != 1) { bad = bad + 1; }
+        var end: f64 = (t.remnant_formation_myr * 1.5 + 100.0) * 1000000.0;
         if (helium == 1) {
             m = m * 0.5;
             end = 30000000.0;
@@ -435,14 +440,14 @@ fn misfits(helium): i64 {
         }
         var kw = 0;
         var k = 0;
-        while (k < 200) {
+        while (k <= 600) {
             var s: TaraStellarState;
             var share: f64 = f64_from(k);
-            share = share / 199.0;
+            share = share / 600.0;
             if (helium == 1) {
-                tara_sse_evolve_helium_star_with(&s, m, grid_z[i / 12], end * share * share, &o);
+                tara_sse_model_evolve_helium_star_with(&s, &model, m, end * share * share, &o);
             } else {
-                tara_sse_evolve_with(&s, m, grid_z[i / 12], end * share, &o);
+                tara_sse_model_evolve_with(&s, &model, m, end * share, &o);
             }
             if (possible(&s) == 0 || s.stellar_type < kw) { bad = bad + 1; }
             if (s.stellar_type < TARA_STELLAR_TYPE_HELIUM_WHITE_DWARF && s.mass_solar != m) { bad = bad + 1; }
@@ -458,7 +463,7 @@ fn misfits(helium): i64 {
 # What holds for every star without winds, and for a light helium star what 1.1.0 gets wrong (ADR 002 row 20).
 fn every_star() {
     test_group("every star");
-    assert_eq(misfits(0), 0, "48 stars at 200 ages each are possible, never go back a type, and keep their mass");
+    assert_eq(misfits(0), 0, "48 stars at 601 ages each are possible, never go back a type, and keep their mass");
     assert_eq(misfits(1), 0, "... and so are 48 helium stars");
     var o: TaraSseOptions;
     tara_sse_options_without_winds(&o);
@@ -476,7 +481,7 @@ fn every_star() {
     return 0;
 }
 
-# What no star is, and what is still to come.
+# What no star is.
 fn no_star() {
     test_group("input that is no star's");
     var o: TaraSseOptions;
@@ -508,15 +513,6 @@ fn no_star() {
     assert_eq(bad, 0, "gives a main-sequence state of zeros");
     assert_eq(tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, F64_INFINITY, &o), TARA_ERR_NONE, "an infinite age is one");
     assert_eq(s.stellar_type, TARA_STELLAR_TYPE_CARBON_OXYGEN_WHITE_DWARF, "... of a white dwarf");
-
-    tara_sse_options_default(&o);
-    assert_eq(tara_sse_evolve_with(&s, 1.0, TARA_Z_SUN, 1.0, &o), TARA_ERR_MODEL, "winds are still to come");
-    assert_eq(tara_stellar_state_eq(&s, &zero), 1, "... and give zeros");
-    var e = tara_sse_evolve_helium_star_with(&s, 0.05, TARA_Z_SUN, 1.0, &o);
-    assert_eq(e, TARA_ERR_MODEL, "... for helium stars too");
-    e = tara_sse_evolve_with(&s, 0.09, TARA_Z_SUN, 1.0, &o);
-    assert_eq(e, TARA_ERR_NONE, "below 0.1 solar masses there are none");
-    assert(s.mass_solar == 0.09, "... so the star is worked out");
     return 0;
 }
 

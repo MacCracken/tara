@@ -1,5 +1,5 @@
 """The golden modules of the physics, one for each landed Rust file (port plan §4.1); SSE's argument grids are sse.py's,
-sse_giant.py's and sse_hrdiag.py's.
+sse_giant.py's, sse_hrdiag.py's and sse_evolv.py's.
 
 Every public function of plain values (f64s, enums, a u8) is found in the spec's record and called on a grid made from its
 parameters' names: each one's special and edge values against ordinary ones, for two parameters every pair of those, and
@@ -15,11 +15,11 @@ import golden as G
 import milestones as MS
 import mpfr_ref as M
 import rustsrc as R
-from emit import sse, sse_giant, sse_hrdiag
+from emit import sse, sse_evolv, sse_giant, sse_hrdiag
 from model import evolution, num, star
 
 FILES = ["star.rs", "classification.rs", "luminosity.rs", "atmosphere.rs", "spectral.rs", "nucleosynthesis.rs", "evolution.rs",
-         "bridge.rs", "sse.rs", "sse/giant.rs", "sse/track.rs", "sse/hrdiag.rs"]
+         "bridge.rs", "sse.rs", "sse/giant.rs", "sse/track.rs", "sse/hrdiag.rs", "sse/evolv.rs"]
 ENUMS = {e[0]: [v[0] for v in e[4]] for f in R.FILES for e in R.enums(f) if all(v[1] == "" for v in e[4])}
 # The public structs of plain fields, which a function can give: their fields' types, in order.
 RECORDS = {s[0]: [f[2] for f in s[4]] for f in R.FILES for s in R.structs(f)
@@ -160,7 +160,7 @@ def token(ty, v):
 
 def emitter(file):
     """The emitter module of a private SSE file."""
-    return sse_hrdiag if file == "sse/hrdiag.rs" else sse_giant
+    return {"sse/hrdiag.rs": sse_hrdiag, "sse/evolv.rs": sse_evolv}.get(file, sse_giant)
 
 
 def inputs(params, a):
@@ -201,7 +201,7 @@ def calls():
         for name, params, ret in scalar_fns(file):
             if file == "sse.rs" and name in sse_hrdiag.PUBLIC:
                 rows = sse_hrdiag.public(name, sse_hrdiag.rng_of(name))
-                yield file, name, params, ret, sse_hrdiag.model(name), list({repr(a): a for a in rows}.values())
+                yield file, name, params, ret, sse_hrdiag.model(name, public=True), list({repr(a): a for a in rows}.values())
                 continue
             if file == "sse.rs":
                 yield file, name, params, ret, getattr(model, name), sse.args(name, [p for p, _ in params])
@@ -260,10 +260,13 @@ def emit():
     """{module name: Module} for the landed files."""
     golden = lambda f: f.removesuffix(".rs").replace("/", "_")
     out = {golden(f): G.Module(golden(f)) for f in FILES if MS.landed(f)}
+    started = sse_evolv.start() if "sse_evolv" in out else None
     if "star" in out:
         star_rows(out["star"])
     for file, name, params, ret, fn, args in calls():
         c = kind(ret, fn, args)
         for a in args:
             out[golden(file)].row(f"{file}::{name}", c, inputs(params, a), results(ret, fn(*a)))
+    if "sse_evolv" in out:
+        sse_evolv.rows(out["sse_evolv"], out["sse"], started)
     return out

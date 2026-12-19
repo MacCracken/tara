@@ -378,9 +378,35 @@ fn _par_fn(p, n): i64 {
         _par_got_f(tara_sse_rgb_luminosity(x0, x1, x2));
         return 1;
     }
+    if (_par_eq(p, n, "sse.rs::evolve") == 1) {
+        var rec: TaraStellarState;
+        tara_sse_evolve(&rec, x0, x1, x2);
+        _par_got_enum("SsePhase.", _tara_sse_phase_name(load64(&rec + 0)));
+        _par_got_f(load64(&rec + 8));
+        _par_got_f(load64(&rec + 16));
+        _par_got_f(load64(&rec + 24));
+        _par_got_f(load64(&rec + 32));
+        _par_got_enum("StellarType.", _tara_stellar_type_name(load64(&rec + 40)));
+        _par_got_f(load64(&rec + 48));
+        _par_got_f(load64(&rec + 56));
+        return 1;
+    }
     if (_par_eq(p, n, "sse.rs::evolve_with") == 1) {
         var rec: TaraStellarState;
         tara_sse_evolve_with(&rec, x0, x1, x2, _par_in_options(3));
+        _par_got_enum("SsePhase.", _tara_sse_phase_name(load64(&rec + 0)));
+        _par_got_f(load64(&rec + 8));
+        _par_got_f(load64(&rec + 16));
+        _par_got_f(load64(&rec + 24));
+        _par_got_f(load64(&rec + 32));
+        _par_got_enum("StellarType.", _tara_stellar_type_name(load64(&rec + 40)));
+        _par_got_f(load64(&rec + 48));
+        _par_got_f(load64(&rec + 56));
+        return 1;
+    }
+    if (_par_eq(p, n, "sse.rs::evolve_helium_star") == 1) {
+        var rec: TaraStellarState;
+        tara_sse_evolve_helium_star(&rec, x0, x1, x2);
         _par_got_enum("SsePhase.", _tara_sse_phase_name(load64(&rec + 0)));
         _par_got_f(load64(&rec + 8));
         _par_got_f(load64(&rec + 16));
@@ -704,6 +730,10 @@ fn _par_fn(p, n): i64 {
         var y0, y1 = _tara_sse_perturb(x0, x1, x2, x3, x4, x5);
         _par_got_f(y0);
         _par_got_f(y1);
+        return 1;
+    }
+    if (_par_eq(p, n, "sse/evolv.rs::mlwind") == 1) {
+        _par_got_f(_tara_sse_mlwind(load64(&_par_in_val + 0), x1, x2, x3, x4, x5, x6, x7));
         return 1;
     }
     return 0;

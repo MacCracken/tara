@@ -14,6 +14,8 @@ include "src/sse_giant.cyr"
 include "src/sse_track.cyr"
 include "src/sse_types.cyr"
 include "src/sse_hrdiag.cyr"
+include "src/sse_evolv.cyr"
+include "src/sse_model.cyr"
 include "src/sse.cyr"
 
 const CALLS = 2048;       # calls a window
@@ -27,6 +29,12 @@ var hundred: f64[1] = {100.0};
 var half: f64[1] = {0.5};
 var age_che: f64[1] = {12390000000.0};
 var age_wd: f64[1] = {13000000000.0};
+var age_tp: f64[1] = {12463000000.0};
+var age_he: f64[1] = {1000000.0};
+var two: f64[1] = {2.0};
+var ages: f64[40];                            # k * 5 x 10^8 years
+var model: i64[92];                           # the model of the Sun's metallicity
+var track: i64[4];                            # a TaraBuf
 var calm: i64[6];                             # the options without winds
 var sink = 0;
 
@@ -137,28 +145,106 @@ fn b_sse_evolve_constant_mass_white_dwarf(): i64 {
     return load64(&s + 8);
 }
 
-# Times WINDOWS windows of CALLS calls of the function at `f`.
-fn measure(name, f) {
+# tara_sse_evolve, with winds: the Sun at `age`.
+fn the_sun(age: f64): i64 {
+    var s: TaraStellarState;
+    tara_sse_evolve(&s, one[0], z_sun[0], age);
+    return load64(&s + 8);
+}
+
+# On the main sequence.
+fn b_sse_evolve(): i64 {
+    return the_sun(age[0]);
+}
+
+# Burning helium in its core.
+fn b_sse_evolve_core_he_burning(): i64 {
+    return the_sun(age_che[0]);
+}
+
+# On the thermally pulsing asymptotic branch.
+fn b_sse_evolve_tp_agb(): i64 {
+    return the_sun(age_tp[0]);
+}
+
+# A white dwarf.
+fn b_sse_evolve_white_dwarf(): i64 {
+    return the_sun(age_wd[0]);
+}
+
+# tara_sse_evolve_helium_star, with winds.
+fn b_sse_evolve_helium_star(): i64 {
+    var s: TaraStellarState;
+    tara_sse_evolve_helium_star(&s, two[0], z_sun[0], age_he[0]);
+    return load64(&s + 8);
+}
+
+# tara_sse_model_new.
+fn b_sse_model_new(): i64 {
+    var m: TaraSseModel;
+    tara_sse_model_new(&m, z_sun[0]);
+    return load64(&m);
+}
+
+# tara_sse_model_evolve_track, the Sun at forty ages to 20 billion years.
+fn b_sse_model_evolve_track_40_ages(): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    tara_sse_model_evolve_track(&track, &model, one[0], &ages, 40, &o);
+    return load64(track[0] + 8);
+}
+
+# tara_sse_model_evolve, the Sun at `age`.
+fn the_model_sun(age: f64): i64 {
+    var s: TaraStellarState;
+    tara_sse_model_evolve(&s, &model, one[0], age);
+    return load64(&s + 8);
+}
+
+# On the main sequence.
+fn b_sse_model_evolve_ms(): i64 {
+    return the_model_sun(age[0]);
+}
+
+# Burning helium in its core.
+fn b_sse_model_evolve_core_he_burning(): i64 {
+    return the_model_sun(age_che[0]);
+}
+
+# Times WINDOWS windows of `calls` calls of the function at `f`.
+fn time(name, f, calls) {
     var b = bench_new(name);
     var w = 0;
     while (w < WINDOWS) {
         var i = 0;
         bench_batch_start(b);
-        while (i < CALLS) {
+        while (i < calls) {
             sink = sink ^ fncall0(f);
             i = i + 1;
         }
-        bench_batch_stop(b, CALLS);
+        bench_batch_stop(b, calls);
         w = w + 1;
     }
     bench_report(b);
     return 0;
 }
 
+# Times it over windows of CALLS calls.
+fn measure(name, f) {
+    return time(name, f, CALLS);
+}
+
 # Runs every twin, in 1.1.0's order.
 fn main(): i64 {
     alloc_init();
     tara_sse_options_without_winds(&calm);
+    tara_sse_model_new(&model, z_sun[0]);
+    tara_buf_init(&track, 0);
+    var k = 0;
+    while (k < 40) {
+        ages[k] = f64_from(k + 1) * 500000000.0;
+        k = k + 1;
+    }
     measure("sse_floor", &b_floor);
     measure("sse_zams_luminosity", &b_sse_zams_luminosity);
     measure("sse_zams_radius", &b_sse_zams_radius);
@@ -173,9 +259,19 @@ fn main(): i64 {
     measure("sse_hg_radius", &b_sse_hg_radius);
     measure("sse_rgb_luminosity", &b_sse_rgb_luminosity);
     measure("sse_rgb_radius", &b_sse_rgb_radius);
+    time("sse_evolve", &b_sse_evolve, 256);
+    time("sse_evolve_core_he_burning", &b_sse_evolve_core_he_burning, 8);
+    time("sse_evolve_tp_agb", &b_sse_evolve_tp_agb, 8);
+    time("sse_evolve_white_dwarf", &b_sse_evolve_white_dwarf, 8);
+    measure("sse_evolve_helium_star", &b_sse_evolve_helium_star);
     measure("sse_timescales", &b_sse_timescales);
+    measure("sse_model_new", &b_sse_model_new);
     measure("sse_evolve_constant_mass_core_he_burning", &b_sse_evolve_constant_mass_core_he_burning);
     measure("sse_evolve_constant_mass_white_dwarf", &b_sse_evolve_constant_mass_white_dwarf);
+    time("sse_model_evolve_track_40_ages", &b_sse_model_evolve_track_40_ages, 8);
+    measure("sse_model_evolve_ms", &b_sse_model_evolve_ms);
+    time("sse_model_evolve_core_he_burning", &b_sse_model_evolve_core_he_burning, 8);
+    tara_buf_drop(&track);
     return sink & 0;
 }
 

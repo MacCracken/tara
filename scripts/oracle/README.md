@@ -30,7 +30,7 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D12). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `milestones.py` | which milestone carries each spec item, and `LANDED`, the modules whose surface and tests are due |
-| `emit/` | the emitters of the golden rows. `physics.py` finds every public function on plain values in the spec's record and calls it on a grid made from its parameters' names (SSE's grids are `sse.py`'s and `sse_giant.py`'s, with the fits' break points read from the running model), so a landed function cannot be left out, and one it has no grid for is an error |
+| `emit/` | the emitters of the golden rows. `physics.py` finds every public function on plain values in the spec's record and calls it on a grid made from its parameters' names (SSE's grids are `sse.py`'s, `sse_giant.py`'s, `sse_hrdiag.py`'s and `sse_evolv.py`'s, with the fits' break points and the phases' edges read from the running model), so a landed function cannot be left out, and one it has no grid for is an error |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2: ganita's tier against MPFR over tara's arguments, SSE's logged ones included |
 | `model/` | the accurate models, one module per Rust module: the closed-form physics (`star`, `classification`, `luminosity`, `atmosphere`, `spectral`, `bridge`, `nucleosynthesis`, `evolution`); SSE (`sse`, `giant`, `track`, `hrdiag`, `evolv`); `jsontext` and `jsonread`, how serde_json writes and reads the 26 types; `logfilter`, the level a `TARA_LOG` list gives. `num` holds the primitives and their backends: MPFR, or 1.1.0's glibc |
@@ -57,10 +57,11 @@ bash scripts/gates.sh                                  # all of these, and the t
 | `bridge` | 1,164 | B, C | the six conversions |
 | `nucleosynthesis` | 1,547 | A, B, C | the rates, the dominant process and the pp chain's shares |
 | `evolution` | 2,163 | A, B, C | mass-luminosity, lifetime, remnants, and the phase at each fraction of a star's own lifetime where it changes |
-| `sse` | 38,981 | B, C | `sse.rs`'s landed functions: 23 public ones and the seventeen private fits under them, over mass, metallicity and age, on every break point of the fits and one ulp to each side; the rebuilt constant-mass grid (1,104 rows) and 1.1.0's 16 pinned rows |
+| `sse` | 39,231 | B, C, T | `sse.rs`'s landed functions: 25 public ones and the seventeen private fits under them, over mass, metallicity and age, on every break point of the fits and one ulp to each side; the rebuilt constant-mass grid (1,104 rows) 1.1.0's 32 pinned rows; and 64 tracks, each by a digest of all its states |
 | `sse_giant` | 15,855 | C | `giant.rs`: the 92 coefficients of a metallicity whole, and each fit on them |
 | `sse_track` | 8,886 | C | `star.f` whole, 33 numbers a row, over types 0 to 15, on each mass and current mass where it branches |
 | `sse_hrdiag` | 28,104 | B, C | `hrdiag.rs`: whole lives of 37 stars at each of six metallicities, with ages on every phase's edge and one ulp to each side, and each function under them |
+| `sse_evolv` | 11,145 | C, T | `evolv.rs`: 1,233 trajectories of 334,740 steps, each by its number of steps and of radius-control rounds, a digest of every field of every step, one step whole and the star at the end; `hrdiag` as it changes a star, on calls sampled from such runs and on every edge; the wind and the time step |
 
 `tests/parity.tcyr` replays the modules at 0 ulp, all but `logging`, which is `tests/logging.tcyr`'s. The thirteen consts with no row are named in `gen.py`'s `SKIP`: twelve
 views of `XG`, and `StellarType`'s variant list, which the enum carries.

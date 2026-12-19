@@ -294,3 +294,14 @@ stellar type.
 - **The 16 pinned constant-mass rows**: the same 16 types, and 45 of their 48 numbers are 1.1.0's to the bit. The worst is off by
   1.7e-16. They are gated as golden rows on the accurate values, and `tests/sse_evolve.tcyr` holds them to 1.1.0's own 1e-9.
 - The one difference that is not rounding is ADR 002 row 20, a light helium star without winds.
+
+## Class F (1), (2) and (3) — evolution with winds against 1.1.0 and the Fortran (M6, 2026-12-18, measured)
+
+Measured again with the integrator landed; the figures are M0's, above, because the model they come from has not changed and the port
+gives its every bit.
+
+- **The 16 pinned winds rows** hold 1.1.0's values at its own 1e-9: the same 16 types, the worst number 6.5e-13 off (Z = 0.001, 1.5 solar
+  masses, on the thermally pulsing branch). `tests/sse_winds.tcyr` holds them, and the accurate values are golden rows.
+- **The winds grid**, 1,056 rows: no stellar type differs between the accurate values, 1.1.0's rounding and Hurley's Fortran. Against
+  1.1.0's rounding 1,054 rows agree to 1e-9 and the worst is 5.7e-8; the number of steps differs in 2.
+- `mlwind` alone, on 1.1.0's primitives: 27 of 1,632 rows differ, each by 1 ulp.

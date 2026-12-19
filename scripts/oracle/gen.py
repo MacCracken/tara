@@ -289,12 +289,14 @@ def parity_fns():
     return "\n".join(lines + ["    return (0, 0);", "}"]) + "\n"
 
 
-def build():
-    """Every file this script writes: ({committed path: text}, {golden module: Module})."""
+def build(golden=True):
+    """Every file this script writes: ({committed path: text}, {golden module: Module}), or only the committed ones."""
     rows = entries()
     files = {path: data_file(path, about, [r for r in rows if r[0] == path]) for path, _, about in FILES}
     files["tests/parity_const.cyr"] = parity_const(rows)
     files["tests/parity_fns.cyr"] = parity_fns()
+    if not golden:
+        return files, {}
     return files, {"constants": const_rows(rows), "math": mathx.emit(), "error": error.emit(), "json": json.emit(),
                    "logging": logging.emit(), **physics.emit()}
 
@@ -328,11 +330,10 @@ def main(argv):
         return 0 if got == want and got else 1
     M.self_checks()
     G.self_checks()
-    files, modules = build()
-    files.update({f"tests/golden/{n}.tsv": m.render() for n, m in modules.items()})
-    files["tests/golden/modules.txt"] = "".join(f"{n}\n" for n in modules)
-    if mode == "--committed":
-        files = {rel: text for rel, text in files.items() if not rel.startswith("tests/golden/")}
+    files, modules = build(golden=mode != "--committed")
+    if modules:
+        files.update({f"tests/golden/{n}.tsv": m.render() for n, m in modules.items()})
+        files["tests/golden/modules.txt"] = "".join(f"{n}\n" for n in modules)
     bad = 0
     for rel, text in files.items():
         path = root / rel
@@ -342,8 +343,8 @@ def main(argv):
         elif not path.exists() or path.read_text(encoding="utf-8") != text:
             bad += 1
             print(f"  not current: {rel}")
-    rows = sum(len(m.rows) for m in modules.values())
-    print(f"gen {mode}: {len(files)} files, {rows} golden rows" + (f", {bad} not current" if mode in ("--check", "--committed") else ""))
+    rows = f", {sum(len(m.rows) for m in modules.values())} golden rows" if modules else ""
+    print(f"gen {mode}: {len(files)} files{rows}" + (f", {bad} not current" if mode in ("--check", "--committed") else ""))
     return 1 if bad else 0
 
 

@@ -579,6 +579,13 @@ fn _tara_event_f64(ev: *TaraBuf, key: cstring, x: f64): i64 {
     return _tara_event_text(ev, key, "") | _tara_buf_display(ev, x);
 }
 
+# The event of no more than its message at `level`.
+fn _tara_log0(level, target: cstring, message: cstring): i64 {
+    var ev: TaraBuf;
+    if (_tara_event(&ev, level, target, message) == 0) { return 0; }
+    return _tara_event_send(&ev, level);
+}
+
 # The event of one number at `level`, from the call that a formula refusing its input makes.
 fn _tara_log1(level, target: cstring, message: cstring, k1: cstring, x1: f64): i64 {
     var ev: TaraBuf;
@@ -6002,6 +6009,804 @@ fn _tara_sse_perturb(mt: f64, mew: f64, lum: f64, r: f64, lx: f64, rx: f64): (f6
     return (l_new, rx * p);
 }
 
+# --- sse_evolv.cyr ---
+
+# sse_evolv.cyr — Hurley's evolv1.f: a star followed step by step as it loses mass to its winds (mlwind.f), in steps its
+# phase and its radius set (deltat.f), with an hrdiag.f that changes the star as it goes.
+#
+# spec: sse/evolv.rs
+#
+# Each step's state feeds the next, so every operation is in the spec's order, trial calls and all. Spin, magnetic
+# braking, kicks and Hurley's convective envelopes are left out, as in 1.1.0: none of them changes what a single star
+# weighs or how it shines.
+
+# What hrdiag.f is given by reference and may change: `mass` the mass the star is taken to have started with, which
+# follows the current one on the main sequence, `aj` the age in the present run of phases in millions of years, `mt` the
+# current mass and `kw` Hurley's type. `trk` is the track star.f made last, for the type and masses in `trk_kw`,
+# `trk_mass` and `trk_mt`.
+struct TaraSseVars { mass: f64; aj: f64; mt: f64; kw; trk_kw; trk_mass: f64; trk_mt: f64; trk: TaraSseTrack; }
+
+# A run in hand: the star, its core's mass, luminosity and radius, the time since the start, the step, when the present
+# age counts from, the age at the last step, and how often that step's radius control went round.
+struct TaraSseRun {
+    mc: f64; lum: f64; r: f64; tphys: f64; dtm: f64; epoch: f64; ajhold: f64; rounds; v: TaraSseVars;
+}
+
+# The track inside `v`.
+#must_use
+fn _tara_sse_vars_track(v: *TaraSseVars): *TaraSseTrack {
+    var p = v;
+    return p + offsetof(TaraSseVars, trk);
+}
+
+# The star inside `run`.
+#must_use
+fn _tara_sse_run_vars(run: *TaraSseRun): *TaraSseVars {
+    var p = run;
+    return p + offsetof(TaraSseRun, v);
+}
+
+# Makes v's track that of type `kw` and v's masses. star.f depends on nothing else, and SSE often asks again for the one
+# it has, so that one is kept. (Equal masses have equal bits: none is -0.0.)
+fn _tara_sse_set_track(v: *TaraSseVars, c: *TaraSseCoeffs, kw): i64 {
+    if (v.trk_kw == kw && v.trk_mass == v.mass && v.trk_mt == v.mt) { return 0; }
+    _tara_sse_star(_tara_sse_vars_track(v), c, kw, v.mass, v.mt);
+    v.trk_kw = kw;
+    v.trk_mass = v.mass;
+    v.trk_mt = v.mt;
+    return 0;
+}
+
+# ── the wind and the step ───────────────────────────────────────────────────────────────────────────────────────────
+
+# The mass a star loses in solar masses a year (mlwind.f): Nieuwenhuijzen & de Jager (1990) above 4,000 solar
+# luminosities; from the Hertzsprung gap on Reimers' wind, 4 x 10^-13 eta R L / M; Vassiliadis & Wood (1993) on the
+# asymptotic branch; a helium star's, 10^-13 L^1.5 times `hewind`; that of a Wolf-Rayet star where little hydrogen is
+# left; and what a luminous blue variable sheds beyond the Humphreys-Davidson limit.
+#must_use
+fn _tara_sse_mlwind(kw, lum: f64, r: f64, mt: f64, mc: f64, z: f64, neta: f64, hewind: f64): f64 {
+    var dms: f64 = 0.0;
+    var p: f64 = 0.0;
+    if (lum > 4000.0) {
+        var up: f64 = _tara_min((lum - 4000.0) / 500.0, 1.0);
+        var r81: f64 = _tara_pow(r, 0.81);
+        var l124: f64 = _tara_pow(lum, 1.24);
+        var m16: f64 = _tara_pow(mt, 0.16);
+        dms = 0.0000000000000096 * up * r81 * l124 * m16;
+        dms = dms * f64_sqrt(z / 0.02);
+    }
+    if (kw < 2 || kw > 9) { return dms; }
+    var dml: f64 = neta * 0.00000000000040 * r * lum / mt;
+    if (kw == 5 || kw == 6) {
+        var lgm: f64 = _tara_log10(mt);
+        var lgr: f64 = _tara_log10(r);
+        var p0: f64 = _tara_min(_tara_pow(10.0, -2.07 - 0.9 * lgm + 1.94 * lgr), 2000.0);
+        var heavy: f64 = _tara_max(mt - 2.5, 0.0);
+        var dmt: f64 = _tara_pow(10.0, -11.4 + 0.0125 * (p0 - 100.0 * heavy));
+        dml = _tara_max(dml, _tara_min(dmt, 0.00000000136 * lum));
+    }
+    if (kw > 6) {
+        p = _tara_pow(lum, 1.5);
+        return _tara_max(dml, 0.00000000000010 * hewind * p);
+    }
+    dms = _tara_max(dml, dms);
+    p = _tara_pow(lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
+    var held: f64 = _tara_clamp(p, 1.2, 5.0);
+    var mew: f64 = ((mt - mc) / mt) * held;
+    if (mew < 1.0) {
+        p = _tara_pow(lum, 1.5);
+        dms = _tara_max(dms, 0.00000000000010 * p * (1.0 - mew));
+    }
+    var root: f64 = f64_sqrt(lum);
+    var x: f64 = 0.000010 * r * root;
+    if (lum > 600000.0 && x > 1.0) {
+        p = _tara_powi(x - 1.0, 3);
+        dms = dms + 0.1 * p * (lum / 600000.0 - 1.0);
+    }
+    return dms;
+}
+
+# The step a star of type `kw` and age `age` may take, and how long its phase still lasts (deltat.f), in millions of
+# years. `dt_prev` is the step before, which a remnant's grows from.
+#must_use
+fn _tara_sse_deltat(kw, age: f64, t: *TaraSseTrack, dt_prev: f64): (f64, f64) {
+    var dt: f64 = dt_prev;
+    match kw {
+        0 => { return (_TARA_SSE_PTS1 * t.tm, t.tm - age); }
+        1 => { return (_TARA_SSE_PTS1 * t.tm, t.tm - age); }
+        2 => { return (_TARA_SSE_PTS1 * (t.tscls_1 - t.tm), t.tscls_1 - age); }
+        3 => {
+            dt = _TARA_SSE_PTS2 * (t.tscls_5 - age);
+            if (age < t.tscls_6) { dt = _TARA_SSE_PTS2 * (t.tscls_4 - age); }
+            return (dt, _tara_min(t.tscls_2, t.tn) - age);
+        }
+        4 => { return (_TARA_SSE_PTS2 * t.tscls_3, _tara_min(t.tn, t.tscls_2 + t.tscls_3) - age); }
+        5 => {
+            dt = _TARA_SSE_PTS3 * (t.tscls_8 - age);
+            if (age < t.tscls_9) { dt = _TARA_SSE_PTS3 * (t.tscls_7 - age); }
+            return (dt, _tara_min(t.tn, t.tscls_13) - age);
+        }
+        6 => {
+            dt = _TARA_SSE_PTS3 * (t.tscls_11 - age);
+            if (age < t.tscls_12) { dt = _TARA_SSE_PTS3 * (t.tscls_10 - age); }
+            return (_tara_min(dt, 0.005), t.tn - age);
+        }
+        7 => { return (_TARA_SSE_PTS1 * t.tm, t.tm - age); }
+        _ => {
+            if (kw > 9) {
+                dt = _tara_clamp(dt_prev * 10.0, 0.1, 500.0);
+                return (dt, dt);
+            }
+            dt = _TARA_SSE_PTS2 * (t.tscls_5 - age);
+            if (age < t.tscls_6) { dt = _TARA_SSE_PTS2 * (t.tscls_4 - age); }
+            return (dt, t.tn - age);
+        }
+    }
+    return (dt, dt);
+}
+
+# ── hrdiag.f, which changes the star ────────────────────────────────────────────────────────────────────────────────
+
+# What hrdiag.f works out on its way: the luminosity, the radius and the core's mass, which it gives back, the carbon
+# and oxygen core's on the asymptotic branch, and the mass a helium giant's core can reach.
+struct TaraSseLook { lum: f64; r: f64; mc: f64; mcx: f64; mtc: f64; }
+
+# One call of hrdiag.f: what the star `v` is at its age, whose core was of mass `mc_in`. It moves `v` to the type that
+# age has, and gives the radius, the luminosity and the core's mass.
+fn _tara_sse_vars_hrdiag(v: *TaraSseVars, c: *TaraSseCoeffs, mc_in: f64, o: *TaraSseOptions): (f64, f64, f64) {
+    var h: TaraSseLook;
+    h.lum = 0.0;
+    h.r = 0.0;
+    h.mc = mc_in;
+    h.mcx = 0.0;
+    h.mtc = 0.0;
+    if (v.kw <= 6) { _tara_sse_look_before(&h, v, c, o); }
+    if (v.kw >= 7 && v.kw <= 9) { _tara_sse_look_helium(&h, v, c, o); }
+    if (v.kw >= 10) { _tara_sse_look_after(&h, v, c, o); }
+    if (v.kw < 2 || v.kw == 7 || v.kw > 9) { return (h.r, h.lum, h.mc); }
+
+    # What the core would shine like, towards which a star with little envelope is drawn.
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    var lx, rx = _tara_sse_core_luminosity_radius(c, t, v.kw, v.mass, h.mc, h.mcx, v.aj, o);
+    # SSE calls star.f again for the type the star now has, which brings its `tn` up to date.
+    if (v.kw == 4 || v.kw == 5) { _tara_sse_set_track(v, c, v.kw); }
+    var mew: f64 = 0.0;
+    if (v.kw >= 8) {
+        mew = ((h.mtc - h.mc) / h.mtc) * 5.0;
+    } else {
+        var p: f64 = _tara_pow(h.lum / _TARA_SSE_LUM0, _TARA_SSE_KAP);
+        var held: f64 = _tara_clamp(p, 1.2, 5.0);
+        mew = ((v.mt - h.mc) / v.mt) * held;
+    }
+    var l_new, r_new = _tara_sse_perturb(v.mt, mew, h.lum, h.r, lx, rx);
+    return (r_new, l_new, h.mc);
+}
+
+# hrdiag.f for a star of a type up to 6: from the main sequence to the end of the asymptotic giant branch.
+fn _tara_sse_look_before(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    var tau: f64 = 0.0;
+    var p: f64 = 0.0;
+    if (v.aj < t.tscls_1) {
+        if (v.aj < t.tm) {
+            h.mc = 0.0;
+            var at: TaraSseMsPoint;
+            _tara_sse_ms_point_new(&at, v.mass, c.z, v.aj / t.tm);
+            h.lum = _tara_sse_ms_luminosity_at(v.mass, &at);
+            h.r = _tara_sse_ms_radius_at(v.mass, &at);
+            v.kw = 1;
+            if (v.mass < c.zp_1 - 0.3) { v.kw = 0; }
+            return 0;
+        }
+        # The Hertzsprung gap, where the core never shrinks.
+        tau = (v.aj - t.tm) / (t.tscls_1 - t.tm);
+        var eta: f64 = _tara_sse_mctmsf(v.mass);
+        var mc_end: f64 = _tara_sse_hg_end_core_mass(c, t, v.mass);
+        h.mc = _tara_max(((1.0 - tau) * eta + tau) * mc_end, h.mc);
+        if (h.mc >= v.mt) { return _tara_sse_core_exhausts_envelope(h, v, c); }
+        p = _tara_pow(t.lums_3 / t.lums_2, tau);
+        h.lum = t.lums_2 * p;
+        var rtms: f64 = tara_sse_tms_radius(v.mass, c.z);
+        var rx: f64 = _tara_sse_hg_end_radius(c, t, v.mass, v.mt);
+        p = _tara_pow(rx / rtms, tau);
+        h.r = rtms * p;
+        v.kw = 2;
+        return 0;
+    }
+    if (v.aj < t.tscls_2) {
+        v.kw = 3;
+        h.lum = _tara_sse_lgbtf(v.aj, t.gb_1, t, t.tscls_4, t.tscls_5, t.tscls_6);
+        if (v.mass <= c.zp_2) {
+            h.mc = _tara_sse_mcgbf(h.lum, t, t.lums_6);
+        } else {
+            tau = (v.aj - t.tscls_1) / (t.tscls_2 - t.tscls_1);
+            var at_base: f64 = _tara_sse_mcheif(c, v.mass, c.zp_2, c.zp_9);
+            var at_tip: f64 = _tara_sse_mcheif(c, v.mass, c.zp_2, c.zp_10);
+            h.mc = at_base + (at_tip - at_base) * tau;
+        }
+        h.r = _tara_sse_rgbf(c, v.mt, h.lum);
+        if (h.mc >= v.mt) { _tara_sse_core_exhausts_envelope(h, v, c); }
+        return 0;
+    }
+    if (v.aj < t.tscls_2 + t.tscls_3) {
+        if (v.kw == 3 && v.mass <= c.zp_2) {
+            # After the helium flash the star starts again from its present mass.
+            v.mass = v.mt;
+            _tara_sse_set_track(v, c, v.kw);
+            v.aj = t.tscls_2;
+        }
+        var l4, r4, m4 = _tara_sse_core_helium_burning(c, t, v.mass, v.mt, v.aj);
+        h.lum = l4;
+        h.r = r4;
+        h.mc = m4;
+        if (h.mc >= v.mt) {
+            # All core: a naked helium star that has burnt the same share of its helium.
+            v.kw = 7;
+            var share: f64 = (v.aj - t.tscls_2) / t.tscls_3;
+            v.mass = v.mt;
+            _tara_sse_set_track(v, c, 7);
+            v.aj = share * t.tm;
+        } else {
+            v.kw = 4;
+        }
+        return 0;
+    }
+    return _tara_sse_look_agb(h, v, c, o);
+}
+
+# hrdiag.f on the asymptotic giant branch, and at its end.
+fn _tara_sse_look_agb(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    var tbagb: f64 = t.tscls_2 + t.tscls_3;
+    var mcbagb: f64 = _tara_sse_mcagbf(c, v.mass);
+    var mcx: f64 = _tara_sse_mcgbtf(tbagb, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
+    var mcmax: f64 = _tara_max(_tara_max(_TARA_SSE_MCH, 0.773 * mcbagb - 0.35), 1.05 * mcx);
+    if (v.aj < t.tscls_13) {
+        mcx = _tara_sse_mcgbtf(v.aj, t.gb_8, t, t.tscls_7, t.tscls_8, t.tscls_9);
+        h.mc = mcbagb;
+        h.lum = _tara_sse_lmcgbf(mcx, t);
+        if (v.mt <= h.mc) {
+            # The envelope went before the core was done: a helium giant, as old as its carbon and oxygen core says.
+            v.kw = 9;
+            v.mt = h.mc;
+            v.mass = v.mt;
+            h.mc = mcx;
+            _tara_sse_set_track(v, c, 9);
+            var age: f64 = _tara_sse_t_at_core_mass(h.mc, t.gb_8, t, t.tscls_4, t.tscls_5);
+            v.aj = _tara_max(age, t.tm);
+            return 0;
+        }
+        v.kw = 5;
+    } else {
+        v.kw = 6;
+        h.mc = _tara_sse_mcgbtf(v.aj, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+        h.lum = _tara_sse_lmcgbf(h.mc, t);
+        var kept: f64 = _tara_sse_dredge_up(v.mass);
+        var mc_tp: f64 = _tara_sse_mcgbtf(t.tscls_13, t.gb_2, t, t.tscls_10, t.tscls_11, t.tscls_12);
+        h.mc = h.mc - kept * (h.mc - mc_tp);
+        mcx = h.mc;
+        mcmax = _tara_min(v.mt, mcmax);
+    }
+    h.r = _tara_sse_ragbf(c, v.mt, h.lum, c.zp_2);
+    h.mcx = mcx;
+    if (mcmax - mcx < _TARA_SSE_TINY) {
+        v.aj = 0.0;
+        h.mc = mcmax;
+        if (h.mc < _TARA_SSE_MCH) {
+            if (o.white_dwarf_mass == TARA_WHITE_DWARF_MASS_HPE1995) {
+                h.mc = _tara_sse_hpe1995_white_dwarf_mass(c, v.mass);
+            }
+            v.mt = h.mc;
+            v.kw = 12;
+            if (mcbagb < 1.6) { v.kw = 11; }
+            v.mass = v.mt;
+            return 0;
+        }
+        # A core that was below 1.6 solar masses at the branch's base cannot burn carbon to a collapse.
+        if (mcbagb < 1.6) { return _tara_sse_look_disrupted(h, v); }
+        return _tara_sse_look_collapsed(h, v, o);
+    }
+    return 0;
+}
+
+# The star's core in the gap or on the giant branch is all that is left of it: from here on it is a naked helium star
+# above M_HeF, and a helium white dwarf below.
+fn _tara_sse_core_exhausts_envelope(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs): i64 {
+    v.aj = 0.0;
+    if (v.mass > c.zp_2) {
+        h.mc = 0.0;
+        v.mass = v.mt;
+        v.kw = 7;
+        return _tara_sse_set_track(v, c, 7);
+    }
+    h.mc = v.mt;
+    v.mass = v.mt;
+    v.kw = 10;
+    return 0;
+}
+
+# The star is disrupted, and nothing is left but SSE's placeholder of a luminosity and a radius.
+fn _tara_sse_look_disrupted(h: *TaraSseLook, v: *TaraSseVars): i64 {
+    v.kw = 15;
+    v.mt = 0.0;
+    h.lum = 0.00000000010;
+    h.r = 0.00000000010;
+    return 0;
+}
+
+# The core collapses to a neutron star or a black hole, which is all core.
+fn _tara_sse_look_collapsed(h: *TaraSseLook, v: *TaraSseVars, o: *TaraSseOptions): i64 {
+    v.mt = _tara_sse_compact_remnant_mass(h.mc, v.mt, o);
+    h.mc = v.mt;
+    v.kw = 14;
+    if (v.mt <= o.max_neutron_star_mass) { v.kw = 13; }
+    return 0;
+}
+
+# hrdiag.f for a naked helium star, types 7 to 9, and at its end.
+fn _tara_sse_look_helium(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    if (v.aj < t.tm) {
+        v.kw = 7;
+        var tau: f64 = v.aj / t.tm;
+        h.lum = _tara_sse_helium_ms_luminosity(v.mass, t.lums_1, tau);
+        h.r = _tara_sse_helium_ms_radius(v.mt, tau);
+        h.mc = 0.0;
+        if (v.mt < c.zp_10) { v.kw = 10; }
+        return 0;
+    }
+    # Burning helium in a shell.
+    v.kw = 8;
+    h.lum = _tara_sse_lgbtf(v.aj, t.gb_8, t, t.tscls_4, t.tscls_5, t.tscls_6);
+    h.r = _tara_sse_rhehgf(v.mt, h.lum, _tara_sse_rzhef(v.mt), t.lums_2);
+    var rg: f64 = _tara_sse_rhegbf(h.lum);
+    if (h.r >= rg) {
+        v.kw = 9;
+        h.r = rg;
+    }
+    h.mc = _tara_sse_mcgbf(h.lum, t, t.lums_6);
+    h.mtc = _tara_sse_helium_mtc(v.mt);
+    var mcmax: f64 = _tara_min(h.mtc, _tara_max(_TARA_SSE_MCH, 0.773 * v.mass - 0.35));
+    if (mcmax - h.mc < _TARA_SSE_TINY) {
+        v.aj = 0.0;
+        h.mc = mcmax;
+        if (h.mc < _TARA_SSE_MCH) {
+            if (v.mass < 1.6) {
+                v.mt = _tara_max(h.mc, (h.mc + 0.31) / 1.45);
+                v.kw = 11;
+            } else {
+                v.mt = h.mc;
+                v.kw = 12;
+            }
+            v.mass = v.mt;
+            return 0;
+        }
+        if (v.mass < 1.6) { return _tara_sse_look_disrupted(h, v); }
+        return _tara_sse_look_collapsed(h, v, o);
+    }
+    return 0;
+}
+
+# hrdiag.f for a remnant, types 10 to 14: one heavier than its kind can be becomes the next.
+fn _tara_sse_look_after(h: *TaraSseLook, v: *TaraSseVars, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
+    if (v.kw <= 12) {
+        h.mc = v.mt;
+        if (h.mc >= _TARA_SSE_MCH) {
+            # A collapse as matter falls on the dwarf, which only a companion could bring about.
+            v.aj = 0.0;
+            if (v.kw == 12) {
+                v.kw = 13;
+                v.mt = 1.3;
+            } else {
+                _tara_sse_look_disrupted(h, v);
+            }
+        } else {
+            var wd: TaraSseHrState;
+            _tara_sse_white_dwarf(&wd, c, v.kw, v.mt, v.aj, o);
+            h.lum = wd.lum;
+            h.r = wd.r;
+        }
+    }
+    if (v.kw == 13) {
+        h.mc = v.mt;
+        if (h.mc > o.max_neutron_star_mass) {
+            v.kw = 14;
+            v.aj = 0.0;
+        } else {
+            h.lum = _tara_sse_neutron_star_luminosity(v.mt, v.aj);
+            h.r = _TARA_SSE_NS_RADIUS;
+        }
+    }
+    if (v.kw == 14) {
+        h.mc = v.mt;
+        h.lum = 0.00000000010;
+        h.r = 0.00000424 * v.mt;
+    }
+    return 0;
+}
+
+# ── evolv1.f ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Follows a star of initial mass `mass0` from its beginning, as type `kw0`: 1 for one of the zero-age main sequence, 7
+# for a naked helium star. Writes its state at each of the `count` ages at `ages`, f64s in years that never go down, to
+# the TaraStellarStates at `out`. A star that leaves nothing, and one whose last age is past the last step, is reported
+# as it last was. `on_step`, unless 0, is called with the TaraSseRun after each step.
+fn _tara_sse_wind_evolve(out, c: *TaraSseCoeffs, kw0, mass0: f64, ages, count, o: *TaraSseOptions, on_step): i64 {
+    if (count <= 0) { return 0; }
+    var run: TaraSseRun;
+    memset(&run, 0, sizeof(TaraSseRun));
+    var v: *TaraSseVars = _tara_sse_run_vars(&run);
+    v.mass = mass0;
+    v.mt = mass0;
+    v.kw = kw0;
+    v.trk_kw = 0 - 1;
+    _tara_sse_set_track(v, c, kw0);
+    var done = 0;
+    var tsave: f64 = _tara_sse_age_myr(ages, 0);
+    var j = 1;
+    while (j <= _TARA_SSE_MAX_STEPS) {
+        if (j > 1) { _tara_sse_lose_mass(&run, c, o); }
+        run.tphys = run.tphys + run.dtm;
+        v.aj = run.tphys - run.epoch;
+        _tara_sse_set_track(v, c, v.kw);
+        var kwold = v.kw;
+        var r, lum, mc = _tara_sse_vars_hrdiag(v, c, run.mc, o);
+        run.r = r;
+        run.lum = lum;
+        run.mc = mc;
+        if (on_step != 0) { fncall1(on_step, &run); }
+        # Nothing left: SSE stops here.
+        if (v.kw == 15 && (j == 1 || v.kw != kwold)) { break; }
+        run.epoch = run.tphys - v.aj;
+        while (run.tphys >= tsave) {
+            _tara_sse_run_state(out + done * sizeof(TaraStellarState), &run);
+            done = done + 1;
+            if (done == count) { return 0; }
+            tsave = _tara_sse_age_myr(ages, done);
+        }
+        _tara_sse_next_step(&run, c, o, tsave);
+        j = j + 1;
+    }
+    #ifdef TARA_LOGGING
+    if (v.kw != 15) {
+        _tara_log1(SK_WARN, "tara::sse::evolv", "sse: evolution stopped at the step limit", "mass", mass0);
+    }
+    #endif
+    while (done < count) {
+        _tara_sse_run_state(out + done * sizeof(TaraStellarState), &run);
+        done = done + 1;
+    }
+    return 0;
+}
+
+# The k-th of the f64s at `ages`, in years, in millions of years.
+#must_use
+fn _tara_sse_age_myr(ages, k): f64 {
+    var years: f64 = load64(ages + 8 * k);
+    return years / 1000000.0;
+}
+
+# Makes `out` the public form of the star in hand.
+fn _tara_sse_run_state(out: *TaraStellarState, run: *TaraSseRun): i64 {
+    var v: *TaraSseVars = _tara_sse_run_vars(run);
+    var s: TaraSseHrState;
+    _tara_sse_hr_set(&s, v.kw, v.mt, run.mc, run.lum, run.r);
+    return _tara_sse_to_stellar_state(out, &s);
+}
+
+# Takes from the star what its wind carried off over the last step, which is cut short where that would be more than
+# the envelope or a hundredth of the star. One on a main sequence or in the gap is then taken to have started with what
+# it has now, and its age to count from where the track of that mass has burnt as much.
+fn _tara_sse_lose_mass(run: *TaraSseRun, c: *TaraSseCoeffs, o: *TaraSseOptions): i64 {
+    var v: *TaraSseVars = _tara_sse_run_vars(run);
+    var t: *TaraSseTrack = _tara_sse_vars_track(v);
+    var dms: f64 = 0.0;
+    if (o.reimers_eta > _TARA_SSE_TINY) {
+        var rate: f64 = _tara_sse_mlwind(v.kw, run.lum, run.r, v.mt, run.mc, c.z, o.reimers_eta, o.helium_wind);
+        dms = rate * 1000000.0 * run.dtm;
+        if (v.kw < 10) {
+            var dml: f64 = v.mt - run.mc;
+            if (dml < dms) {
+                run.dtm = run.dtm * (dml / dms);
+                dms = dml;
+            }
+        }
+    }
+    if (dms > 0.01 * v.mt) {
+        run.dtm = 0.01 * v.mt * run.dtm / dms;
+        dms = 0.01 * v.mt;
+    }
+    if (dms > 0.0) {
+        v.mt = v.mt - dms;
+        if (v.kw <= 2 || v.kw == 7) {
+            var m0: f64 = v.mass;
+            v.mass = v.mt;
+            var tmold: f64 = t.tm;
+            var tbgold: f64 = t.tscls_1;
+            _tara_sse_set_track(v, c, v.kw);
+            if (v.kw != 2) {
+                run.epoch = run.tphys - run.ajhold * t.tm / tmold;
+            } elif (t.gb_9 < run.mc || m0 > c.zp_3) {
+                v.mass = m0;
+            } else {
+                var at: f64 = t.tm + (t.tscls_1 - t.tm) * (run.ajhold - tmold) / (tbgold - tmold);
+                run.epoch = run.tphys - at;
+            }
+        }
+    }
+    return 0;
+}
+
+# Chooses the next step: the phase's, or to the next type where that is as near, shortened until the radius changes by
+# no more than a tenth, at least 10^-7 of the age, and no further than `tsave`. The trial calls of hrdiag.f that this
+# takes change the star in hand, as the Fortran's do, and only its type and what comes with that is put back.
+fn _tara_sse_next_step(run: *TaraSseRun, c: *TaraSseCoeffs, o: *TaraSseOptions, tsave: f64): i64 {
+    var v: *TaraSseVars = _tara_sse_run_vars(run);
+    var rm0: f64 = run.r;
+    run.ajhold = v.aj;
+    var kwold = v.kw;
+    var m0: f64 = v.mass;
+    var dt, left = _tara_sse_deltat(v.kw, v.aj, _tara_sse_vars_track(v), run.dtm);
+    var dtm: f64 = dt;
+    var dtr: f64 = left;
+    var dr: f64 = 0.0;
+    var rounds = 0;
+    var limit = 1;
+    if (dtr - dtm <= _TARA_SSE_TOL && v.kw <= 9) {
+        # A new type ahead: see how the radius jumps to it.
+        v.aj = _tara_max(v.aj, v.aj * (1.0 - _TARA_SSE_EPS) + dtr);
+        var r1, l1, m1 = _tara_sse_vars_hrdiag(v, c, run.mc, o);
+        dr = r1 - rm0;
+        if (f64_abs(dr) > 0.1 * rm0) {
+            dtm = dtr - run.ajhold * _TARA_SSE_EPS;
+            dtm = _TARA_SSE_ALPHA2 * _tara_max(r1, rm0) * dtm / f64_abs(dr);
+        } else {
+            dtm = dtr;
+            limit = 0;
+        }
+    }
+    while (limit == 1) {
+        v.aj = run.ajhold + dtm;
+        var r2, l2, m2 = _tara_sse_vars_hrdiag(v, c, run.mc, o);
+        dr = r2 - rm0;
+        rounds = rounds + 1;
+        if (rounds == 20 && v.kw == 4) { break; }
+        if (rounds > 30) {
+            #ifdef TARA_LOGGING
+            _tara_log2(SK_WARN, "tara::sse::evolv", "sse: time-step radius control did not converge",
+              "kw", f64_from(v.kw), "mass", v.mass);
+            #endif
+            break;
+        }
+        if (f64_abs(dr) > 0.1 * rm0) {
+            dtm = _TARA_SSE_ALPHA2 * _tara_max(rm0, r2) * dtm / f64_abs(dr);
+            if (rounds >= 20) { dtm = dtm * 0.5; }
+        } else {
+            limit = 0;
+        }
+    }
+    if (v.kw != kwold) {
+        v.kw = kwold;
+        v.mass = m0;
+        _tara_sse_set_track(v, c, v.kw);
+    }
+    run.rounds = rounds;
+    run.dtm = _tara_min(_tara_max(dtm, 0.00000010 * v.aj), tsave - run.tphys);
+    return 0;
+}
+
+# --- sse_model.cyr ---
+
+# sse_model.cyr — SSE for one metallicity: its coefficients worked out once, and every star evolved from them.
+#
+# spec: sse.rs
+
+# The coefficients of one metallicity. Making them is most of what a short evolution costs, so make one of these and
+# use it for every star of that metallicity; the tara_sse_* functions that take a `z` make one for each call.
+struct TaraSseModel { coeffs: TaraSseCoeffs; }
+
+# The coefficients inside `m`.
+#must_use
+fn _tara_sse_model_coeffs(m: *TaraSseModel): *TaraSseCoeffs {
+    var p = m;
+    return p + offsetof(TaraSseModel, coeffs);
+}
+
+# Makes `m` the model of the metallicity `z`, held to 0.0001 to 0.03; a NaN is the Sun's, 0.02, with a warning.
+fn tara_sse_model_new(m: *TaraSseModel, z: f64): i64 {
+    if (f64_is_nan(z) == 1) {
+        #ifdef TARA_LOGGING
+        _tara_log0(SK_WARN, "tara::sse", "NaN metallicity in SseModel::new — using Z = 0.02");
+        #endif
+        z = TARA_Z_SUN;
+    }
+    _tara_sse_coeffs_new(_tara_sse_model_coeffs(m), z);
+    return TARA_ERR_NONE;
+}
+
+# The metallicity the model is of, after it was held to SSE's range.
+#must_use
+fn tara_sse_model_metallicity(m: *TaraSseModel): f64 {
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(m);
+    return c.z;
+}
+
+# tara_sse_model_evolve_with, with the default options: winds on.
+fn tara_sse_model_evolve(out: *TaraStellarState, m: *TaraSseModel, mass: f64, age_years: f64): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    return tara_sse_model_evolve_with(out, m, mass, age_years, &o);
+}
+
+# Makes `out` the star of initial mass `mass` (solar masses) at `age_years`, as tara_sse_evolve_with does.
+fn tara_sse_model_evolve_with(out: *TaraStellarState, m: *TaraSseModel, mass: f64, age_years: f64,
+  options: *TaraSseOptions): i64 {
+    _tara_sse_invalid_state(out);
+    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(m);
+    if (_tara_sse_valid_evolve_input(mass, c.z, age_years) == 0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "age_years", age_years);
+        #endif
+        return TARA_ERR_NONE;
+    }
+    return _tara_sse_model_state(out, c, mass, age_years, options);
+}
+
+# Makes `out` the star of initial mass `mass` at `age_years`, for input that is a star's. Below 0.1 solar masses SSE has
+# neither winds nor anything past the main sequence, whose end is held.
+fn _tara_sse_model_state(out: *TaraStellarState, c: *TaraSseCoeffs, mass: f64, age_years: f64,
+  options: *TaraSseOptions): i64 {
+    if (tara_sse_options_has_winds(options) == 1 && mass >= 0.1) {
+        _tara_sse_wind_evolve(out, c, 1, mass, &age_years, 1, options, 0);
+        return TARA_ERR_NONE;
+    }
+    var s: TaraSseHrState;
+    _tara_sse_hr_evolve(&s, c, mass, age_years / 1000000.0, options);
+    return _tara_sse_to_stellar_state(out, &s);
+}
+
+# Makes `out` the track of a star of initial mass `mass`: its TaraStellarState at each of the `count` ages at `ages`,
+# f64s in years that never go down, for tara_sse_track_at to read. `out` is a TaraBuf that tara_buf_init has made; drop
+# it with tara_buf_drop.
+#
+# With winds the star is followed once and looked at on its way, which costs about as much as its last age alone. SSE
+# ends a step at each age it is asked for, so a state can differ from tara_sse_model_evolve_with's by what its steps are
+# good for. Without winds each age is worked out on its own.
+#
+# Returns TARA_ERR_NONE, or TARA_ERR_OUT_OF_MEMORY with `out` empty, or TARA_ERR_INVALID_PARAMETER, also with `out`
+# empty, for a negative `count` or an option that is none of its kind. Where the mass or an age is none of a star's, or
+# the ages go down, every state is the one of zeros, with a warning.
+fn tara_sse_model_evolve_track(out: *TaraBuf, m: *TaraSseModel, mass: f64, ages, count, options: *TaraSseOptions): i64 {
+    out.len = 0;
+    if (count < 0 || _tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var e = _tara_buf_reserve(out, count, sizeof(TaraStellarState));
+    if (e != TARA_ERR_NONE) { return e; }
+    out.len = count;
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(m);
+    var bad = 0;
+    var k = 0;
+    while (k < count) {
+        var age: f64 = load64(ages + 8 * k);
+        if (_tara_sse_valid_evolve_input(mass, c.z, age) == 0) { bad = 1; }
+        if (k > 0) {
+            var before: f64 = load64(ages + 8 * k - 8);
+            if (before > age) { bad = 1; }
+        }
+        k = k + 1;
+    }
+    #ifdef TARA_LOGGING
+    if (bad == 1) {
+        _tara_log1(SK_WARN, "tara::sse", "invalid mass or unsorted ages in sse::evolve_track", "mass", mass);
+    }
+    #endif
+    if (bad == 0 && tara_sse_options_has_winds(options) == 1 && mass >= 0.1) {
+        _tara_sse_wind_evolve(out.ptr, c, 1, mass, ages, count, options, 0);
+        return TARA_ERR_NONE;
+    }
+    k = 0;
+    while (k < count) {
+        var s: *TaraStellarState = tara_sse_track_at(out, k);
+        if (bad == 1) {
+            _tara_sse_invalid_state(s);
+        } else {
+            _tara_sse_model_state(s, c, mass, load64(ages + 8 * k), options);
+        }
+        k = k + 1;
+    }
+    return TARA_ERR_NONE;
+}
+
+# The k-th state of a track, from 0, or 0 when it has none.
+#must_use
+fn tara_sse_track_at(track: *TaraBuf, k): *TaraStellarState {
+    if (k < 0 || k >= track.len) { return 0; }
+    return track.ptr + k * sizeof(TaraStellarState);
+}
+
+# tara_sse_model_evolve_helium_star_with, with the default options: winds on.
+fn tara_sse_model_evolve_helium_star(out: *TaraStellarState, m: *TaraSseModel, mass: f64, age_years: f64): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    return tara_sse_model_evolve_helium_star_with(out, m, mass, age_years, &o);
+}
+
+# Makes `out` the naked helium star of initial mass `mass` at `age_years` since its helium lit, as
+# tara_sse_evolve_helium_star_with does.
+fn tara_sse_model_evolve_helium_star_with(out: *TaraStellarState, m: *TaraSseModel, mass: f64, age_years: f64,
+  options: *TaraSseOptions): i64 {
+    _tara_sse_invalid_state(out);
+    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(m);
+    if (_tara_sse_valid_evolve_input(mass, c.z, age_years) == 0) {
+        #ifdef TARA_LOGGING
+        _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass,
+          "age_years", age_years);
+        #endif
+        return TARA_ERR_NONE;
+    }
+    if (tara_sse_options_has_winds(options) == 1) {
+        _tara_sse_wind_evolve(out, c, 7, mass, &age_years, 1, options, 0);
+        return TARA_ERR_NONE;
+    }
+    var s: TaraSseHrState;
+    _tara_sse_hr_helium_star(&s, c, mass, age_years / 1000000.0, options);
+    return _tara_sse_to_stellar_state(out, &s);
+}
+
+# Puts the timescales, luminosities and core masses of a star that keeps its initial mass `mass` in `out` and returns 1;
+# or returns 0, with `out` as it was, for a mass below 0.1 solar masses or not finite.
+#must_use
+fn tara_sse_model_timescales(out: *TaraSseTimescales, m: *TaraSseModel, mass: f64): i64 {
+    if (f64_is_finite(mass) == 0 || mass < 0.1) { return 0; }
+    var c: *TaraSseCoeffs = _tara_sse_model_coeffs(m);
+    var t: TaraSseTrack;
+    _tara_sse_star(&t, c, 1, mass, mass);
+    out.main_sequence_myr = t.tm;
+    out.base_giant_branch_myr = t.tscls_1;
+    out.helium_ignition_myr = t.tscls_2;
+    out.base_agb_myr = t.tscls_2 + t.tscls_3;
+    out.thermal_pulse_myr = t.tscls_13;
+    out.remnant_formation_myr = _tara_sse_remnant_formation_time(c, &t, mass);
+    out.zams_luminosity = t.lums_1;
+    out.tms_luminosity = t.lums_2;
+    out.end_hg_luminosity = t.lums_3;
+    out.helium_ignition_luminosity = t.lums_4;
+    out.base_agb_luminosity = t.lums_7;
+    out.base_giant_branch_core_mass = t.gb_9;
+    out.base_agb_core_mass = _tara_sse_mcagbf(c, mass);
+    return 1;
+}
+
+# 1 when the mass is finite and above 0, the age 0 or above, and the metallicity a number.
+#must_use
+fn _tara_sse_valid_evolve_input(mass: f64, z: f64, age_years: f64): i64 {
+    if (f64_is_finite(mass) == 0 || mass <= 0.0) { return 0; }
+    if (f64_is_nan(age_years) == 1 || age_years < 0.0) { return 0; }
+    return f64_is_nan(z) == 0;
+}
+
+# Makes `out` the public form of the state `s`. SSE gives a black hole and a star that left nothing placeholders for a
+# luminosity and a radius, so neither has a temperature; and it leaves such a star its core's last mass.
+fn _tara_sse_to_stellar_state(out: *TaraStellarState, s: *TaraSseHrState): i64 {
+    var t = s.kw;
+    out.phase = tara_stellar_type_phase(t);
+    out.stellar_type = t;
+    out.luminosity_solar = s.lum;
+    out.radius_solar = s.r;
+    out.temperature_k = 0.0;
+    if (t != TARA_STELLAR_TYPE_BLACK_HOLE && t != TARA_STELLAR_TYPE_MASSLESS_REMNANT && s.lum > 0.0 && s.r > 0.0) {
+        out.temperature_k = _tara_sse_effective_temperature(s.lum, s.r);
+    }
+    out.mass_solar = s.mt;
+    out.core_mass_fraction = 0.0;
+    out.core_mass_solar = 0.0;
+    if (t == TARA_STELLAR_TYPE_MASSLESS_REMNANT) { return TARA_ERR_NONE; }
+    if (s.mt > 0.0) { out.core_mass_fraction = _tara_clamp(s.mc / s.mt, 0.0, 1.0); }
+    out.core_mass_solar = s.mc;
+    return TARA_ERR_NONE;
+}
+
 # --- sse.cyr ---
 
 # sse.cyr — SSE's public functions past the main sequence: a star's whole life, its timescales, the Hertzsprung gap and
@@ -6082,41 +6887,53 @@ fn tara_sse_rgb_luminosity(mass: f64, z: f64, tau_rgb: f64): f64 {
 
 # ── a whole life ────────────────────────────────────────────────────────────────────────────────────────────────────
 
+# tara_sse_evolve_with, with the default options: winds on.
+fn tara_sse_evolve(out: *TaraStellarState, mass: f64, z: f64, age_years: f64): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    return tara_sse_evolve_with(out, mass, z, age_years, &o);
+}
+
 # Makes `out` the star of initial mass `mass` (solar masses) and metallicity `z` at `age_years`, from Hurley, Pols &
 # Tout's (2000) SSE, for every type from the main sequence to black holes and stars that leave nothing.
+#
+# With winds (an eta above 0, as the default options have) the star is followed from zero age in SSE's own steps as it
+# loses mass: by Reimers' wind on the giant branches, Vassiliadis & Wood's on the asymptotic one, Nieuwenhuijzen & de
+# Jager's above 4,000 solar luminosities, and those of helium stars, Wolf-Rayet stars and luminous blue variables. A
+# star that loses mass on the main sequence is made younger, as in SSE. An old star takes hundreds of steps:
+# tara_sse_model_evolve_track looks at one on its way instead of following it again for each age.
 #
 # Without winds (tara_sse_options_without_winds, an eta of 0) the star keeps its mass until it becomes a remnant, and
 # the age alone gives its state. Cores then grow to the star's mass or their own limit, so that stars above about 1.44
 # solar masses end in a supernova and white dwarfs weigh what the whole star did; TARA_WHITE_DWARF_MASS_HPE1995 gives
-# measured masses. With winds the star is followed step by step, which is not ported yet: TARA_ERR_MODEL, and a state
-# of zeros.
+# measured masses.
 #
 # `z` is held to 0.0001 to 0.03. As in COSMIC, masses above 100 are taken as they are. Below 0.1 solar masses SSE has
-# nothing past the main sequence, and its end is held, with winds or without.
+# no winds and nothing past the main sequence, and its end is held.
 #
 # Returns TARA_ERR_NONE. A mass that is not finite and above 0, an age that is a NaN or below 0, or a NaN `z` gives a
 # main-sequence state of zeros, with a warning; an option that is none of its kind gives the same zeros and
 # TARA_ERR_INVALID_PARAMETER.
 fn tara_sse_evolve_with(out: *TaraStellarState, mass: f64, z: f64, age_years: f64, options: *TaraSseOptions): i64 {
-    _tara_sse_invalid_state(out);
-    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
-    if (_tara_sse_valid_evolve_input(mass, z, age_years) == 0) {
+    if (f64_is_nan(z) == 1) {
+        _tara_sse_invalid_state(out);
+        if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
         #ifdef TARA_LOGGING
-        if (f64_is_nan(z) == 1) {
-            _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "z", z,
-              "age_years", age_years);
-        } else {
-            _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "age_years", age_years);
-        }
+        _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve", "mass", mass, "z", z,
+          "age_years", age_years);
         #endif
         return TARA_ERR_NONE;
     }
-    if (tara_sse_options_has_winds(options) == 1 && mass >= 0.1) { return TARA_ERR_MODEL; }
-    var c: TaraSseCoeffs;
-    var s: TaraSseHrState;
-    _tara_sse_coeffs_new(&c, z);
-    _tara_sse_hr_evolve(&s, &c, mass, age_years / 1000000.0, options);
-    return _tara_sse_to_stellar_state(out, &s);
+    var m: TaraSseModel;
+    tara_sse_model_new(&m, z);
+    return tara_sse_model_evolve_with(out, &m, mass, age_years, options);
+}
+
+# tara_sse_evolve_helium_star_with, with the default options: winds on.
+fn tara_sse_evolve_helium_star(out: *TaraStellarState, mass: f64, z: f64, age_years: f64): i64 {
+    var o: TaraSseOptions;
+    tara_sse_options_default(&o);
+    return tara_sse_evolve_helium_star_with(out, mass, z, age_years, &o);
 }
 
 # Makes `out` the naked helium star of mass `mass` and metallicity `z` at `age_years` since its helium lit: on its main
@@ -6125,55 +6942,18 @@ fn tara_sse_evolve_with(out: *TaraStellarState, mass: f64, z: f64, age_years: f6
 # but that the winds have no least mass.
 fn tara_sse_evolve_helium_star_with(out: *TaraStellarState, mass: f64, z: f64, age_years: f64,
   options: *TaraSseOptions): i64 {
-    _tara_sse_invalid_state(out);
-    if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
-    if (_tara_sse_valid_evolve_input(mass, z, age_years) == 0) {
+    if (f64_is_nan(z) == 1) {
+        _tara_sse_invalid_state(out);
+        if (_tara_sse_options_known(options) == 0) { return TARA_ERR_INVALID_PARAMETER; }
         #ifdef TARA_LOGGING
-        if (f64_is_nan(z) == 1) {
-            _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass, "z", z,
-              "age_years", age_years);
-        } else {
-            _tara_log2(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass,
-              "age_years", age_years);
-        }
+        _tara_log3(SK_WARN, "tara::sse", "non-physical input to sse::evolve_helium_star", "mass", mass, "z", z,
+          "age_years", age_years);
         #endif
         return TARA_ERR_NONE;
     }
-    if (tara_sse_options_has_winds(options) == 1) { return TARA_ERR_MODEL; }
-    var c: TaraSseCoeffs;
-    var s: TaraSseHrState;
-    _tara_sse_coeffs_new(&c, z);
-    _tara_sse_hr_helium_star(&s, &c, mass, age_years / 1000000.0, options);
-    return _tara_sse_to_stellar_state(out, &s);
-}
-
-# 1 when the mass is finite and above 0, the age 0 or above, and the metallicity a number.
-#must_use
-fn _tara_sse_valid_evolve_input(mass: f64, z: f64, age_years: f64): i64 {
-    if (f64_is_finite(mass) == 0 || mass <= 0.0) { return 0; }
-    if (f64_is_nan(age_years) == 1 || age_years < 0.0) { return 0; }
-    return f64_is_nan(z) == 0;
-}
-
-# Makes `out` the public form of the state `s`. SSE gives a black hole and a star that left nothing placeholders for a
-# luminosity and a radius, so neither has a temperature.
-fn _tara_sse_to_stellar_state(out: *TaraStellarState, s: *TaraSseHrState): i64 {
-    var t = s.kw;
-    out.phase = tara_stellar_type_phase(t);
-    out.stellar_type = t;
-    out.luminosity_solar = s.lum;
-    out.radius_solar = s.r;
-    out.temperature_k = 0.0;
-    if (t != TARA_STELLAR_TYPE_BLACK_HOLE && t != TARA_STELLAR_TYPE_MASSLESS_REMNANT && s.lum > 0.0 && s.r > 0.0) {
-        out.temperature_k = _tara_sse_effective_temperature(s.lum, s.r);
-    }
-    out.mass_solar = s.mt;
-    out.core_mass_fraction = 0.0;
-    out.core_mass_solar = 0.0;
-    if (t == TARA_STELLAR_TYPE_MASSLESS_REMNANT) { return TARA_ERR_NONE; }
-    if (s.mt > 0.0) { out.core_mass_fraction = _tara_clamp(s.mc / s.mt, 0.0, 1.0); }
-    out.core_mass_solar = s.mc;
-    return TARA_ERR_NONE;
+    var m: TaraSseModel;
+    tara_sse_model_new(&m, z);
+    return tara_sse_model_evolve_helium_star_with(out, &m, mass, age_years, options);
 }
 
 # Puts the timescales, luminosities and core masses of a star that keeps its initial mass `mass`, at metallicity `z`,
@@ -6181,23 +6961,8 @@ fn _tara_sse_to_stellar_state(out: *TaraStellarState, s: *TaraSseHrState): i64 {
 # `z`.
 #must_use
 fn tara_sse_timescales(out: *TaraSseTimescales, mass: f64, z: f64): i64 {
-    if (f64_is_nan(z) == 1 || f64_is_finite(mass) == 0 || mass < 0.1) { return 0; }
-    var c: TaraSseCoeffs;
-    var t: TaraSseTrack;
-    _tara_sse_coeffs_new(&c, z);
-    _tara_sse_star(&t, &c, 1, mass, mass);
-    out.main_sequence_myr = t.tm;
-    out.base_giant_branch_myr = t.tscls_1;
-    out.helium_ignition_myr = t.tscls_2;
-    out.base_agb_myr = t.tscls_2 + t.tscls_3;
-    out.thermal_pulse_myr = t.tscls_13;
-    out.remnant_formation_myr = _tara_sse_remnant_formation_time(&c, &t, mass);
-    out.zams_luminosity = t.lums_1;
-    out.tms_luminosity = t.lums_2;
-    out.end_hg_luminosity = t.lums_3;
-    out.helium_ignition_luminosity = t.lums_4;
-    out.base_agb_luminosity = t.lums_7;
-    out.base_giant_branch_core_mass = t.gb_9;
-    out.base_agb_core_mass = _tara_sse_mcagbf(&c, mass);
-    return 1;
+    if (f64_is_nan(z) == 1) { return 0; }
+    var m: TaraSseModel;
+    tara_sse_model_new(&m, z);
+    return tara_sse_model_timescales(out, &m, mass);
 }
