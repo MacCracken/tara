@@ -5,8 +5,8 @@
 
 ## Version
 
-**2.0.0**, the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's
-functional spec.
+**2.0.0**, [released](https://github.com/MacCracken/tara/releases/tag/2.0.0) 2026-12-18 (cbf3368): the port of the Rust crate 1.1.0
+(tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -30,7 +30,7 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M6: evolution with winds, and the model of a metallicity. **M6 is complete**, and SSE with it | done 2026-12-18 (97feb2f) |
 | M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18 (2b5174b) |
 | M8: the release's parts. **M8 is complete**, and the port with it | done 2026-12-18 (69eea25) |
-| 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 on the maintainer's word, awaiting the commit and the tag |
+| 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 (cbf3368), released the same day |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -316,12 +316,18 @@ stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), b
 
 No Cyrius consumer waits on the port. kiran 1.0.0 (Rust) stays on crates.io 1.x.
 
+## After the release
+
+Checked on the published 2.0.0, 2026-12-18:
+
+- The release run and CI passed. The four files match `SHA256SUMS`, and `tara.cyr` is the committed `dist/tara.cyr`.
+- A new project that takes the tag from GitHub, as the migration guide says, builds and gives the guide's 5,753 K.
+- The zugot recipe is at 2.0.0 and takes the release's tarball (sha256 `6c72b442…`). Its steps pass on that tarball with no network and
+  rebuild the same bundle; `takumi validate` and zugot's validator accept it.
+- tara is a Cyrius library in `agnosticos/docs/applications/libs/` and `vidya/content/cyrius/ecosystem.cyml`. The edits in zugot,
+  agnosticos and vidya wait for the maintainer's commits.
+
 ## Next
 
-1. The maintainer commits 2.0.0 and pushes the tag `2.0.0`. `release.yml` runs the gates again and publishes the tarball, the bundle
-   and their checksums.
-2. The zugot recipe moves from the Rust crate to that tarball, whose checksum exists only then, and tara's entries in
-   `agnosticos/docs/applications/libs/` and `vidya/content/cyrius/ecosystem.cyml` say it is Cyrius.
-3. crates.io gets a notice that 1.1.0 is the last Rust release (D16).
-
-Then 2.0.x: the post-release audit, after which the maintainer deletes `rust-old/`.
+1. crates.io gets a notice that 1.1.0 is the last Rust release (D16). It is the maintainer's to publish.
+2. 2.0.x: the post-release audit, after which the maintainer deletes `rust-old/`.
