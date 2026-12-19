@@ -313,7 +313,7 @@ fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integ
 ## Dependencies
 
 The core, stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench. The optics bridge: prakash
-2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it. The nuclear bridge: kimiya 2.0.2, and the same hisab.
+2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it. The nuclear bridge: kimiya 2.0.3, and the same hisab.
 
 ## Consumers
 
@@ -402,14 +402,14 @@ version patch.
   chain. 864 golden rows.
 - **Against published values**: NIST's H-alpha to H-delta within 0.015 nm, Carroll & Ostlie's 1.30 and 0.62 for the Sun's mixture, and the power of
   nickel within 2 % of Nadyozhin's (1994) at every day to 400.
-- **kimiya had two wrong atomic weights**, helium's and beryllium's ([port-parity.md](port-parity.md)). kimiya 2.0.3 corrects them. tara stands on 2.0.2
-  until that is released. Then the pin moves and the golden rows of the mean molecular weight follow.
+- **kimiya had two wrong atomic weights**, helium's and beryllium's ([port-parity.md](port-parity.md)). kimiya 2.0.3 corrects them,
+  and tara stands on it. 31 golden rows followed, all of them mean molecular weights of mixtures with helium or beryllium.
 - **Planted faults**: 31. Two showed gaps in the suite, which are closed. Four changed nothing, because kimiya refuses the same input; those
   repeated checks are gone.
 
 ## Next
 
-1. kimiya 2.0.3 is released and tara's pin moves to it; then the maintainer sets 2.1.0.
+1. The maintainer sets 2.1.0: its three bridges are built, each on a released tag.
 2. **2.1.1**: faster wind integration.
 
 Open, with no date: the maintainer deletes `rust-old/`, and the documents that speak of it follow; crates.io gets a notice that 1.1.0 is the

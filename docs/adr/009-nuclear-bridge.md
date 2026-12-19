@@ -11,7 +11,7 @@ what tara leaves open: where a star's energy comes from, and the light of a supe
 
 ## Decision
 
-`src/nuclear.cyr`, on kimiya 2.0.2.
+`src/nuclear.cyr`, on kimiya 2.0.3.
 
 | Function | Gives |
 |---|---|
@@ -26,7 +26,7 @@ nickel or cobalt, so those few constants are tara's: helium-4's and nickel-56's 
 (6.075 and 77.236 days) NUBASE2020's, and the energies of their decays (1.721 and 3.731 MeV) the sums of ENSDF's gamma rays and positrons.
 
 kimiya's data was compared with its sources first ([port-parity.md](../development/port-parity.md)). Two atomic weights were wrong, helium's
-and beryllium's, and kimiya 2.0.3 corrects them.
+and beryllium's, and kimiya 2.0.3 corrected them before this shipped.
 
 ## Alternatives considered
 

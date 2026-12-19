@@ -7,7 +7,7 @@ A bridge is a bundle of its own that joins tara to another AGNOS library and ans
 |---|---|---|---|
 | `dist/tara-optics.cyr` | `optics` | a star's colour by the CIE standard observer, and how bright it looks | prakash 2.15.3 |
 | `dist/tara-thermal.cyr` | `thermal` | how much of the gas in a star's atmosphere is ionised and excited | ushma 2.0.1 |
-| `dist/tara-nuclear.cyr` | `nuclear` | hydrogen's lines, the weight of a gas, the energy of a burning, and a supernova's nickel | kimiya 2.0.2 |
+| `dist/tara-nuclear.cyr` | `nuclear` | hydrogen's lines, the weight of a gas, the energy of a burning, and a supernova's nickel | kimiya 2.0.3 |
 
 ## Getting one
 
@@ -26,7 +26,7 @@ modules = ["dist/tara.cyr", "dist/tara-optics.cyr"]
 ```
 
 For `thermal` it is ushma, at tag `2.0.1` with `modules = ["dist/ushma.cyr"]`, and `"dist/tara-thermal.cyr"`. For `nuclear` it is kimiya, at tag
-`2.0.2` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab with it. The compiler then warns twice that hisab defines `f64_fmod` and `f64_copysign`, names the stdlib took up later. tara calls neither.
+`2.0.3` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab with it. The compiler then warns twice that hisab defines `f64_fmod` and `f64_copysign`, names the stdlib took up later. tara calls neither.
 
 ## optics
 

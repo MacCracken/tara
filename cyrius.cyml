@@ -40,7 +40,7 @@ optional = true
 # kimiya brings hisab too, at the same tag.
 [deps.kimiya]
 git = "https://github.com/MacCracken/kimiya.git"
-tag = "2.0.2"
+tag = "2.0.3"
 modules = ["dist/kimiya.cyr"]
 optional = true
 

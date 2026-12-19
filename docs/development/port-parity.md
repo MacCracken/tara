@@ -89,7 +89,7 @@ What the bridge takes from kimiya, and the tables beside it, were compared with 
 | isotopes' masses | AME2020 | all equal |
 | 18 half-lives | NUBASE2020 and ENSDF | all agree |
 
-kimiya 2.0.3 corrects the two. They move `tara_nuclear_mean_molecular_weight` by 1 part in 10,000 for pure helium, and about 1 in 100,000
+kimiya 2.0.3 corrects the two, and tara's golden rows are made with it. The corrections move `tara_nuclear_mean_molecular_weight` by 1 part in 10,000 for pure helium, and about 1 in 100,000
 for the Sun's mixture. Nothing else in the bridge uses them: the energies of the burnings come from the atoms' masses.
 
 ## The SSE model (2026-12-18)
