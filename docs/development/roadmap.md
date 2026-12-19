@@ -23,6 +23,7 @@
   rejuvenation, a constant-mass analytic mode, a reusable `SseModel` and
   `evolve_track` for sampling one integration
 - **2.0.0** (2026-12-18) — the port to Cyrius: everything 1.1.0 does, at correctly rounded accuracy, f64 only
+- **2.0.1** (2026-12-18) — the post-release audit: faster integer powers, and one refusal that was missing
 
 ### 2.0.0's milestones
 
@@ -40,13 +41,15 @@
 
 ## 2.0.x
 
-- The post-release audit; then the maintainer deletes `rust-old/`
+- The maintainer deletes `rust-old/`, which nothing needs since the audit checked it
 
 ## 2.1
 
 - The three reserved bridges, each with its own ADR and bundle: `optics` (prakash), `thermal` (ushma), `nuclear` (kimiya)
 - Faster wind integration: most of 1.1.0's ~1.4 µs per step is `star()` recomputed as the current mass changes. Splitting
-  it into its initial-mass and current-mass parts would cut late-phase `evolve` calls substantially
+  it into its initial-mass and current-mass parts would cut late-phase `evolve` calls substantially. In the port, three in four of the
+  55,000 `pow` calls of a 5 M☉ star followed to a white dwarf repeat one of the 256 before them. They are the larger part of its
+  11 ms, so keeping them is worth more than any faster `pow`. A cache has to live in the run: a model is shared between threads
 
 ## 2.2
 

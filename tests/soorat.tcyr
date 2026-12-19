@@ -265,6 +265,10 @@ fn tracks() {
     assert_eq(e, TARA_ERR_INVALID_PARAMETER, "or a name of -1");
     assert_eq(tara_evolution_track_len(&t), 20, "... change nothing");
     tara_evolution_track_drop(&t);
+    e = tara_evolution_track_new(&t, "x", -1);
+    assert_eq(e, TARA_ERR_INVALID_PARAMETER, "a new track's name of -1 is refused too");
+    assert(tara_evolution_track_is_empty(&t) == 1 && t.label.len == 0, "... and the track is empty");
+    tara_evolution_track_drop(&t);
     return 0;
 }
 

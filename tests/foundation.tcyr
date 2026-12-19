@@ -50,6 +50,44 @@ fn float_helpers() {
     return 0;
 }
 
+var dice = 0x9E3779B97F4A7C15;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    dice = dice ^ (dice >> 12);
+    dice = dice ^ (dice << 25);
+    dice = dice ^ (dice >> 27);
+    return dice * 0x2545F4914F6CDD1D;
+}
+
+# The integer power's own arithmetic gives the bits of ganita's pow: at every size its range allows and past it, next to
+# 1, and for short numbers, whose powers are exact or just half way between two f64s.
+fn integer_powers() {
+    test_group("integer powers against pow");
+    var bad = 0;
+    var k = 0;
+    while (k < 400000) {
+        var r = roll();
+        var n = 2 + (roll() >> 1) % 41;
+        var span = 2200 / n;                   # so that some overflow and some are subnormal
+        var bits = ((1023 - span / 2 + (r >> 53) % (span + 1)) << 52) | (r & 0xFFFFFFFFFFFFF);
+        if (k % 4 == 1) { bits = ((1019 + (r >> 53) % 9) << 52) | (r & 0xFFFFFFFFFFFFF); }
+        if (k % 4 == 2) {
+            n = 2 + (r >> 60) % 4;
+            bits = ((1019 + (r >> 53) % 9) << 52) | ((r & 0xFFFFF) << 32);
+        }
+        if (k % 4 == 3) { bits = (1023 << 52) + (r & 0xFFFF) - 32768; }
+        if ((r >> 59) % 2 == 1) { bits = bits | (1 << 63); }
+        var x: f64 = bits;
+        var fast: f64 = _tara_powi(x, n);
+        var full: f64 = ganita_f64_pow_cr(x, f64_from(n));
+        if (load64(&fast) != load64(&full)) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "no difference in 400,000 powers");
+    return 0;
+}
+
 # A buffer grows, keeps its contents, clones apart, and gives every block back.
 fn buffers() {
     test_group("owned buffers");
@@ -349,6 +387,7 @@ fn json_refusals() {
 fn main() {
     alloc_init();
     float_helpers();
+    integer_powers();
     buffers();
     refusals();
     errors();

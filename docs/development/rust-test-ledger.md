@@ -55,7 +55,7 @@
 | `src/constants.rs` | `stefan_boltzmann_solar_luminosity` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `wien_solar_peak` | M1 | `tests/constants.tcyr:13` |
 | `src/constants.rs` | `spectral_boundaries_ordered` | M1 | `tests/constants.tcyr:25` |
-| `src/error.rs` | `tara_error_serde_roundtrip` | M1 | `tests/foundation.tcyr:222` |
+| `src/error.rs` | `tara_error_serde_roundtrip` | M1 | `tests/foundation.tcyr:260` |
 | `src/error.rs` | `io_error_converts` | M1 | not carried: ADR 002 row 3 |
 | `src/evolution.rs` | `solar_luminosity_from_mass` | M2 | `tests/evolution.tcyr:84` |
 | `src/evolution.rs` | `massive_star_brighter` | M2 | `tests/evolution.tcyr:84` |
@@ -74,16 +74,16 @@
 | `src/evolution.rs` | `solar_pre_main_sequence_unchanged` | M2 | `tests/evolution.tcyr:111` |
 | `src/evolution.rs` | `phases_monotonic_in_age` | M2 | `tests/evolution.tcyr:112` |
 | `src/evolution.rs` | `post_agb_phase` | M2 | `tests/evolution.tcyr:112` |
-| `src/integration/soorat.rs` | `hr_point_serde_roundtrip` | M7 | `tests/soorat.tcyr:335` |
+| `src/integration/soorat.rs` | `hr_point_serde_roundtrip` | M7 | `tests/soorat.tcyr:339` |
 | `src/integration/soorat.rs` | `hr_point_from_star` | M7 | `tests/soorat.tcyr:198` |
-| `src/integration/soorat.rs` | `evolution_track_serde_roundtrip` | M7 | `tests/soorat.tcyr:335` |
+| `src/integration/soorat.rs` | `evolution_track_serde_roundtrip` | M7 | `tests/soorat.tcyr:339` |
 | `src/integration/soorat.rs` | `evolution_track_push` | M7 | `tests/soorat.tcyr:241` |
-| `src/integration/soorat.rs` | `star_field_serde_roundtrip` | M7 | `tests/soorat.tcyr:336` |
-| `src/integration/soorat.rs` | `star_field_push` | M7 | `tests/soorat.tcyr:302` |
+| `src/integration/soorat.rs` | `star_field_serde_roundtrip` | M7 | `tests/soorat.tcyr:340` |
+| `src/integration/soorat.rs` | `star_field_push` | M7 | `tests/soorat.tcyr:306` |
 | `src/integration/soorat.rs` | `evolution_track_from_sse` | M7 | `tests/soorat.tcyr:241` |
-| `src/integration/soorat.rs` | `spectral_profile_serde_roundtrip` | M7 | `tests/soorat.tcyr:336` |
-| `src/integration/soorat.rs` | `spectral_profile_from_star` | M7 | `tests/soorat.tcyr:271` |
-| `src/integration/soorat.rs` | `spectral_profile_empty_on_bad_input` | M7 | `tests/soorat.tcyr:271` |
+| `src/integration/soorat.rs` | `spectral_profile_serde_roundtrip` | M7 | `tests/soorat.tcyr:340` |
+| `src/integration/soorat.rs` | `spectral_profile_from_star` | M7 | `tests/soorat.tcyr:275` |
+| `src/integration/soorat.rs` | `spectral_profile_empty_on_bad_input` | M7 | `tests/soorat.tcyr:275` |
 | `src/integration/soorat.rs` | `star_viz_from_star` | M7 | `tests/soorat.tcyr:198` |
 | `src/integration/soorat.rs` | `temperature_to_rgb_hot_is_blue` | M7 | `tests/soorat.tcyr:148` |
 | `src/integration/soorat.rs` | `temperature_to_rgb_cool_is_red` | M7 | `tests/soorat.tcyr:148` |
@@ -93,7 +93,7 @@
 | `src/integration/soorat.rs` | `temperature_to_bv_inverts_ballesteros_exactly` | M7 | `tests/soorat.tcyr:150` |
 | `src/integration/soorat.rs` | `temperature_to_bv_finite_and_monotonic` | M7 | `tests/soorat.tcyr:149` |
 | `src/integration/soorat.rs` | `star_viz_magnitude_uses_bolometric_correction` | M7 | `tests/soorat.tcyr:198` |
-| `src/integration/soorat.rs` | `star_field_default` | M7 | `tests/soorat.tcyr:302` |
+| `src/integration/soorat.rs` | `star_field_default` | M7 | `tests/soorat.tcyr:306` |
 | `src/luminosity.rs` | `solar_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |
 | `src/luminosity.rs` | `solar_bolometric_magnitude` | M2 | `tests/luminosity.tcyr:9` |
 | `src/luminosity.rs` | `magnitude_luminosity_roundtrip` | M2 | `tests/luminosity.tcyr:9` |

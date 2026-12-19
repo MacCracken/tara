@@ -1,14 +1,14 @@
 # Tara Architecture
 
-Tara is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust
-1.1.0 crate they are ported from. What has landed is in [`state.md`](../development/state.md).
+tara is a Cyrius library since 2.0.0. This page gives its modules, then the map of the Rust 1.1.0 crate they were ported
+from.
 
-## Module map: Cyrius 2.0.0 (planned)
+## Module map
 
 One core bundle, `dist/tara.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes
 another.
 
-| Module | Milestone | Content |
+| Module | Ported in | Content |
 |---|---|---|
 | `mathx` | M1 | correctly rounded `exp`, `expm1`, `ln`, `log10`, `pow`, `powi`; Rust's NaN rules (ADR 003) |
 | `constants` | M1 | generated from the spec record |
@@ -54,7 +54,7 @@ tara (lib)
 
 ## Data Flow
 
-1. Consumers construct `Star` with physical properties or use `sse::evolve()` for age-dependent evolution
+1. Consumers make a `TaraStar` with physical properties, or use `tara_sse_evolve` for a star's state at an age
 2. SSE module provides metallicity-dependent stellar evolution from ZAMS through remnant formation
 3. Bridge functions convert between tara values and other AGNOS crate primitives
 4. Soorat integration structs package stellar data for visualization rendering

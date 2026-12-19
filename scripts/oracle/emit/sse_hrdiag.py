@@ -21,6 +21,7 @@ NO_ROWS = {"evolve_helium_star": "helium_star under another name",
            "massless_remnant": "a constant, which remnant and helium_remnant give"}
 KINDS = ["ZeroAgeHeliumStar", "HeliumWhiteDwarf", "EvolvedHeliumStar"]
 PUBLIC = ("timescales", "evolve", "evolve_with", "evolve_helium_star", "evolve_helium_star_with")
+ODD = [NAN, INF, -INF, -1.0, -0.0, 1e300, 0.5, 0.5]
 WINDY = (0.5, 0.5, "ModifiedMestel", "Belczynski2002", "CoreMass", 3.0)            # SseOptions::default()
 COOLING, NSBH, WDMASS = ("Mestel", "ModifiedMestel"), ("Hurley2000", "Belczynski2002"), ("CoreMass", "Hpe1995")
 CALM = (0.0, 0.5, "ModifiedMestel", "Belczynski2002", "CoreMass", 3.0)              # SseOptions::without_winds()
@@ -276,6 +277,9 @@ def public(name, rng):
     if name == "evolve_with":
         pinned = [row[:3] for row in R.pinned_sse_rows()["evolve_matches_sse_reference"]]
         out += [(m, z, t * 1e6, CALM) for z, m, t in pinned + sse_ref.grid(sse_ref.CONST_M)]
+    for _ in range(120):                                                # numbers no option should be, which an f64 can hold
+        o = (rng.choice(ODD + [1e-14, math.nextafter(1e-14, 0), 1e3]), rng.choice(ODD + [10.0]), *options(rng)[2:5], rng.choice(ODD + [0.0, 1e-3, 100.0]))
+        out.append((ten(rng, -1.0, 1.9 if "helium" in name else 2.4), rng.choice(ZS), ten(rng, 5.0, 11.0), o))
     return out + [(m, z, t, CALM) for m, z, t in bad] + [(1.0, 0.02, 4.6e9, (1e-14, *CALM[1:]))]
 
 

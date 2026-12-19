@@ -2,7 +2,8 @@
 # (D10, ADR 003).
 #
 # tara calls these and never the compiler's exp / ln builtins, which are neither correctly rounded nor the same on
-# every target. Each wraps one function of ganita's correctly rounded tier, so a change of provider is this file.
+# every target. Each transcendental wraps one function of ganita's correctly rounded tier, so a change of provider is
+# this file.
 # Their special values are C99 Annex F's, as glibc's are. `sqrt` is the f64_sqrt builtin, which the hardware rounds
 # correctly.
 
@@ -38,10 +39,39 @@ fn _tara_pow(x: f64, y: f64): f64 {
 
 # x^n for an integer n, rounded once. Rust's `x.powi(n)` multiplies repeatedly and rounds each time, so from n = 3 on
 # it can be an ulp or more away (ADR 002 row 11). x * x is one rounding, so it is already x^2 correctly rounded.
+#
+# For an n of 3 to 40 and a result well inside the f64s, the power is worked out in integers. x is m 2^(e - 63), with m
+# of 64 bits, and of each product with it the top 64 bits are held. That cuts off less than 2 units of the last of them,
+# so after n - 1 products the true power is at or above what is held, by less than 4n units. An f64 keeps 53 of the 64
+# bits, and the other eleven say which way to round, unless 1024, half of an f64's last place, is within those 4n units
+# above them. Then, and for any other x or n, ganita's pow decides.
 #must_use
 fn _tara_powi(x: f64, n): f64 {
     if (n == 2) { return x * x; }
-    return ganita_f64_pow_cr(x, f64_from(n));
+    var bits = load64(&x);
+    var e = ((bits >> 52) & 0x7FF) - 1023;
+    if (n < 3 || n > 40 || e * n < -900 || e * n > 900) { return ganita_f64_pow_cr(x, f64_from(n)); }
+    var one = (bits << 11) | (1 << 63);
+    var held = one;
+    var exponent = e;
+    var k = n;
+    while (k > 1) {
+        var high = mulh64(held, one);          # unsigned, as `one` and `held` are
+        exponent = exponent + e;
+        if (high < 0) {
+            exponent = exponent + 1;
+        } else {
+            high = high << 1;
+        }
+        held = high;
+        k = k - 1;
+    }
+    var rest = held & 0x7FF;
+    if (rest <= 1024 && rest + 4 * n >= 1024) { return ganita_f64_pow_cr(x, f64_from(n)); }
+    # The 53rd bit adds one to the exponent, and a round up past the last 53-bit number another.
+    var out = ((exponent + 1022) << 52) + (held >> 11) + (rest > 1024);
+    if (bits < 0 && (n & 1) == 1) { out = out | (1 << 63); }
+    return load64(&out);
 }
 
 # 1 when the `n` f64s at `a` and `b` are equal one by one, as Rust's `==` compares them: a NaN equals nothing, and 0.0

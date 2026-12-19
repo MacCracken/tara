@@ -258,9 +258,10 @@ fn tara_evolution_track_init(t: *TaraEvolutionTrack, owner): i64 {
 }
 
 # Makes `t` a new track, empty, with the `n` bytes of UTF-8 at `label` as its label, on the freelist.
-# TARA_ERR_OUT_OF_MEMORY leaves it without one.
+# TARA_ERR_OUT_OF_MEMORY, and TARA_ERR_INVALID_PARAMETER for a negative count, leave it without one.
 fn tara_evolution_track_new(t: *TaraEvolutionTrack, label, n): i64 {
     _tara_soorat_init(t, 0);
+    if (n < 0) { return TARA_ERR_INVALID_PARAMETER; }
     return _tara_buf_append(_tara_soorat_buf(t, 2), label, n, 1);
 }
 

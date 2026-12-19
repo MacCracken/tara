@@ -5,8 +5,8 @@
 
 ## Version
 
-**2.0.0**, [released](https://github.com/MacCracken/tara/releases/tag/2.0.0) 2026-12-18 (cbf3368): the port of the Rust crate 1.1.0
-(tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
+**2.0.1**: what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
+is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -31,6 +31,7 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | M7: soorat's structs. **M7 is complete**, and 1.1.0's whole surface with it | done 2026-12-18 (2b5174b) |
 | M8: the release's parts. **M8 is complete**, and the port with it | done 2026-12-18 (69eea25) |
 | 2.0.0: `VERSION`, the bundle, the changelog, the release workflow | done 2026-12-18 (cbf3368), released the same day |
+| 2.0.1: the post-release audit | done 2026-12-18 on the maintainer's word, awaiting the commit and the tag |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -305,8 +306,8 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 ## Tests
 
 Fifteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
-nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `logging`, and `parity`. The last two replay the golden corpus (446 and 136,230 rows). One
-fuzz harness. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
+nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `logging`, and `parity`. The last two replay the golden corpus (446 and 136,470 rows). Two
+fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
 
 ## Dependencies
 
@@ -324,10 +325,51 @@ Checked on the published 2.0.0, 2026-12-18:
 - A new project that takes the tag from GitHub, as the migration guide says, builds and gives the guide's 5,753 K.
 - The zugot recipe is at 2.0.0 and takes the release's tarball (sha256 `6c72b442…`). Its steps pass on that tarball with no network and
   rebuild the same bundle; `takumi validate` and zugot's validator accept it.
-- tara is a Cyrius library in `agnosticos/docs/applications/libs/` and `vidya/content/cyrius/ecosystem.cyml`. The edits in zugot,
-  agnosticos and vidya wait for the maintainer's commits.
+- tara is a Cyrius library in `agnosticos/docs/applications/libs/` (5d89d48) and `vidya/content/cyrius/ecosystem.cyml` (6320960). The
+  recipe is zugot's 48900a8.
+
+## The post-release audit, 2026-12-18
+
+An audit of 2.0.0 (cbf3368): the source against 1.1.0's text, memory, hostile input, speed and the documents. All gates passed before it
+and after it.
+
+**Found, and fixed in 2.0.1**:
+
+1. `tara_evolution_track_new` took a label length of -1 and reported success, against ADR 002 row 23. It is
+   `TARA_ERR_INVALID_PARAMETER` now, with a test in `tests/soorat.tcyr`.
+2. The architecture page said that tara is mid-port.
+3. Two holes in the checks, with no defect behind either. Evolution had never been compared with the model on options that are
+   negative, NaN or infinite: 240 golden rows now are. The fuzzers read 3 of the 26 JSON types: `tests/readers.fcyr` reads them all.
+4. An integer power cost as much as a general one. `_tara_powi` works x³ to x⁴⁰ out in integers, about ten times faster and to the same
+   bits: 431,478 arguments against MPFR on each target, and 400,000 against ganita's `pow` in `tests/foundation.tcyr`. Evolution with
+   winds takes about a sixth less time ([benchmarks](../benchmarks-rust-v-cyrius.md)). 2.0.0's golden rows are all unchanged.
+
+**Looked for, and not found**:
+
+- A wrong bit: 135,972 golden rows from new random seeds and 4,000 stars with odd options all match the model, with and without
+  bounds checks.
+- A leak, an overrun or a half-written result: over 800,000 damaged documents for the 26 readers. The stdlib's heap, which never
+  frees, does not grow in any function tried.
+- Input that costs more than its length: twelve kinds of hostile document of up to 5 MB are read in linear time, at most about 70 ns a
+  byte, and nesting is refused at once. The worst took some 35 times the document's size in memory.
+- Shared state: 8 threads at once give what one gives, in 40 runs.
+- A NaN from ordinary input: none in 39,970 rows of positive, finite numbers, but at values like 10³⁰⁰ and 5 × 10⁻³²⁴, as in 1.1.0.
+
+**Planted faults**: 18 kinds, in the new code and beside it. The first run missed two. One showed a hole in a test, now closed. The other
+was a bit too rarely needed for a test to show, and the code no longer needs it.
+
+**For the maintainer**: three in four `pow` calls of a late-phase evolution repeat a recent one, and keeping their results would be worth
+more than the powers were. It needs a decision on where the cache lives ([roadmap](roadmap.md), 2.1).
+
+**`rust-old/` can be deleted.** A copy without it passes all gates: every tool reads `spec_facts.txt`, and `spec_facts.py --check` then
+says that there is no text to compare. 36 of its 37 tracked files are in the tag `1.1.0`, byte for byte, and the other is the port's own
+line count. `Cargo.lock` is in no commit, and the versions that matter are in ADR 004. Afterwards these still speak of the folder:
+`CLAUDE.md`, `CONTRIBUTING.md`, `.gitignore`, the getting-started guide, the architecture page, the benchmarks page,
+`scripts/oracle/README.md` and this file.
 
 ## Next
 
-1. crates.io gets a notice that 1.1.0 is the last Rust release (D16). It is the maintainer's to publish.
-2. 2.0.x: the post-release audit, after which the maintainer deletes `rust-old/`.
+1. The maintainer commits 2.0.1 and pushes the tag `2.0.1`. `release.yml` runs the gates again and publishes.
+2. The zugot recipe and tara's row in agnosticos move to 2.0.1. The recipe needs the published tarball's checksum.
+3. The maintainer deletes `rust-old/`, and the documents that speak of it follow.
+4. crates.io gets a notice that 1.1.0 is the last Rust release (D16). It is the maintainer's to publish.

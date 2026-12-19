@@ -53,7 +53,9 @@ same bits and the same fast-path decisions on every target. (Part 2 ran it on 2,
 
 The logged arguments are what the SSE model passes for 88 wind runs to 20 Gyr and 92 constant-mass stars at 12 ages each:
 every distinct one, or an even sample of about 3,000 a star and function. `powi` covers the twelve exponents 1.1.0 uses, and
-143,678 of its references were also checked against the exact rational power rounded once. The script's self-test
+143,678 of its references were also checked against the exact rational power rounded once. Since the post-release audit the
+script runs tara's own `_tara_powi`, which works these powers out in integers: the same 431,478 arguments on each target, 0
+mismatches, and each compared with `pow_cr(x, n)` as well. The script's self-test
 (`--tamper`) reports the planted error and exits 1.
 
 **One known difference, with no stand-in**: `pow(sNaN, ±0)` and `pow(1, sNaN)` give 1, where IEEE 754-2019 gives a quiet

@@ -1,0 +1,297 @@
+# readers.fcyr — every type's JSON reader on damaged documents, from outside: on dist/tara.cyr, as a consumer takes it.
+#
+# `cyrius fuzz --poison=ab --bounds` runs it. For each of the 26 types it takes the document tara itself writes, and
+# reads every prefix of it, the document with each byte replaced by each of a set of marks or left out, and 4,000 with
+# a few bytes changed. A refused document gives a reason and changes nothing, what is read can be written and read again
+# to the same bytes, and no block is left behind. tara.fcyr has random bytes, and the parts the readers are made of.
+
+include "dist/tara.cyr"
+
+const TYPES = 26;
+const ROOM = 512;                # bytes: more than any of the records takes
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var read = 0;
+var refused = 0;
+
+# The next pseudo-random integer in 0 to n - 1 (xorshift64*).
+fn below(n): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return ((state * 0x2545F4914F6CDD1D) >> 1) % n;
+}
+
+# The reader of type k: records of plain fields first, then those that own memory, the enums and the error.
+fn reader(k): i64 {
+    match k {
+        0 => { return &tara_star_from_json; }
+        1 => { return &tara_star_builder_from_json; }
+        2 => { return &tara_hr_position_from_json; }
+        3 => { return &tara_zams_properties_from_json; }
+        4 => { return &tara_ms_properties_from_json; }
+        5 => { return &tara_sse_options_from_json; }
+        6 => { return &tara_stellar_state_from_json; }
+        7 => { return &tara_sse_timescales_from_json; }
+        8 => { return &tara_star_viz_from_json; }
+        9 => { return &tara_hr_diagram_point_from_json; }
+        10 => { return &tara_evolution_track_from_json; }
+        11 => { return &tara_spectral_profile_from_json; }
+        12 => { return &tara_star_field_from_json; }
+        13 => { return &tara_spectral_class_from_json; }
+        14 => { return &tara_luminosity_class_from_json; }
+        15 => { return &tara_hr_region_from_json; }
+        16 => { return &tara_fusion_process_from_json; }
+        17 => { return &tara_pp_branch_from_json; }
+        18 => { return &tara_evolutionary_phase_from_json; }
+        19 => { return &tara_remnant_type_from_json; }
+        20 => { return &tara_sse_phase_from_json; }
+        21 => { return &tara_stellar_type_from_json; }
+        22 => { return &tara_white_dwarf_cooling_from_json; }
+        23 => { return &tara_ns_bh_mass_from_json; }
+        24 => { return &tara_white_dwarf_mass_from_json; }
+        _ => { return &tara_error_from_json; }
+    }
+    return 0;
+}
+
+# The writer of type k.
+fn writer(k): i64 {
+    match k {
+        0 => { return &tara_star_to_json; }
+        1 => { return &tara_star_builder_to_json; }
+        2 => { return &tara_hr_position_to_json; }
+        3 => { return &tara_zams_properties_to_json; }
+        4 => { return &tara_ms_properties_to_json; }
+        5 => { return &tara_sse_options_to_json; }
+        6 => { return &tara_stellar_state_to_json; }
+        7 => { return &tara_sse_timescales_to_json; }
+        8 => { return &tara_star_viz_to_json; }
+        9 => { return &tara_hr_diagram_point_to_json; }
+        10 => { return &tara_evolution_track_to_json; }
+        11 => { return &tara_spectral_profile_to_json; }
+        12 => { return &tara_star_field_to_json; }
+        13 => { return &tara_spectral_class_to_json; }
+        14 => { return &tara_luminosity_class_to_json; }
+        15 => { return &tara_hr_region_to_json; }
+        16 => { return &tara_fusion_process_to_json; }
+        17 => { return &tara_pp_branch_to_json; }
+        18 => { return &tara_evolutionary_phase_to_json; }
+        19 => { return &tara_remnant_type_to_json; }
+        20 => { return &tara_sse_phase_to_json; }
+        21 => { return &tara_stellar_type_to_json; }
+        22 => { return &tara_white_dwarf_cooling_to_json; }
+        23 => { return &tara_ns_bh_mass_to_json; }
+        24 => { return &tara_white_dwarf_mass_to_json; }
+        _ => { return &tara_error_to_json; }
+    }
+    return 0;
+}
+
+# Writes the value of type k at `rec`: an enum goes by its value, a record by its address.
+fn write(k, rec, out: *TaraBuf): i64 {
+    if (k >= 13 && k <= 24) { return fncall2(writer(k), load64(rec), out); }
+    return fncall2(writer(k), rec, out);
+}
+
+# Makes `rec` ready to be read into: a new record where the type owns memory, and else bytes that a refusal must leave.
+fn ready(k, rec): i64 {
+    memset(rec, 0xA5, ROOM);
+    match k {
+        9 => { return tara_hr_diagram_point_init(rec, 0); }
+        10 => { return tara_evolution_track_init(rec, 0); }
+        11 => { return tara_spectral_profile_init(rec, 0); }
+        12 => { return tara_star_field_init(rec, 0); }
+        25 => { return tara_error_init(rec, 0); }
+        _ => { return 0; }
+    }
+    return 0;
+}
+
+# Frees what `rec` owns.
+fn drop(k, rec): i64 {
+    match k {
+        9 => { return tara_hr_diagram_point_drop(rec); }
+        10 => { return tara_evolution_track_drop(rec); }
+        11 => { return tara_spectral_profile_drop(rec); }
+        12 => { return tara_star_field_drop(rec); }
+        25 => { return tara_error_drop(rec); }
+        _ => { return 0; }
+    }
+    return 0;
+}
+
+# Appends a document of type k to `out`, from a value tara makes.
+fn document(k, out: *TaraBuf): i64 {
+    var rec: i64[64];
+    ready(k, &rec);
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var at: TaraF32x3;
+    at.x = f32_from(1.5);
+    at.y = f32_from(-2.0);
+    at.z = f32_from(10.0);
+    var made = 1;
+    match k {
+        0 => { tara_star_sun(&rec, 0); }
+        1 => { tara_star_builder(&rec, 1.5, 2.0, 5778.0, 3.25, 100000.0); }
+        2 => {
+            var h: *TaraHrPosition = &rec;
+            h.temperature_k = 5778.0;
+            h.absolute_magnitude = 4.83;
+        }
+        3 => { tara_sse_zams_properties(&rec, 1.0, TARA_Z_SUN); }
+        4 => { tara_sse_ms_properties(&rec, 1.0, TARA_Z_SUN, 4600000000.0); }
+        5 => { tara_sse_options_default(&rec); }
+        6 => { tara_sse_evolve(&rec, 5.0, TARA_Z_SUN, 4600000000.0); }
+        7 => { made = tara_sse_timescales(&rec, 2.0, TARA_Z_SUN); }
+        8 => { tara_star_viz_from_star(&rec, &sun, &at, 10.0); }
+        9 => { tara_hr_diagram_point_from_star(&rec, &sun); }
+        10 => { tara_evolution_track_from_sse_ms(&rec, 1.0, TARA_Z_SUN, "So\"l\n", 5, 2); }
+        11 => { tara_spectral_profile_from_star_blackbody(&rec, &sun, 380.0, 750.0, 3, &sun, 2); }
+        12 => {
+            tara_star_field_push(&rec, &sun, &at, 10.0);
+            tara_star_field_push(&rec, &sun, &at, 20.0);
+        }
+        25 => { tara_error_set(&rec, TARA_ERR_MODEL, "a\\b\tc", 5); }
+        _ => { store64(&rec, 1); }
+    }
+    var e = write(k, &rec, out);
+    drop(k, &rec);
+    return made == 1 && e == TARA_ERR_NONE;
+}
+
+# Counts a broken promise of type k, and says which the first few times.
+fn expect(held, k, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad > 10) { return 0; }
+    print("type ", 5);
+    print_num(k);
+    print(": ", 2);
+    println(what);
+    return 0;
+}
+
+# 1 when the text has a `null`, which an f32 past the largest is written as: it was read as an infinity.
+fn has_null(b: *TaraBuf): i64 {
+    var i = 0;
+    while (i + 4 <= b.len) {
+        if (memeq(b.ptr + i, "null", 4) == 1) { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+# Reads the `n` bytes at `p` as type k and holds the reader to its promises. Returns 1 when they were read.
+fn try(k, p, n): i64 {
+    var one: i64[64];
+    var before: i64[64];
+    var two: i64[64];
+    var why: TaraError;
+    tara_error_init(&why, 0);
+    ready(k, &one);
+    memcpy(&before, &one, ROOM);
+    var e = fncall4(reader(k), &one, p, n, &why);
+    if (e != TARA_ERR_NONE) {
+        refused = refused + 1;
+        expect(e == TARA_ERR_DESERIALIZE && why.code == e && why.msg.len > 0, k, "a refusal gives its reason");
+        expect(memeq(&one, &before, ROOM), k, "and changes nothing");
+        tara_error_drop(&why);
+        return 0;
+    }
+    read = read + 1;
+    expect(why.code == TARA_ERR_NONE, k, "a document read gives no reason");
+    var first: TaraBuf;
+    var second: TaraBuf;
+    tara_buf_init(&first, 0);
+    tara_buf_init(&second, 0);
+    ready(k, &two);
+    expect(write(k, &one, &first) == TARA_ERR_NONE, k, "what is read can be written");
+    if ((k != 8 && k != 9 && k != 12) || has_null(&first) == 0) {
+        expect(fncall4(reader(k), &two, first.ptr, first.len, 0) == TARA_ERR_NONE, k, "and read again");
+        expect(write(k, &two, &second) == TARA_ERR_NONE && first.len == second.len, k, "and written again");
+        expect(memeq(first.ptr, second.ptr, first.len), k, "to the same bytes");
+    }
+    drop(k, &one);
+    drop(k, &two);
+    tara_buf_drop(&first);
+    tara_buf_drop(&second);
+    tara_error_drop(&why);
+    return 1;
+}
+
+# The bytes a document is damaged with: what JSON is made of, and some that no text has.
+var marks = "{}[]:,\"\\0123456789.eE+-nultrfas \x01\x7f\x80\xc3\xed\xff/\t\n";
+
+# Runs type k's document and all its damage.
+fn damage(k): i64 {
+    var doc: TaraBuf;
+    tara_buf_init(&doc, 0);
+    expect(document(k, &doc), k, "its own document is written");
+    expect(try(k, doc.ptr, doc.len), k, "and read");
+    var kinds = strlen(marks);
+    var n = 0;
+    while (n < doc.len) {
+        var cut = fl_alloc(n + 1);          # a block of its own, so that a read past the input is a poisoned byte
+        memcpy(cut, doc.ptr, n);
+        expect(try(k, cut, n) == 0, k, "no prefix of it is read");
+        fl_free(cut);
+        var less = fl_alloc(doc.len);
+        memcpy(less, doc.ptr, n);
+        memcpy(less + n, doc.ptr + n + 1, doc.len - n - 1);
+        try(k, less, doc.len - 1);
+        fl_free(less);
+        var m = 0;
+        while (m < kinds) {
+            var other = fl_alloc(doc.len);
+            memcpy(other, doc.ptr, doc.len);
+            store8(other + n, load8(marks + m));
+            try(k, other, doc.len);
+            fl_free(other);
+            m = m + 1;
+        }
+        n = n + 1;
+    }
+    n = 0;
+    while (n < 4000) {
+        var mixed = fl_alloc(doc.len);
+        memcpy(mixed, doc.ptr, doc.len);
+        var edits = 1 + below(4);
+        while (edits > 0) {
+            store8(mixed + below(doc.len), load8(marks + below(kinds)));
+            edits = edits - 1;
+        }
+        try(k, mixed, doc.len);
+        fl_free(mixed);
+        n = n + 1;
+    }
+    return tara_buf_drop(&doc);
+}
+
+# Runs the harness: 0, or 1 when a promise was broken.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var k = 0;
+    while (k < TYPES) {
+        damage(k);
+        k = k + 1;
+    }
+    expect(fl_live_count() == live, TYPES, "no block is left");
+    expect(fl_poison_violations() == 0, TYPES, "nothing was written outside a block");
+    expect(read > 10000 && refused > 100000, TYPES, "a fair part of the inputs is read, and of them refused");
+    print("readers: ", 9);
+    print_num(read);
+    print(" documents read, ", 17);
+    print_num(refused);
+    print(" refused, ", 10);
+    print_num(bad);
+    println(" broken promises");
+    return bad > 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.0.1] — 2026-12-18
+
+What the post-release audit of 2.0.0 found ([state](docs/development/state.md)). No result changes: the 136,230 golden rows of 2.0.0 are the same to
+the bit.
+
+### Fixed
+
+- `tara_evolution_track_new` refuses a negative label length with `TARA_ERR_INVALID_PARAMETER`, as the other functions do and ADR 002 row
+  23 says. It reported success and made a track without a label.
+- The architecture page still described the port as unfinished.
+
+### Changed
+
+- **Integer powers are about ten times faster.** x³ to x⁴⁰ are worked out in integers and rounded once, and only what lies too near a tie
+  to call goes to ganita's `pow`. They are correctly rounded as before, at 431,478 arguments on each of three targets. x⁵ takes 14.9 ns,
+  from 142. `luminosity_from_radius_temp` goes from 149 to 18 ns, `pp_chain_rate` from 152 to 27, `planck_radiance_nm` from 221 to 83
+  and `pseudo_voigt_profile` from 1,332 to 404; a star followed with winds to its late phases from 8.9–13.6 ms to 7.4–11.4. These are the
+  least of three runs before and after; functions without such a power also read 3 to 4 % faster, the host being quieter
+  ([benchmarks](docs/benchmarks-rust-v-cyrius.md)).
+
+### Added
+
+- `tests/readers.fcyr`, a fuzzer of all 26 types' JSON readers: about 210,000 damaged documents, where `tests/tara.fcyr` has three types.
+- 240 golden rows of evolutions with options no star has: NaN, infinite, negative and enormous coefficients.
+
 ## [2.0.0] — 2026-12-18
 
 The port from Rust to Cyrius ([port plan](docs/development/tara-port-plan.md)). Everything 1.1.0 has is in it.

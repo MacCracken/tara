@@ -15,7 +15,9 @@ difference can move a step boundary.
 - **Every transcendental is correctly rounded in binary64**, through thin private wrappers (`_tara_exp`, `_tara_expm1`,
   `_tara_ln`, `_tara_log10`, `_tara_pow`) over ganita's `ganita_f64_*_cr`, so a later swap is one file. `sqrt` is the
   hardware's, already correctly rounded.
-- **`powi(x, n)` is xⁿ, correctly rounded**: `pow_cr(x, n)`, computed as `x·x` at n = 2, which is the same value.
+- **`powi(x, n)` is xⁿ, correctly rounded**: `pow_cr(x, n)`, computed as `x·x` at n = 2, which is the same value. Since the
+  post-release audit (2026-12-18), n from 3 to 40 is worked out in 64-bit integers with a bound on what is cut off, and only
+  a power that bound leaves too near a tie goes to `pow_cr`. It is the same value too, ten times faster.
 - **`10f64.powf(x)` stays `pow(10, x)`**, the spec's operation.
 - **Rust's NaN rules hold.** `min` and `max` ignore a NaN on either side; `clamp` passes a NaN through. The stdlib's
   6.7.21 `f64_min`, `f64_max` and `f64_clamp` do the same. The ±0 and two-NaN cases are pinned by rows.
