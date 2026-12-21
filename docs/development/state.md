@@ -5,6 +5,10 @@
 
 ## Version
 
+**2.1.2**, cut 2026-12-21 and not tagged yet: a heap overflow, in a `TaraBuf` used for a text and then for states or lines. `cap` counts bytes now, and
+`tests/buffers.tcyr` holds every function that fills a buffer to it. falak 2.1.1 and jyotish repaired the same fault in theirs. falak's stellar bridge does not reach
+tara's: it keeps its buffers for tracks alone.
+
 **2.1.1**, [released](https://github.com/MacCracken/tara/releases/tag/2.1.1) 2026-12-19 (f760665): the faster winds. [2.1.0](https://github.com/MacCracken/tara/releases/tag/2.1.0) (2026-12-18, a5629d8) is the three bridges. [2.0.1](https://github.com/MacCracken/tara/releases/tag/2.0.1)
 (2026-12-18, 99e62d5) is what the post-release audit changed in 2.0.0. [2.0.0](https://github.com/MacCracken/tara/releases/tag/2.0.0) (2026-12-18, cbf3368)
 is the port of the Rust crate 1.1.0 (tag `1.1.0`, crates.io 2026-12-12), which is the last Rust release and the port's functional spec.
@@ -36,6 +40,7 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | 2.1.0: the optics and thermal bridges | done 2026-12-18 (c8dc894) |
 | 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release (a5629d8) |
 | 2.1.1: faster wind integration | done 2026-12-18 (f760665), released 2026-12-19 |
+| 2.1.2: a buffer's capacity in bytes | cut 2026-12-21 |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -309,7 +314,7 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ## Tests
 
-Eighteen suites: `constants`, `foundation`, `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
+Nineteen suites: `constants`, `foundation`, `buffers` (on the bundle, with the nuclear bridge), `star`, `luminosity`, `atmosphere` (with the bridges), `spectral`, `evolution` (with
 nucleosynthesis), `sse_ms`, `sse`, `sse_evolve`, `sse_winds`, `soorat`, `integration` (on the bundle), `optics`, `thermal` and `nuclear` (on the bundle and prakash, ushma or kimiya), `logging`, and `parity`.
 The last five replay the golden corpus (1,716, 1,617, 864, 446 and 136,470 rows). Two
 fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integration, 1 doc).
@@ -436,6 +441,6 @@ The figures are in [the benchmarks](../benchmarks-rust-v-cyrius.md#faster-winds-
 ## Next
 
 2.2.x: the convective envelope and spin. The [roadmap](roadmap.md) has the open work only since 2026-12-19, in release windows from 2.2.x
-to 2.13.x; what was 3.x is in them, because none of it breaks 2.x. The zugot recipe is at 2.1.1 since 2026-12-19, and builds with `cyrius distlib` without `--all` (ADR 006).
+to 2.13.x; what was 3.x is in them, because none of it breaks 2.x. The zugot recipe is at 2.1.1 since 2026-12-19 (2.1.2 waits for its tarball's sha256), and builds with `cyrius distlib` without `--all` (ADR 006).
 
 Upkeep with no date (`rust-old/`, the crates.io notice, hisab's pins) is in the roadmap too.

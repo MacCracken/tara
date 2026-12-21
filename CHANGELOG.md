@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.1.2] — 2026-12-21
+
+One repair, of a fault that every Cyrius release up to 2.1.1 has. The Rust crate does not.
+
+### Security
+
+- **A heap overflow.** A `TaraBuf` that had held a text, and was then given to a function that fills it with states or numbers, was written past the end of
+  its block. Its capacity counted elements and not bytes, so a block of 32 bytes of text was taken to have room for 32 states of 64 bytes each.
+  `tara_luminosity_class_to_json` and then `tara_sse_model_evolve_track`, with one buffer and four ages, writes 256 bytes into 32. A buffer that then had to
+  grow was also read past its end. The capacity is in bytes now.
+  - **What reaches it**: any `tara_*_to_json`, `tara_error_display`, `tara_spectral_class_display` or `tara_format_classification`, and then, with the same
+    buffer, `tara_sse_model_evolve_track` or, since 2.1.0, `tara_nuclear_hydrogen_lines`. Lines and then a track do it too. Setting the buffer's `len` to 0 between
+    the two does not help; `tara_buf_drop` does. A buffer that is used for one kind of thing alone was never at fault, and neither were the records that own
+    memory.
+  - **Until you have 2.1.2**, give each kind of thing its own new buffer.
+
+### Changed
+
+- `cap`, the third word of a `TaraBuf`, is the bytes of its block. A program may read `ptr` and `len`, which are as they were.
+
+### Added
+
+- `tests/buffers.tcyr`: one buffer through all 32 public functions that fill one, the nuclear bridge's too, each after every other.
+
 ## [2.1.1] — 2026-12-19
 
 ### Changed

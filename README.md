@@ -18,7 +18,7 @@ test, benchmark and example of 1.1.0, and every transcendental is correctly roun
 ```toml
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.1.1"
+tag = "2.1.2"
 modules = ["dist/tara.cyr"]
 ```
 

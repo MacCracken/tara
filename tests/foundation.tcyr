@@ -120,7 +120,7 @@ fn buffers() {
     assert_eq(_tara_buf_clone(&c, &b, 24), TARA_ERR_NONE, "a clone");
     store64(c.ptr, 77);
     assert_eq(load64(b.ptr), 0, "a write to the clone leaves the original");
-    assert_eq(c.cap, 1000, "a clone's capacity is its length");
+    assert_eq(c.cap, 1000 * 24, "a clone's capacity is the bytes of its length");
     tara_buf_drop(&b);
     assert_eq(load64(c.ptr + 24 * 999), 999, "the clone outlives the original");
     tara_buf_drop(&c);
