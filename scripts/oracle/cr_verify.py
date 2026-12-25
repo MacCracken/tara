@@ -6,14 +6,15 @@
     python3 -I -B scripts/oracle/cr_verify.py --targets elf    # of elf, aarch64 (qemu), pe (wine)
     python3 -I -B scripts/oracle/cr_verify.py --quick --tamper ln    # self-test: must report a mismatch and exit 1
 
-Exit status 1 on any mismatch, fast/full disagreement, cross-target difference, or a function that never left its fast
-path; 2 on a build or run failure.
+Exit status 1 on any mismatch, fast/full disagreement, signalling NaN let through, cross-target difference, or a function
+that never left its fast path; 2 on a build or run failure.
 
 The functions are the five tara calls, by their public names (`ganita_f64_{exp,expm1,ln,log10,pow}_cr`, from the pinned
 lib/ganita.cyr), and tara's own `_tara_powi(x, n)` (src/mathx.cyr), which is also compared with `pow_cr(x, n)`. For each:
 - the full result against MPFR (mpfr_ref.py; powi also against the exact rational power, rounded once);
 - the accurate path forced (`_gcr_cr_<f>_acc`) on a sample and on every special and hard case;
 - the fast path (`_gcr_cr_<f>_fast`) against the full result wherever its own rounding test passes;
+- a quiet NaN for a signalling one;
 - the same bits and flags on every target.
 
 The argument families are ganita 1.5.0's scripts/oracle/cr_verify.py's (kimiya's, rasayan's and mastishk's before it),
@@ -481,12 +482,13 @@ def alike(a, b):
     return a == b or ((a & 0x7FFFFFFFFFFFFFFF) > 0x7FF0000000000000 and (b & 0x7FFFFFFFFFFFFFFF) > 0x7FF0000000000000)
 
 
-def snan_note(target):
-    """ganita 1.5.0's one known difference from IEEE 754-2019 in what tara calls, fixed in 1.5.1 (the §10 ledger):
-    reported, not judged, because tara never makes a signalling NaN and MPFR has none."""
-    sn = fb(0x7FF0000000000001)
-    got, _, _ = run(target, 4, 0, [(sn, 0.0), (1.0, sn), (sn, 2.0)])
-    return " ".join(f"{w:016x}" for w in got)
+def loud(name, target):
+    """The calls with a signalling NaN whose answer on `target` is no quiet NaN, which IEEE 754-2019 (6.2) asks for whatever
+    the other argument is: ganita 1.5.0 gave 1 for pow(sNaN, 0) and pow(1, sNaN). MPFR has no signalling NaN."""
+    asked = []
+    for sn in (fb(0x7FF0000000000001), fb(0xFFF7FFFFFFFFFFFF)):
+        asked += {"pow": [(sn, 0.0), (sn, -0.0), (1.0, sn), (sn, 2.0), (2.0, sn)], "powi": [(sn, 2), (sn, 3)]}.get(name, [sn])
+    return [(x, g) for x, g in zip(asked, run(target, FUNCS[name][0], 0, asked)[0]) if g & 0x7FF8000000000000 != 0x7FF8000000000000]
 
 
 def main():
@@ -537,14 +539,16 @@ def main():
                 first = first or (got, gacc, flags)
                 if name != "powi" and not slow:
                     print(f"  {name} never left its fast path on {t}")
-                failed |= bool(bad or bacc or bfast or cross or (name != "powi" and not slow))
+                noisy = loud(name, t)
+                for x, g in noisy:
+                    print(f"  SIGNALLING NaN {name} at {x!r} on {t}: {g:016x}, want a quiet NaN")
+                failed |= bool(bad or bacc or bfast or cross or noisy or (name != "powi" and not slow))
                 print(f"{name:6} {t:8} {len(xs):9,} args, {len(bad)} mismatches; accurate path {len(acc):,}, {len(bacc)}; "
                       f"fast path {len(bfast)} differ, fell back {slow:,}; {cross} differ from {targets[0]}")
             own = sum(b - a for t, a, b in sections if t.startswith("tara:"))
             sse = sum(b - a for t, a, b in sections if t.startswith("SSE"))
             print(f"       {own:,} of them tara's own ranges, {sse:,} logged from SSE" + (f"; {exact:,} also against the exact rational power"
                                                                if exact else ""))
-    print(f"signalling NaN, reported only: pow(sNaN, 0), pow(1, sNaN), pow(sNaN, 2) = {snan_note(targets[0])}")
     print(f"cr_verify: {time.time() - t0:.0f} s; "
           + ("FAILED" if failed else "every result correctly rounded, identical on every target"))
     return 1 if failed else 0

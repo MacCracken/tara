@@ -51,7 +51,7 @@ The decisions, in short (the full text and what was not chosen are in plan §0.2
 | D14 | None of 1.1.0's backlog folds into 2.0.0 |
 | D15 | Dependency order: foundation, closed forms, SSE in four steps, soorat, release |
 | D16 | crates.io keeps `tara = "1"`; the zugot recipe moves to 1.1.0 now and to the bundle at 2.0.0 |
-| D17 | The toolchain pin is 6.7.21 |
+| D17 | The toolchain pin is 6.7.21 (6.7.24 since 2.2.0, 2026-12-24) |
 | D18 | No start gate; M0 begins when the maintainer says so |
 | D19 | Inline records for small fixed arrays, f64 blocks for the SSE arrays, positional literals checked against the spec, out-records past three return values |
 

@@ -1,13 +1,11 @@
 # print.cyr — Rust's number formats for the examples: `{:>12.4}`, `{:+.2}` and `{:.2e}`.
 #
-# A line is built up by the say_* functions and printed by end_line. Each decimal is rounded once, half to even, from
-# the number's exact value: m x 2^-k is m x 5^k / 10^k, so the digits of m x 5^k are its whole decimal expansion.
+# A line is built up by the say_* functions and printed by end_line. The digits are the stdlib's float_text's: each
+# decimal is rounded once, half to even, from the number's exact value.
+include "lib/float_text.cyr"
 
 var _say_line[512];
 var _say_len = 0;
-var _say_digit: i64[800];                     # decimal digits, the lowest first
-var _say_count = 0;
-var _say_places = 0;                          # how many of them stand after the point
 
 # Adds a C string to the line.
 fn say(s: cstring): i64 {
@@ -58,151 +56,21 @@ fn end_line(): i64 {
     return 0;
 }
 
-# Multiplies the digits by a small number.
-fn _say_times(by): i64 {
-    var carry = 0;
-    var k = 0;
-    while (k < _say_count || carry > 0) {
-        var v = carry;
-        if (k < _say_count) { v = v + _say_digit[k] * by; } else { _say_count = _say_count + 1; }
-        _say_digit[k] = v % 10;
-        carry = v / 10;
-        k = k + 1;
-    }
-    return 0;
-}
-
-# Makes the digits those of |x|, all of them, for a finite x.
-fn _say_exact(x: f64): i64 {
-    var bits = load64(&x) & 0x7FFFFFFFFFFFFFFF;
-    var m = bits & 0xFFFFFFFFFFFFF;
-    var e = (bits >> 52) - 1075;
-    if (e == -1075) { e = -1074; } else { m = m | 0x10000000000000; }
-    while (m > 0 && (m & 1) == 0 && e < 0) {
-        m = m >> 1;
-        e = e + 1;
-    }
-    _say_count = 0;
-    _say_places = 0;
-    while (m > 0) {
-        _say_digit[_say_count] = m % 10;
-        _say_count = _say_count + 1;
-        m = m / 10;
-    }
-    while (e > 0) {
-        _say_times(2);
-        e = e - 1;
-    }
-    while (e < 0 && _say_count > 0) {
-        _say_times(5);
-        _say_places = _say_places + 1;
-        e = e + 1;
-    }
-    return 0;
-}
-
-# Keeps `places` digits after the point, rounding half to even, or adds zeros to make as many.
-fn _say_round(places): i64 {
-    while (_say_places < places) {
-        _say_times(10);
-        _say_places = _say_places + 1;
-        if (_say_count == 0) { _say_places = places; }
-    }
-    var drop = _say_places - places;
-    if (drop == 0) { return 0; }
-    # What is dropped, against half a unit of the last digit kept: -1 below it, 0 just that, 1 above.
-    var first = 0;
-    if (drop <= _say_count) { first = _say_digit[drop - 1]; }
-    var rest = 0;
-    var k = 0;
-    while (k < drop - 1 && k < _say_count) {
-        rest = rest | _say_digit[k];
-        k = k + 1;
-    }
-    var up = -1;
-    if (first > 5 || (first == 5 && rest != 0)) { up = 1; } elif (first == 5) { up = 0; }
-    k = drop;
-    while (k < _say_count) {
-        _say_digit[k - drop] = _say_digit[k];
-        k = k + 1;
-    }
-    _say_count = _say_count - drop;
-    if (_say_count < 0) { _say_count = 0; }
-    _say_places = places;
-    var odd = 0;
-    if (_say_count > 0) { odd = _say_digit[0] & 1; }
-    if (up < 0 || (up == 0 && odd == 0)) { return 0; }
-    k = 0;
-    while (k < _say_count && _say_digit[k] == 9) {
-        _say_digit[k] = 0;
-        k = k + 1;
-    }
-    if (k == _say_count) {
-        _say_digit[k] = 0;
-        _say_count = _say_count + 1;
-    }
-    _say_digit[k] = _say_digit[k] + 1;
-    return 0;
-}
-
-# Adds the sign of x: `-` for a negative one, and `+` for any other where `plus` is 1.
-fn _say_sign(x: f64, plus): i64 {
-    if (load64(&x) < 0) { return _say_byte(45); }
-    if (plus == 1) { return _say_byte(43); }
-    return 0;
-}
-
-# Adds the digits from the highest down, with a point before the last `after`.
-fn _say_digits(after): i64 {
-    while (_say_count <= after) {
-        _say_digit[_say_count] = 0;
-        _say_count = _say_count + 1;
-    }
-    var k = _say_count - 1;
-    while (k >= 0) {
-        _say_byte(48 + _say_digit[k]);
-        if (k == after && after > 0) { _say_byte(46); }
-        k = k - 1;
-    }
-    return 0;
-}
-
 # Adds x with `places` decimals, right-aligned in `width` characters: Rust's `{:>12.4}`, or with `plus` 1 `{:>+12.4}`.
 fn say_fixed(x: f64, places, width, plus): i64 {
     var from = _say_len;
-    _say_sign(x, plus);
-    _say_exact(x);
-    _say_round(places);
-    _say_digits(places);
+    if (plus == 1 && load64(&x) >= 0) { _say_byte(43); }
+    var text[400];                            # a number takes 311 bytes and its decimals
+    store8(&text + fmt_float_fixed_buf(x, &text, places), 0);
+    say(&text);
     return _say_pad(from, width);
 }
 
 # Adds x as Rust's `{:>12.4e}`: one digit before the point, `places` after it, and the power of ten.
 fn say_power(x: f64, places, width): i64 {
-    var from = _say_len;
-    _say_sign(x, 0);
-    _say_exact(x);
-    var power = 0;
-    if (_say_count > 0) {
-        power = _say_count - 1 - _say_places;
-        _say_places = _say_count - 1;          # the point moves to just after the first digit
-        _say_round(places);
-        if (_say_count > places + 1) {         # 9.99 rounded up to 10.0
-            _say_places = _say_count - 1;
-            _say_round(places);
-            power = power + 1;
-        }
-    }
-    _say_digits(places);
-    say("e");
-    if (power < 0) {
-        say("-");
-        power = 0 - power;
-    }
-    if (power >= 100) { _say_byte(48 + power / 100); }
-    if (power >= 10) { _say_byte(48 + power / 10 % 10); }
-    _say_byte(48 + power % 10);
-    return _say_pad(from, width);
+    var text[400];
+    store8(&text + fmt_float_exp_buf(x, &text, places), 0);
+    return say_right(&text, width);
 }
 
 # Adds x as Rust's `{}`: the shortest digits that read back as x.

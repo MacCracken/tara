@@ -101,6 +101,12 @@ fn _par_dispatch(fp, n): i64 {
 var sun_numbers: i64[3] = {1, 2, 8};
 var sun_fractions: f64[3] = {0.70, 0.28, 0.02};
 
+# Fluorine, sodium, aluminium, phosphorus, caesium and gold, and the weights that the CIAAW prints for them (Standard
+# Atomic Weights 2024).
+var known_numbers: i64[6] = {9, 11, 13, 15, 55, 79};
+var known_weights: f64[6] = {18.998403162, 22.98976928, 26.9815384, 30.973761998, 132.90545196, 196.966570};
+var known_one: f64[1] = {1.0};
+
 # 1 when x is within `part` of `want`, as a share of it.
 fn about(x: f64, want: f64, part: f64): i64 {
     return close(x / want, 1.0, part);
@@ -125,6 +131,12 @@ fn published() {
     var neutral: f64 = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, 3, 0);
     var ionized: f64 = tara_nuclear_mean_molecular_weight(&sun_numbers, &sun_fractions, 3, 1);
     assert(close(neutral, 1.30, 0.01) == 1 && close(ionized, 0.62, 0.01) == 1, "the Sun's mean molecular weights");
+    var right = 0;
+    for (var k = 0; k < 6; k += 1) {
+        var alone: f64 = tara_nuclear_mean_molecular_weight(&known_numbers + 8 * k, &known_one, 1, 0);
+        right += about(alone, known_weights[k], 0.000000001);
+    }
+    assert_eq(right, 6, "a gas of one element weighs what the element does, to nine digits");
 
     var pp: f64 = tara_nuclear_process_energy_mev(TARA_FUSION_PROCESS_PP_CHAIN);
     assert(close(pp, TARA_PP_CHAIN_ENERGY_MEV, 0.005) == 1, "the pp chain's energy is the constant's");

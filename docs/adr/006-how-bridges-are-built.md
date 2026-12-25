@@ -44,3 +44,10 @@ A probe on 2026-12-18 built tara 2.0.1 with prakash 2.15.2, ushma 2.0.1, kimiya 
 - **Bundles that carry the core too**, as tanmatra's `optics` does. A program that wants two bridges would have the core twice.
 - **The bridges in the core bundle.** Every consumer would need three more libraries.
 - **tanmatra for `nuclear`.** It has the better nuclear tables, but the reserved name is kimiya's (D5).
+
+## Since 2.2.0 (2026-12-24)
+
+- The tags are prakash 2.16.0, ushma 2.1.0 and kimiya 2.1.0, with hisab 3.6.0, all built for cyrius 6.7.24, which is tara's pin too.
+- hisab no longer defines `f64_fmod` and `f64_copysign`, and no longer brings a sakshi. So the gates let off no warning of the compiler's any more.
+- A bridge keeps nothing that the caller's memory holds. What a sibling makes on the heap once and tara reads again is checked and copied to
+  static memory: the observer's table of `optics` ([ADR 007](007-optics-bridge.md)) is the only such thing.

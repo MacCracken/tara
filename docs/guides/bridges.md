@@ -5,9 +5,9 @@ A bridge is a bundle of its own that joins tara to another AGNOS library and ans
 
 | Bundle | Feature name | Adds | Stands on |
 |---|---|---|---|
-| `dist/tara-optics.cyr` | `optics` | a star's colour by the CIE standard observer, and how bright it looks | prakash 2.15.3 |
-| `dist/tara-thermal.cyr` | `thermal` | how much of the gas in a star's atmosphere is ionised and excited | ushma 2.0.1 |
-| `dist/tara-nuclear.cyr` | `nuclear` | hydrogen's lines, the weight of a gas, the energy of a burning, and a supernova's nickel | kimiya 2.0.3 |
+| `dist/tara-optics.cyr` | `optics` | a star's colour by the CIE standard observer, and how bright it looks | prakash 2.16.0 |
+| `dist/tara-thermal.cyr` | `thermal` | how much of the gas in a star's atmosphere is ionised and excited | ushma 2.1.0 |
+| `dist/tara-nuclear.cyr` | `nuclear` | hydrogen's lines, the weight of a gas, the energy of a burning, and a supernova's nickel | kimiya 2.1.0 |
 
 ## Getting one
 
@@ -16,18 +16,18 @@ List the bridge after the core, beside the library it stands on:
 ```toml
 [deps.prakash]
 git = "https://github.com/MacCracken/prakash.git"
-tag = "2.15.3"
+tag = "2.16.0"
 modules = ["dist/prakash.cyr"]
 
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.1.2"
+tag = "2.2.0"
 modules = ["dist/tara.cyr", "dist/tara-optics.cyr"]
 ```
 
-For `thermal` it is ushma, at tag `2.0.1` with `modules = ["dist/ushma.cyr"]`, and `"dist/tara-thermal.cyr"`. For `nuclear` it is kimiya, at tag
-`2.0.3` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab with it. The compiler then warns twice that hisab defines `f64_fmod` and `f64_copysign`, names the stdlib took up later. tara calls neither. hisab also
-brings a sakshi older than the stdlib's. tara's log events are the same with either; add `sakshi` to your stdlib list to keep the stdlib's.
+For `thermal` it is ushma, at tag `2.1.0` with `modules = ["dist/ushma.cyr"]`, and `"dist/tara-thermal.cyr"`. For `nuclear` it is kimiya, at tag
+`2.1.0` with `modules = ["dist/kimiya.cyr"]`, and `"dist/tara-nuclear.cyr"`. Each of the two brings hisab 3.6.0 with it. The three libraries are
+built for cyrius 6.7.24 at these tags, so a program with a bridge pins that or later.
 
 ## optics
 
@@ -46,8 +46,15 @@ var lumens: f64 = tara_optics_luminous_efficacy(TARA_T_SUN);       # 92 lumens f
 | `tara_optics_illuminance` | the light of a star at a distance in parsecs, in lux |
 
 The colour is measured, not fitted: use it where colours are compared, and `tara_soorat_temperature_to_rgb` where they are only drawn. Results
-are the same bits on every target. The observer's table is made once, on the heap that the stdlib's `alloc` draws from; a program that calls
-`alloc_reset` calls prakash's `prakash_reset_caches` after it.
+are the same bits on every target.
+
+The first call has prakash make the observer's table, on the heap that the stdlib's `alloc` draws from, and keeps a copy in memory of tara's own.
+So the bridge needs nothing done after an `alloc_reset`, or after the reset of an arena that the table was made in (`alloc_push`). That holds too when the
+program called prakash first and the table was lost before the bridge's first call: the bridge sees it, and calls `prakash_reset_caches` itself. prakash's
+own functions do not look, so a program that calls them calls `prakash_reset_caches` after either, before it calls prakash again.
+
+One program has something to do before its first call to the bridge: where its own allocator held the table and gave that memory back to the system, it
+calls `prakash_reset_caches`. The bridge cannot look at memory that is no longer there, and the program would crash.
 
 [starlight.cyr](../examples/starlight.cyr) prints five stars this way.
 

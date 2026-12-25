@@ -31,4 +31,11 @@ and beryllium's, and kimiya 2.0.3 corrected them before this shipped.
 ## Alternatives considered
 
 - **`semi_empirical_binding_energy`.** It is a fit, and poor for helium, where measured masses exist.
-- **Reaction rates on kimiya's kinetics.** Those are chemical; Gamow rates are a 2.2 item of tara's own (2.4.x since 2026-12-19, [roadmap](../development/roadmap.md)).
+- **Reaction rates on kimiya's kinetics.** Those are chemical; Gamow rates are a 2.2 item of tara's own (2.5.x of the [roadmap](../development/roadmap.md) since 2026-12-24).
+
+## Since 2.2.0 (2026-12-24)
+
+kimiya 2.1.0 has all the digits that the CIAAW publishes for the 70 elements whose standard atomic weight is one value. 2.0.3 had 35 of them rounded
+further, and those change, by at most 21.2 parts per million (fluorine). The 14 whose standard weight is an interval, hydrogen, carbon, nitrogen and oxygen among
+them, keep the value they had. `tara_nuclear_mean_molecular_weight` follows: 187 of its 414 golden rows change, none by more. The Sun's neutral mixture changes by 5 in
+100 million. They were compared with the published table again ([port-parity.md](../development/port-parity.md)). Nothing else of the bridge uses them.

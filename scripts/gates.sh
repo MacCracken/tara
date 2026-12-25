@@ -28,7 +28,6 @@ for v in $(compgen -e); do # the gate builds what the manifest says
 done
 ulimit -c 0 # a crash under qemu would leave a core of about 270 MB
 PY="python3 -I -B"
-KNOWN="warning:lib/hisab\.cyr:[0-9:]+ duplicate fn '(f64_fmod|f64_copysign)'" # the two names the stdlib took up after hisab's pin (ADR 006)
 
 FAILED=()
 SKIPPED=()
@@ -41,7 +40,7 @@ fail() { # fail <what> [its log]
 }
 skip() { SKIPPED+=("$1"); echo "=== SKIP: $1"; }
 took() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
-warnings() { grep -i 'warning' "$1" | grep -vE "$KNOWN" | wc -l; }
+warnings() { grep -ci 'warning' "$1"; }
 
 report() { # report <name> <want rc> <pattern that must appear> : the step's verdict, from its log, status and times
     local log=$OUT/steps/$1.out rc start end
@@ -195,7 +194,7 @@ done
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)
-told() { tr -d '\r' < "$1" | grep -vE '^note:|^warning:lib/|^ +note:'; } # a log less the compiler's own notes
+told() { tr -d '\r' < "$1" | grep -vE '^note:|^ +note:'; } # a log less the compiler's own notes
 replays=$(grep -l '_par_summary();' tests/*.tcyr | wc -l) # the suites that replay golden rows; each prints a summary
 clean_summaries() { [ "$(tr -d '\r' < "$1" | grep -cE '^parity summary: [1-9][0-9]* rows, [1-9][0-9]* ok, 0 failing$')" -eq "$replays" ]; }
 for t in elf bounds aarch64 win; do

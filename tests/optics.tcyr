@@ -99,13 +99,167 @@ fn refuse(state, size): i64 {
     return 0;
 }
 
-# What a call costs the heap that is never freed, and what it answers when that heap has nothing left for the table.
+# The first calls of the program: refused while the heap has nothing for prakash's table, then answered inside an
+# allocation scope whose memory is something else's afterwards.
+fn first_calls() {
+    test_group("the first calls");
+    var sun: TaraStar;
+    tara_star_sun(&sun, 0);
+    var c: TaraF32x3;
+    var v: TaraF64x3;
+    v.x = 7.0;
+    alloc_push(allocator_new(&refuse, 0, 0, 0, 0));
+    var e = tara_optics_blackbody_xyz(&v, 5772.0);
+    var f = tara_optics_blackbody_srgb(&c, 5772.0);
+    var x, y = tara_optics_blackbody_chromaticity(5772.0);
+    var lux: f64 = tara_optics_illuminance(&sun, 10.0);
+    alloc_pop();
+    assert(e == TARA_ERR_OUT_OF_MEMORY && v.x == 7.0, "without memory for the table, XYZ is refused");
+    assert_eq(f, TARA_ERR_OUT_OF_MEMORY, "... and so is sRGB");
+    assert(f64_is_nan(x) == 1 && f64_is_nan(y) == 1 && f64_is_nan(lux) == 1, "... and numbers are a NaN");
+
+    var arena = arena_allocator(65536);
+    alloc_push(arena);
+    e = tara_optics_blackbody_xyz(&v, 5772.0);
+    var took = alloc_scope_used();
+    alloc_pop();
+    assert(e == TARA_ERR_NONE && took > 0, "with memory it answers, here in a scope that holds prakash's table");
+    reset_via(arena);
+    memset(alloc_via(arena, 32768), 0, 32768);
+    assert_eq(is_right(), 1, "... and is right after it");
+    return 0;
+}
+
+# 1 when the bridge gives illuminant A's published chromaticity (as in published() above).
+fn is_right(): i64 {
+    var x, y = tara_optics_blackbody_chromaticity(2855.54);
+    return close(x, 0.44758, 0.00002) == 1 && close(y, 0.40745, 0.00002) == 1;
+}
+
+# How often `refuse_first` was asked, and how often it refuses before it gives memory of `late`.
+var asked = 0;
+var refusals = 0;
+var late: i64[243];
+
+# An Allocator that refuses the first `refusals` requests.
+fn refuse_first(state, size): i64 {
+    asked = asked + 1;
+    if (asked <= refusals || size > 1944) { return 0; }
+    return &late;
+}
+
+# The bridge's first call where memory is refused `n` times and then given: 1 when it answers and is right, 0 when it
+# says that memory is refused, -1 for anything else. prakash forgets the table that it made of `late`.
+fn after_refusals(n): i64 {
+    _tara_optics_observer_made = 0;
+    asked = 0;
+    refusals = n;
+    var v: TaraF64x3;
+    v.x = 7.0;
+    alloc_push(allocator_new(&refuse_first, 0, 0, 0, 0));
+    var e = tara_optics_blackbody_xyz(&v, 5772.0);
+    alloc_pop();
+    prakash_reset_caches();
+    if (e == TARA_ERR_NONE && is_right() == 1) { return 1; }
+    if (e == TARA_ERR_OUT_OF_MEMORY && v.x == 7.0) { return 0; }
+    return 0 - 1;
+}
+
+# The bridge's first call in a program that has called prakash itself. The copy is unmade before each part, as at the
+# program's start.
+fn after_prakash() {
+    test_group("the first call, after the program's own to prakash");
+    prakash_reset_caches();
+    var table = cie_1931_table();
+    var whole: i64[243];
+    memcpy(&whole, table, 1944);
+    alloc_reset();
+    memset(alloc(65536), 0, 65536);
+    _tara_optics_observer_made = 0;
+    assert_eq(memeq(cie_1931_table(), &whole, 1944), 0, "an alloc_reset has taken prakash's table");
+    assert_eq(is_right(), 1, "... and the bridge has it made again");
+    alloc_reset();
+    memset(alloc(65536), 0, 65536);
+    alloc_push(allocator_new(&refuse, 0, 0, 0, 0));
+    var right = is_right();
+    alloc_pop();
+    assert_eq(right, 1, "... once: after another alloc_reset it is right with no memory to be had");
+
+    prakash_reset_caches();
+    var arena = arena_allocator(65536);
+    alloc_push(arena);
+    table = cie_1931_table();
+    alloc_pop();
+    reset_via(arena);
+    memset(alloc_via(arena, 32768), 0, 32768);
+    _tara_optics_observer_made = 0;
+    assert_eq(memeq(table, &whole, 1944), 0, "a scope has taken it");
+    assert_eq(is_right(), 1, "... and the bridge has it made again");
+
+    # Refused again while the heap has nothing, and not for good.
+    memset(cie_1931_table(), 0, 1944);
+    _tara_optics_observer_made = 0;
+    alloc_push(allocator_new(&refuse, 0, 0, 0, 0));
+    var v: TaraF64x3;
+    var e = tara_optics_blackbody_xyz(&v, 5772.0);
+    alloc_pop();
+    assert_eq(e, TARA_ERR_OUT_OF_MEMORY, "without memory to make it again, XYZ is refused");
+    assert_eq(is_right(), 1, "... and right with memory");
+
+    # One 0 from prakash is no refusal: another thread's reset gives it too, between prakash's two reads of its pointer.
+    # Here an allocator that refuses at first gives it, at the table's first making and at its making again. Prakash
+    # allocates once for each time it is asked.
+    var answered = 0;
+    var k = 1;
+    while (k <= 8) {
+        prakash_reset_caches();
+        if (after_refusals(k - 1) == 1 && asked == k) { answered = answered + 1; }
+        memset(cie_1931_table(), 0, 1944);
+        if (after_refusals(k - 1) == 1 && asked == k) { answered = answered + 1; }
+        k = k + 1;
+    }
+    assert_eq(answered, 16, "the table is asked for again after each 0 up to seven, and is right");
+    prakash_reset_caches();
+    assert(after_refusals(1000000) == 0 && asked == 8, "refused eight times, it is refused and not asked again");
+    memset(cie_1931_table(), 0, 1944);
+    assert(after_refusals(1000000) == 0 && asked == 8, "... for a lost table too");
+    assert_eq(is_right(), 1, "... and right with memory");
+
+    # Any one of the table's numbers can be the one that is lost.
+    var seen = 0;
+    k = 0;
+    while (k < 243) {
+        table = cie_1931_table();
+        store64(table + 8 * k, load64(table + 8 * k) ^ 1);
+        _tara_optics_observer_made = 0;
+        if (_tara_optics_rows() != 0 && memeq(&_tara_optics_observer, &whole, 1944) == 1) { seen = seen + 1; }
+        k = k + 1;
+    }
+    assert_eq(seen, 243, "one bit lost of any number: the table is made again");
+    assert_eq(is_right(), 1, "... as it was");
+
+    # A table that is whole is taken as it is, and prakash keeps all it has made.
+    table = cie_1931_table();
+    var other = cie_1964_table();
+    _tara_optics_observer_made = 0;
+    assert_eq(is_right(), 1, "a whole table is right");
+    assert(cie_1931_table() == table && cie_1964_table() == other, "... and prakash makes none of its tables again");
+    prakash_reset_caches();
+    other = cie_1964_table();
+    _tara_optics_observer_made = 0;
+    alloc_push(allocator_new(&refuse, 0, 0, 0, 0));
+    e = tara_optics_blackbody_xyz(&v, 5772.0);
+    alloc_pop();
+    assert(e == TARA_ERR_OUT_OF_MEMORY && cie_1964_table() == other, "... nor for a table it has no memory to make");
+    return 0;
+}
+
+# What a call costs the heap that is never freed.
 fn memory() {
     test_group("memory");
     var sun: TaraStar;
     tara_star_sun(&sun, 0);
     var c: TaraF32x3;
-    tara_optics_blackbody_srgb(&c, 5772.0);
     var used = alloc_used();
     var sum: f64 = 0.0;
     var k = 0;
@@ -115,27 +269,14 @@ fn memory() {
         k = k + 1;
     }
     assert(sum > 0.0 && alloc_used() == used, "400 calls allocate nothing");
-
-    prakash_reset_caches();
-    var none = allocator_new(&refuse, 0, 0, 0, 0);
-    alloc_push(none);
-    var v: TaraF64x3;
-    v.x = 7.0;
-    var e = tara_optics_blackbody_xyz(&v, 5772.0);
-    var f = tara_optics_blackbody_srgb(&c, 5772.0);
-    var x, y = tara_optics_blackbody_chromaticity(5772.0);
-    var lux: f64 = tara_optics_illuminance(&sun, 10.0);
-    alloc_pop();
-    assert(e == TARA_ERR_OUT_OF_MEMORY && v.x == 7.0, "without memory for the table, XYZ is refused");
-    assert_eq(f, TARA_ERR_OUT_OF_MEMORY, "... and so is sRGB");
-    assert(f64_is_nan(x) == 1 && f64_is_nan(y) == 1 && f64_is_nan(lux) == 1, "... and numbers are a NaN");
-    assert_eq(tara_optics_blackbody_xyz(&v, 5772.0), TARA_ERR_NONE, "with memory again, it answers");
     return 0;
 }
 
 # Runs the suite.
 fn main() {
     alloc_init();
+    first_calls();          # before anything has made the table
+    after_prakash();        # before anything the suite keeps is on the heap, which it resets
     published();
     memory();
     test_group("golden rows (python3 -I -B scripts/oracle/gen.py --write . writes them)");

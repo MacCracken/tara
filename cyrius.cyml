@@ -5,7 +5,7 @@ description = "Tara — stellar astrophysics engine: star classification, evolut
 license = "GPL-3.0-only"
 repository = "https://github.com/MacCracken/tara"
 language = "cyrius"
-cyrius = "6.7.21"
+cyrius = "6.7.24"
 
 [build]
 entry = "src/main.cyr"
@@ -26,21 +26,21 @@ stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "gan
 # and the gates need no flag.
 [deps.prakash]
 git = "https://github.com/MacCracken/prakash.git"
-tag = "2.15.3"
+tag = "2.16.0"
 modules = ["dist/prakash.cyr"]
 optional = true
 
 # ushma brings hisab, at the tag it pins.
 [deps.ushma]
 git = "https://github.com/MacCracken/ushma.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/ushma.cyr"]
 optional = true
 
 # kimiya brings hisab too, at the same tag.
 [deps.kimiya]
 git = "https://github.com/MacCracken/kimiya.git"
-tag = "2.0.3"
+tag = "2.1.0"
 modules = ["dist/kimiya.cyr"]
 optional = true
 

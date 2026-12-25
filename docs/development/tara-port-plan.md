@@ -493,12 +493,12 @@ pending sibling drafts). Checked against `cyrius/docs/development/issues/` (57 o
 
 | # | Upstream | Request | Existing issue | Stand-in | Status |
 |---|---|---|---|---|---|
-| L1 | cyrius (compiler) | a fixed-size array field type (`a: f64[78]` inside a struct) | P/2026-12-02-inline-fixed-array-struct-fields (mastishk's), picked for 6.7.22 on 2026-12-18 | named fields (D19, P1), which tara would keep: they were the fastest layout | not filed: already proposed, and tara does not need it |
-| L2 | cyrius (compiler) | f32 returns (`fn f(): f32`) | I/2026-11-15-f32-returns-consts-and-f16 (soorat's) | out-records for the soorat helpers (D19), at M7 | open; tara adds an addendum only if its shape adds something |
-| L3 | cyrius (compiler) | `#inline` for small helpers with a pointer parameter | I/2026-11-11-inline-refuses-small-numeric-helpers | plain calls; measured | open; no addendum: P1's accessor calls cost 3.2×, and named fields avoid them |
+| L1 | cyrius (compiler) | a fixed-size array field type (`a: f64[78]` inside a struct) | P/2026-12-02-inline-fixed-array-struct-fields (mastishk's), shipped in 6.7.22 | none: named fields (D19, P1), the fastest layout, which tara keeps | resolved: 6.7.22 |
+| L2 | cyrius (compiler) | f32 returns (`fn f(): f32`) | I/2026-11-15-f32-returns-consts-and-f16 (soorat's), archived | out-records for the soorat helpers (D19), at M7. They stay: 2.0.0's functions are called that way, and a colour is three values | resolved: 6.7.23 |
+| L3 | cyrius (compiler) | `#inline` for small helpers with a pointer parameter | I/2026-11-11-inline-refuses-small-numeric-helpers, archived | plain calls; measured. P1's accessor calls cost 3.2×, and named fields avoid them | resolved: 6.7.23 |
 | L4 | cyrius (compiler) | more than three return values | none: a documented limit (G, Multi-Return) | an out-record for `rgamma_coeffs` | not filed unless the maintainer wants it |
 | L5 | cyrius (lexer) | exponent-form float literals | none: deliberately refused with a clear error since 6.7.20 (I/2026-11-16-exponent-literal-diagnostic-never-says-exponent, archived) | positional literals, `literals.py --check` | not filed: a design choice |
-| L6 | ganita | `pow_cr(sNaN, ±0)` and `pow_cr(1, sNaN)` answer 1, not a quiet NaN (found by P2) | fixed in ganita 1.5.1 (2026-12-18), after the pin's 1.5.0 | none: tara never makes a signalling NaN | not filed: resolved upstream, arrives with a later pin |
+| L6 | ganita | `pow_cr(sNaN, ±0)` and `pow_cr(1, sNaN)` answer 1, not a quiet NaN (found by P2) | fixed in ganita 1.5.1 (2026-12-18), which cyrius 6.7.24 has | none: tara never makes a signalling NaN | resolved: ganita 1.5.1; `cr_verify.py` holds it |
 
 **Resolved upstream at 6.7.21, so no stand-in at the pin** (each would have been a row with a stand-in at 6.7.18, the
 alternative D17 did not take): a correctly rounded math tier (ganita 1.3.0+, in the stdlib from 6.7.19); serde_json's
@@ -529,8 +529,8 @@ literal's misleading diagnostic (6.7.20); untyped f64 closure captures
 
 ## 12. After 2.0.0
 
-**Reordered on 2026-12-19, at the maintainer's word**: what is left is in the [roadmap](roadmap.md), in windows from 2.2.x to 2.13.x, with no 3.x.
-This section stays as the plan first had it.
+**Reordered on 2026-12-19, at the maintainer's word**: what is left is in the [roadmap](roadmap.md), in windows from 2.3.x to 2.14.x, with no 3.x
+(they were 2.2.x to 2.13.x until 2.2.0, on 2026-12-24, moved them up by one). This section stays as the plan first had it.
 
 The roadmap is rewritten for 2.x at M0 (§5 step 2). Its backlog is 1.1.0's "Carried to the Cyrius port" section, in
 this order unless the maintainer reorders it:

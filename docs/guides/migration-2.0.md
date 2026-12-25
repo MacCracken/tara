@@ -15,7 +15,7 @@ stdlib = ["alloc", "fmt", "string", "syscalls"]
 
 [deps.tara]
 git = "https://github.com/MacCracken/tara.git"
-tag = "2.1.2"
+tag = "2.2.0"
 modules = ["dist/tara.cyr"]
 ```
 
@@ -24,7 +24,7 @@ fn main() {
     alloc_init();
     var sun: TaraStellarState;
     if (tara_sse_evolve(&sun, 1.0, TARA_Z_SUN, 4600000000.0) != TARA_ERR_NONE) { return 1; }
-    fmt_float(sun.temperature_k, 0);          # 5753
+    fmt_float(sun.temperature_k, 0);          # 5753.0
     println(" K");
     return 0;
 }

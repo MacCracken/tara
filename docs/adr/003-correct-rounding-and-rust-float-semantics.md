@@ -35,7 +35,7 @@ difference can move a step boundary.
 ganita 1.5.0's `exp`, `expm1`, `ln`, `log10` and `pow`, and `powi` as defined above, gave the correctly rounded value at
 all 3,234,641 arguments tried on each of x86_64 ELF, aarch64 (qemu) and x86_64 PE (wine), with identical bits
 ([port-parity.md](../development/port-parity.md), P2). 544,284 of them are what the SSE model passes. One difference from IEEE 754-2019 is known and harmless here: `pow(sNaN, ±0)` and `pow(1, sNaN)` give
-1 until ganita 1.5.1 reaches the pin.
+1 until ganita 1.5.1 reaches the pin. (It did with cyrius 6.7.24, on 2026-12-24: both give a quiet NaN, and `cr_verify.py` holds them to it.)
 
 ## Alternatives considered
 

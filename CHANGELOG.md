@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.2.0] — 2026-12-24
+
+tara is on cyrius 6.7.24, and its three bridges on the releases of prakash, ushma and kimiya that were built for it. One answer changes:
+the mean molecular weight of a gas follows kimiya's better atomic weights.
+
+### Changed
+
+- **`tara_nuclear_mean_molecular_weight` stands on atomic weights with more digits.** For the 70 elements whose standard atomic weight is one value,
+  kimiya 2.1.0 has it as the CIAAW prints it (Standard Atomic Weights 2024). 2.0.3 had 35 of them rounded further: helium is 4.002602 for 4.0026,
+  fluorine 18.998403162 for 18.998. For 14 others, hydrogen, carbon, nitrogen and oxygen among them, the CIAAW prints an interval, and kimiya keeps the
+  one value it had. A weight moves by at most 21.2 parts per million, and the Sun's neutral mixture by 5 in 100 million. 187 of the function's 414
+  golden rows follow, and no other row of the corpus changes. A program that pins such a number pins it anew.
+- **The pin is cyrius 6.7.24** (6.7.21), with ganita 1.5.1 and bayan 1.11.7. The bridges stand on prakash 2.16.0 (2.15.3), ushma 2.1.0 (2.0.1),
+  kimiya 2.1.0 (2.0.3) and hisab 3.6.0 (3.4.1). A program with a bridge takes these tags together with cyrius 6.7.24. The core alone still builds
+  with 6.7.21.
+- **What the move brings to a program with ushma or kimiya**: the compiler no longer warns twice about names of hisab's, and an older sakshi no longer
+  takes the place of the stdlib's.
+- **About a third less time** for whatever calls `exp`, `ln`, `log10` or `pow`, built by 6.7.24: the Sun followed with winds to a white dwarf goes from 5.6
+  to 3.8 ms, and a star's colour by the observer from 13.9 to 9.9 µs. 2.1.2 and this version ran in turn on the same loaded host
+  ([benchmarks](docs/benchmarks-rust-v-cyrius.md#cyrius-6724-220)).
+- `LICENSE` is the whole text of the GNU General Public License, version 3, as gnu.org publishes it. It was a link to it. tara's license is what it was,
+  GPL-3.0-only.
+
+### Fixed
+
+- **The optics bridge gave wrong colours after a program gave back the memory of the observer's table.** prakash makes the CIE observer's table with
+  `alloc`, once, and the bridge read it there each time. Made inside an allocation scope (`alloc_push`), the table went with the scope: when other data had
+  taken its place, the Sun came out black. After an `alloc_reset` the same happened unless the program called `prakash_reset_caches`, as the guide said.
+  The bridge keeps a copy of its own now, and needs no such call. It checks the table before it keeps the copy, and has prakash make a lost one again,
+  so it is right too when the program itself had prakash make the table and lost it to an `alloc_reset` or an arena's reset before its first call here.
+  Several threads may make that first call together: the bridge asks prakash for the table up to eight times before it says that memory ran out, because
+  one thread's `prakash_reset_caches` can make prakash answer another with nothing. prakash's own functions need `prakash_reset_caches` as before. One case
+  is left to the program, and [the guide](docs/guides/bridges.md#optics) says what to do: a table whose memory went back to the system, which the bridge
+  cannot look at without a crash.
+- The correctly rounded `pow` under tara's formulas gives a quiet NaN for a signalling one to the power 0, and for 1 to the power of one (ganita 1.5.1). It
+  gave 1. Nothing in tara makes a signalling NaN, and JSON cannot carry one.
+
+### Development
+
+- `scripts/oracle/cr_verify.py` asks each correctly rounded function for a quiet NaN where the argument is a signalling one, on every target. It only
+  printed what it got.
+- `tests/optics.tcyr` makes the program's first calls without memory, then inside a scope that ends. Then it calls prakash first and loses the table before
+  the bridge's first call: to an `alloc_reset`, to a scope, and by one bit of each of its 243 numbers in turn. An allocator that refuses at first holds the
+  bridge to asking eight times and no more. `tests/nuclear.tcyr` holds six elements to the weights that the CIAAW prints.
+- The gates let off no warning of the compiler's any more: hisab's two were the last. Three of `cyrius lint`'s stay let off, for three lines in
+  `scripts/probes/p1_lang.cyr` that spell very small and very large numbers in full.
+- The examples' number formats are the stdlib's `float_text`, in place of 130 lines of their own. They print the same.
+- CI and the release download the toolchain's installer to a file, with retries, and then run it. A download cut short used to run as far as it had come.
+
 ## [2.1.2] — 2026-12-21
 
 One repair, of a fault that every Cyrius release up to 2.1.1 has. The Rust crate does not.

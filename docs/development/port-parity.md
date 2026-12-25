@@ -60,7 +60,8 @@ mismatches, and each compared with `pow_cr(x, n)` as well. The script's self-tes
 
 **One known difference, with no stand-in**: `pow(sNaN, ±0)` and `pow(1, sNaN)` give 1, where IEEE 754-2019 gives a quiet
 NaN. ganita 1.5.1 (2026-12-18) fixes it; the pin has 1.5.0. Nothing in tara makes a signalling NaN, and JSON cannot carry
-one. Plan §10, L6.
+one. Plan §10, L6. **Closed on 2026-12-24**, when the pin became cyrius 6.7.24 with ganita 1.5.1: `cr_verify.py` asks each function for a
+quiet NaN on every target, and gets it. Its routine run (`--quick`) has 0 mismatches there, as with 1.5.0.
 
 ## P7 — Rust's `{}` text of an f64 (2026-12-18, bayan in cyrius 6.7.21)
 
@@ -91,6 +92,16 @@ What the bridge takes from kimiya, and the tables beside it, were compared with 
 
 kimiya 2.0.3 corrects the two, and tara's golden rows are made with it. The corrections move `tara_nuclear_mean_molecular_weight` by 1 part in 10,000 for pure helium, and about 1 in 100,000
 for the Sun's mixture. Nothing else in the bridge uses them: the energies of the burnings come from the atoms' masses.
+
+**kimiya 2.1.0's weights** (2026-12-24) follow the CIAAW's Standard Atomic Weights 2024, and were compared with
+[that table](https://www.ciaaw.org/atomic-weights.htm) again:
+
+- The 70 elements that have one value there have the same value in kimiya, with all its digits.
+- 14 have an interval instead, and keep the one value that kimiya 2.0.3 had. 12 of these lie in the interval. Oxygen's 15.999 and thallium's 204.38
+  are its lower end rounded.
+- The other 34 have no standard weight.
+- 35 weights differ from kimiya 2.0.3's, all of them among the 70: helium's by 0.5 parts per million, none by more than fluorine's 21.2. 187 of the bridge's 414 golden rows of
+  mean molecular weights follow. No other row of the corpus changes.
 
 ## The SSE model (2026-12-18)
 

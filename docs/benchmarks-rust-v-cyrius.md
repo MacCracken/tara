@@ -18,6 +18,7 @@ its correctly rounded primitives, as the plan's §9 expects: one `log10` or `pow
 - `star_new` and `star_builder` call no primitive: theirs is validation, and records passed through memory.
 - The seven marked † follow a star with winds, and are 2.1.1's, which makes them 3 to 6 times faster ([below](#faster-winds-211)). They
   were recorded at a load average of 30 to 38, which slows the other benches by about a quarter, so they are no less than they should be.
+- cyrius 6.7.21 built all of these. 6.7.24, 2.2.0's toolchain, takes about a third less time for those with a primitive in them ([below](#cyrius-6724-220)).
 - The other SSE twins take 5 to 12 times 1.1.0's time. `sse_model_new` makes the 92 coefficients of a metallicity in 16 µs, and so does
   each function that takes a `z` and needs the giant branch: keep a `TaraSseModel` for many stars of one metallicity.
 - A star followed with winds to its late phases takes 2.1 to 4.3 ms, 1.7 to 3.3 times 1.1.0's; in 2.1.0 it took 7.4 to 11.4. A track of 40
@@ -107,6 +108,31 @@ What a load cannot distort is how often a run calls a primitive:
 | 5 solar masses to a white dwarf | 610 | 54,646 | 12,117 | 17,249 | 8,037 |
 | 20 solar masses to a neutron star | 194 | 29,709 | 8,396 | 9,445 | 5,925 |
 | 60 solar masses to a black hole | 210 | 31,332 | 15,225 | 11,191 | 9,485 |
+
+## cyrius 6.7.24 (2.2.0)
+
+2.1.2 as cyrius 6.7.21 builds it, and 2.2.0 as 6.7.24 does, run in turn on one core: the least of eight runs of each. The code is the same but for
+the optics bridge's copy of its table. The load average was 50 to 65 on 16 threads, which makes these figures up to twice those of the other tables, so
+only the ratio of the two says something.
+
+| Bench | 2.1.2 | 2.2.0 | |
+|---|---:|---:|---:|
+| `sse_evolve_white_dwarf` | 5,556,000 | 3,805,000 | −32 % |
+| `sse_model_evolve_track_40_ages` | 5,506,000 | 3,655,000 | −34 % |
+| `sse_model_evolve_ms` | 43,815 | 29,536 | −33 % |
+| `sse_model_new` | 29,057 | 19,766 | −32 % |
+| `sse_zams_radius` | 1,763 | 1,128 | −36 % |
+| `triple_alpha_rate` | 399 | 246 | −38 % |
+| `absolute_bolometric_magnitude` | 154 | 103 | −33 % |
+| `planck_radiance_nm` | 151 | 116 | −23 % |
+| `optics_blackbody_srgb` | 13,942 | 9,852 | −29 % |
+| `thermal_saha_ratio` | 456 | 313 | −31 % |
+| `nuclear_nickel_decay` | 531 | 350 | −34 % |
+| `mathx_pow` | 258 | 160 | −38 % |
+| `mathx_exp` | 91 | 66 | −27 % |
+
+All 25 benches of SSE take 27 to 47 % less. What calls no primitive, such as `star_new`, `luminosity_class_to_abs_magnitude` or reading and writing
+JSON, takes about what it did.
 
 ## Cyrius only: the primitives
 

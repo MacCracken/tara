@@ -5,7 +5,10 @@
 
 ## Version
 
-**2.1.2**, cut 2026-12-21 and not tagged yet: a heap overflow, in a `TaraBuf` used for a text and then for states or lines. `cap` counts bytes now, and
+**2.2.0**, cut 2026-12-24 and not tagged yet: the move to cyrius 6.7.24, with prakash 2.16.0, ushma 2.1.0, kimiya 2.1.0 and hisab 3.6.0. Mean molecular weights
+follow kimiya's better atomic weights, and the optics bridge keeps its own copy of the observer's table ([below](#220-cyrius-6724-2026-12-24)).
+
+**2.1.2**, [released](https://github.com/MacCracken/tara/releases/tag/2.1.2) 2026-12-21: a heap overflow, in a `TaraBuf` used for a text and then for states or lines. `cap` counts bytes now, and
 `tests/buffers.tcyr` holds every function that fills a buffer to it. falak 2.1.1 and jyotish repaired the same fault in theirs. falak's stellar bridge does not reach
 tara's: it keeps its buffers for tracks alone.
 
@@ -40,7 +43,8 @@ The plan of record is [`tara-port-plan.md`](tara-port-plan.md); its decisions D1
 | 2.1.0: the optics and thermal bridges | done 2026-12-18 (c8dc894) |
 | 2.1.0: the nuclear bridge | done 2026-12-18 (d3512ec), on kimiya 2.0.3 with the release (a5629d8) |
 | 2.1.1: faster wind integration | done 2026-12-18 (f760665), released 2026-12-19 |
-| 2.1.2: a buffer's capacity in bytes | cut 2026-12-21 |
+| 2.1.2: a buffer's capacity in bytes | done and released 2026-12-21 |
+| 2.2.0: cyrius 6.7.24 and the bridges' new tags | cut 2026-12-24 |
 
 The split of M0 into parts follows the sibling ports; the plan fixes only its steps.
 
@@ -301,7 +305,7 @@ The split of M0 into parts follows the sibling ports; the plan fixes only its st
 
 ## Toolchain
 
-- **Cyrius pin**: 6.7.21 (`cyrius.cyml` `[package].cyrius`)
+- **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`)
 - **Reference tooling** (`scripts/oracle/`): Python 3 and MPFR 4.2.2 through ctypes; gfortran 16.2.1 for SSE. No Rust.
 
 ## Source
@@ -321,8 +325,8 @@ fuzz harnesses. The Rust test ledger is complete: 212 of 212 (200 unit, 11 integ
 
 ## Dependencies
 
-The core, stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.0), bayan, freelist, sakshi; for tests, assert and bench. The optics bridge: prakash
-2.15.3. The thermal bridge: ushma 2.0.1, and hisab 3.4.1 with it. The nuclear bridge: kimiya 2.0.3, and the same hisab.
+The core, stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita (1.5.1), bayan (1.11.7), freelist, sakshi; for tests, assert and bench. The optics bridge: prakash
+2.16.0. The thermal bridge: ushma 2.1.0, and hisab 3.6.0 with it. The nuclear bridge: kimiya 2.1.0, and the same hisab.
 
 ## Consumers
 
@@ -438,9 +442,27 @@ Checked by:
 
 The figures are in [the benchmarks](../benchmarks-rust-v-cyrius.md#faster-winds-211).
 
+## 2.2.0: cyrius 6.7.24, 2026-12-24
+
+- **The golden corpus** has the same 141,113 rows, and 187 of them changed: all of `tara_nuclear_mean_molecular_weight`, all by kimiya 2.1.0's atomic weights,
+  which were compared with the CIAAW's table once more ([port-parity.md](port-parity.md)). No other row moved, on any target.
+- **The optics bridge's table** ([ADR 007](../adr/007-optics-bridge.md)) was lost with an allocation scope, and is copied to static memory now. The table is
+  looked at before the copy is kept, and a lost one is made again: the program may have called prakash first, and lost the table since to an `alloc_reset` or an
+  arena's reset. Of 15 faults planted in this code, `tests/optics.tcyr` catches all. Nothing else here keeps memory of the caller's: `tests/thermal.tcyr` and
+  `tests/nuclear.tcyr` hold the other two bridges to no `alloc` at all.
+- **Threads that make the bridge's first call together on a lost table** could be told `TARA_ERR_OUT_OF_MEMORY` with memory to spare, for the reason in
+  ADR 007, until the bridge asked prakash again. Four threads on x86_64, 200,000 rounds at each of six spacings of their starts: 755 of 4,800,000 calls
+  when prakash was asked once, and none of 4,800,000 now. No answer was wrong in either. `tests/optics.tcyr` needs no threads for this: an allocator that
+  refuses at first makes prakash answer 0 the same way. It catches all of 11 faults planted in the asking.
+- **Upstream** (plan §10): inline array fields, f32 returns and `#inline` with pointers have shipped, and none is needed: the layout and the signatures of 2.0.0 stay.
+  `#inline` on the eight small functions of `mathx.cyr` was tried, and SSE's benches were no faster. ganita's `pow` of a signalling NaN is right, and
+  `cr_verify.py` holds it to that.
+- **`upstream_ledger.py`** reads `../cyrius`, which a CI runner has not, so a row that cyrius has closed fails the gates on the maintainer's machine alone.
+- **Windows of the roadmap** moved up by one, because an answer that changes takes a minor version.
+
 ## Next
 
-2.2.x: the convective envelope and spin. The [roadmap](roadmap.md) has the open work only since 2026-12-19, in release windows from 2.2.x
-to 2.13.x; what was 3.x is in them, because none of it breaks 2.x. The zugot recipe is at 2.1.1 since 2026-12-19 (2.1.2 waits for its tarball's sha256), and builds with `cyrius distlib` without `--all` (ADR 006).
+2.3.x: the convective envelope and spin. The [roadmap](roadmap.md) has the open work only since 2026-12-19, in release windows from 2.3.x
+to 2.14.x; what was 3.x is in them, because none of it breaks 2.x. The zugot recipe is at 2.1.2 since 2026-12-21 (2.2.0 waits for its tarball's sha256), and builds with `cyrius distlib` without `--all` (ADR 006).
 
-Upkeep with no date (`rust-old/`, the crates.io notice, hisab's pins) is in the roadmap too.
+Upkeep with no date (`rust-old/`, the crates.io notice) is in the roadmap too.
